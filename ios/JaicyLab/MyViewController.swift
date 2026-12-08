@@ -205,6 +205,7 @@ final class MyViewController: UITableViewController, Reselectable {
         let row = sections[indexPath.section].rows[indexPath.row]
         if case .login = row {
             let cell = tableView.dequeueReusableCell(withIdentifier: "login", for: indexPath) as! LoginCell
+            cell.setKakaoVisible(AuthManager.shared.kakaoAvailable)
             cell.onKakao = { [weak self] in self?.signIn("kakao") }
             cell.onApple = { [weak self] in self?.signIn("apple") }
             return cell
@@ -296,6 +297,9 @@ final class MyViewController: UITableViewController, Reselectable {
 final class LoginCell: UITableViewCell {
     var onKakao: (() -> Void)?
     var onApple: (() -> Void)?
+    private let kakao = UIButton(type: .system)
+
+    func setKakaoVisible(_ visible: Bool) { kakao.isHidden = !visible }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -310,11 +314,12 @@ final class LoginCell: UITableViewCell {
         sub.textColor = .secondaryLabel
         sub.numberOfLines = 0
 
-        let kakao = UIButton(configuration: Glass.bigButton(
+        kakao.configuration = Glass.bigButton(
             title: "카카오로 계속하기",
             image: UIImage(systemName: "message.fill"),
             background: UIColor(red: 0xFE / 255, green: 0xE5 / 255, blue: 0, alpha: 1),
-            foreground: UIColor(white: 0, alpha: 0.85)))
+            foreground: UIColor(white: 0, alpha: 0.85))
+        kakao.isHidden = true
         kakao.addAction(UIAction { [weak self] _ in self?.onKakao?() }, for: .touchUpInside)
 
         let apple = ASAuthorizationAppleIDButton(type: .continue, style: .white)
@@ -333,7 +338,7 @@ final class LoginCell: UITableViewCell {
             stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 18),
             stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -18),
             stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -20),
-            kakao.heightAnchor.constraint(equalToConstant: 54),
+            { let h = kakao.heightAnchor.constraint(equalToConstant: 54); h.priority = .init(999); return h }(),
             apple.heightAnchor.constraint(equalToConstant: 54),
         ])
     }

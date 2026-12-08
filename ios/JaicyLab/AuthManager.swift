@@ -18,6 +18,8 @@ final class AuthManager: NSObject {
 
     private(set) var member: MemberInfo?
     private(set) var savedProgramIds: Set<Int> = []
+    /// 서버에 카카오 키가 들어가 있을 때만 카카오 단추를 보인다(/api/auth/providers).
+    private(set) var kakaoAvailable = false
     var isLoggedIn: Bool { Self.token != nil }
 
     private var appleContinuation: CheckedContinuation<ASAuthorization, Error>?
@@ -26,8 +28,20 @@ final class AuthManager: NSObject {
 
     func restore() {
         syncCookie()
+        Task { await loadProviders() }
         guard Self.token != nil else { return }
         Task { await refresh() }
+    }
+
+    private struct Providers: Decodable { let kakao: Bool? }
+
+    func loadProviders() async {
+        guard let p: Providers = try? await API.request("/api/auth/providers") else { return }
+        let available = p.kakao ?? false
+        if available != kakaoAvailable {
+            kakaoAvailable = available
+            notify()
+        }
     }
 
     func refresh() async {
