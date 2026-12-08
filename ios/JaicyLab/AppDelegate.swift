@@ -22,6 +22,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.overrideUserInterfaceStyle = .dark
         window.backgroundColor = Site.background
         window.tintColor = .white
+        AuthManager.shared.restore()
         let tabs = MainTabBarController()
         window.rootViewController = tabs
         window.makeKeyAndVisible()

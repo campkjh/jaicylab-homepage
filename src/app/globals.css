@@ -5,9 +5,12 @@
 }
 
 /* 제이씨랩 iOS 앱 안에서만(html.jl-app — 앱이 문서 시작 때 붙임): 웹뷰가 상태바·탭바 밑까지 깔린다.
-   --jl-sat(상태바)·--jl-sab(떠 있는 탭바) 높이는 앱이 넣어 준다. 고정 머리는 상태바 자리까지 덮고 첫 칸은 그만큼 내린다. */
+   --jl-sat(상태바+네이티브 글래스 머리)·--jl-sab(떠 있는 탭바) 높이는 앱이 넣어 준다.
+   앱에는 네이티브 머리가 있으므로 웹 머리의 첫 줄(로고·메뉴·언어, 60px)은 숨기고, 머리 아래 붙는 칸(견적 프리셋 바)만
+   네이티브 머리 바로 밑에 붙인다. 그래서 app: 여백은 '웹 값 − 60px + --jl-sat' 로 맞춘다. */
 @custom-variant app (&:where(html.jl-app *));
-html.jl-app header.fixed { padding-top: var(--jl-sat, 0px); }
+html.jl-app header.fixed { top: var(--jl-sat, 0px); }
+html.jl-app header.fixed > div:first-child { display: none; }
 
 html, body {
   background: #050505;

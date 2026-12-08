@@ -10,6 +10,7 @@ import {
 import { Logo } from '@/components/Logo'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { Reveal } from '@/components/Reveal'
+import { govNavLabel } from '@/lib/gov-nav'
 
 export { Reveal }
 
@@ -129,6 +130,7 @@ export function GuideTemplate(p: GuideProps) {
             <Link href="/about" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#2B313D]">{cm.nav.about}</Link>
             <Link href="/estimate" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#2B313D]">{cm.nav.estimate}</Link>
             <Link href="/guides" className="rounded-[13px] bg-white px-4 py-1.5 text-[13px] font-bold text-[#2B313D] shadow-sm transition-colors">{cm.nav.guides}</Link>
+            <Link href="/gov" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#2B313D]">{govNavLabel(locale)}</Link>
             <Link href="/about#contact" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#2B313D]">{cm.nav.contact}</Link>
           </nav>
           <div className="flex items-center gap-3">
@@ -138,7 +140,7 @@ export function GuideTemplate(p: GuideProps) {
         </div>
       </header>
 
-      <section className="relative flex min-h-[80vh] items-center justify-center pt-[60px] app:pt-[calc(60px+var(--jl-sat,0px))]">
+      <section className="relative flex min-h-[80vh] items-center justify-center pt-[60px] app:pt-[var(--jl-sat,0px)]">
         {p.splineUrl && (
           <div className="absolute inset-0 overflow-hidden">
             <iframe src={p.splineUrl} className="h-full w-full border-none" style={{ pointerEvents: 'none' }} />

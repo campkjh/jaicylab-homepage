@@ -9,6 +9,7 @@ import { ArrowRight, ChevronRight } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { MobileMenu } from '@/components/MobileMenu'
+import { govNavLabel } from '@/lib/gov-nav'
 import { Reveal, Stagger, StaggerItem, PressableMotion } from '@/components/Reveal'
 import { UiIcon } from '@/components/estimate/UiIcon'
 import AppleIcon from './apple-developer.svg'
@@ -175,6 +176,7 @@ export default function GuidesIndexPage() {
             <Link href="/about" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#2B313D]">{h.nav.about}</Link>
             <Link href="/estimate" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#2B313D]">{h.nav.estimate}</Link>
             <Link href="/guides" className="rounded-[13px] bg-white px-4 py-1.5 text-[13px] font-bold text-[#2B313D] shadow-sm transition-colors">{h.nav.guides}</Link>
+            <Link href="/gov" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#2B313D]">{govNavLabel(locale)}</Link>
             <Link href="/about#contact" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#2B313D]">{h.nav.contact}</Link>
           </nav>
           <div className="flex items-center gap-2 sm:gap-3">
@@ -185,6 +187,7 @@ export default function GuidesIndexPage() {
                 { label: h.nav.about, href: '/about' },
                 { label: h.nav.estimate, href: '/estimate' },
                 { label: h.nav.guides, href: '/guides', active: true },
+                { label: govNavLabel(locale), href: '/gov' },
                 { label: h.nav.contact, href: '/about#contact' },
               ]}
               cta={{ label: h.nav.cta, href: '/about#contact' }}
@@ -194,7 +197,7 @@ export default function GuidesIndexPage() {
       </header>
 
       {/* 알약형 검색 — 자가견적 프리셋 검색과 동일한 톤 */}
-      <div className="mx-auto max-w-[1100px] px-6 pt-[116px] app:pt-[calc(116px+var(--jl-sat,0px))]">
+      <div className="mx-auto max-w-[1100px] px-6 pt-[116px] app:pt-[calc(56px+var(--jl-sat,0px))]">
         <div className="relative w-full max-w-[420px]">
           <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#A4ABBA]">
             <UiIcon name="search" className="h-4 w-4" />

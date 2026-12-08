@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { Resend } from 'resend'
+import { sql } from '@/lib/db'
+import { ensureMemberSchema, memberFromRequest } from '@/lib/member'
 
 // Vercel env: RESEND_API_KEY 필수
 // 선택: RESEND_FROM (ex: "제이씨랩 견적 <noreply@resend.dev>")
@@ -36,6 +38,19 @@ export async function POST(req: Request) {
 
     if (!name || !phone) {
       return NextResponse.json({ error: '이름과 연락처는 필수입니다.' }, { status: 400 })
+    }
+
+    // 로그인한 회원이면 마이 › 문의 내역에 남긴다. 저장이 실패해도 메일 발송은 그대로 한다.
+    try {
+      const member = await memberFromRequest(req)
+      await ensureMemberSchema()
+      const kind = summary ? 'estimate' : 'contact'
+      const head = summary?.total ? `견적 합계 ${summary.total.toLocaleString()}만원${summary.activePkg ? ` · ${summary.activePkg}` : ''}` : ''
+      const saved = [head, memo ?? ''].filter(Boolean).join('\n').slice(0, 4000)
+      await sql`INSERT INTO inquiries (member_id, name, phone, email, memo, kind)
+                VALUES (${member?.id ?? null}, ${name.slice(0, 80)}, ${phone.slice(0, 40)}, ${email || null}, ${saved || null}, ${kind})`
+    } catch (err) {
+      console.error('[inquiry] save failed', err)
     }
 
     const apiKey = process.env.RESEND_API_KEY

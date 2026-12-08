@@ -74,7 +74,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
   setRequestLocale(locale)
   const d = DOCS[locale as Locale] ?? KO
   return (
-    <main className="min-h-screen bg-[#050505] px-6 pb-24 pt-20 text-white app:pt-[calc(80px+var(--jl-sat,0px))] app:pb-[calc(96px+var(--jl-sab,0px))]">
+    <main className="min-h-screen bg-[#050505] px-6 pb-24 pt-20 text-white app:pt-[calc(20px+var(--jl-sat,0px))] app:pb-[calc(96px+var(--jl-sab,0px))]">
       <div className="mx-auto max-w-[720px]">
         <Link href="/" className="text-[13px] text-white/40 transition-colors hover:text-white/70">← {d.home}</Link>
         <h1 className="mt-6 text-[28px] font-bold tracking-tight">{d.title}</h1>

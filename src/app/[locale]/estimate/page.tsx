@@ -27,6 +27,7 @@ import { motion } from 'framer-motion'
 import { FileDropzone } from '@/components/FileDropzone'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { MobileMenu } from '@/components/MobileMenu'
+import { govNavLabel } from '@/lib/gov-nav'
 import { useLocale } from 'next-intl'
 import { PACKAGES, PACKAGE_CATEGORIES, PACKAGE_EXAMPLES, TIER_ORDER, TIER_META, type TierId, type Pkg } from '@/data/packages'
 import { ESTIMATE_CONTENT, type Locale } from './content'
@@ -1015,6 +1016,7 @@ export default function EstimatePage() {
             <Link href="/about" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#51535C]">{c.navAbout}</Link>
             <Link href="/estimate" className="rounded-[13px] bg-white px-4 py-1.5 text-[13px] font-bold text-[#2B313D] shadow-sm transition-colors">{c.navEstimate}</Link>
             <Link href="/guides" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#51535C]">{c.navGuides}</Link>
+            <Link href="/gov" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#51535C]">{govNavLabel(localeRaw)}</Link>
             <Link href="/about#문의" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-[#A4ABBA] transition-colors hover:text-[#51535C]">{c.navContact}</Link>
           </nav>
           <div className="flex items-center gap-2 sm:gap-3">
@@ -1025,6 +1027,7 @@ export default function EstimatePage() {
                 { label: c.navAbout, href: '/about' },
                 { label: c.navEstimate, href: '/estimate', active: true },
                 { label: c.navGuides, href: '/guides' },
+                { label: govNavLabel(localeRaw), href: '/gov' },
                 { label: c.navContact, href: '/about#문의' },
               ]}
               cta={{ label: c.ctaProject, href: '/about#문의' }}
@@ -1077,7 +1080,7 @@ export default function EstimatePage() {
 
 
       {/* 견적 종류 탭 — 메디니티 홈 탭 디자인/애니메이션 (슬라이딩 pill) */}
-      <div className="mx-auto max-w-[1320px] px-6 pt-[76px] app:pt-[calc(76px+var(--jl-sat,0px))]">
+      <div className="mx-auto max-w-[1320px] px-6 pt-[76px] app:pt-[calc(16px+var(--jl-sat,0px))]">
         <div className="flex w-full max-w-[360px] gap-1 rounded-2xl bg-[#F2F3F5] p-1">
           {([['app', c.tabApp], ['web', c.tabWeb]] as const).map(([id, label]) => {
             const on = quoteKind === id
@@ -1324,7 +1327,7 @@ export default function EstimatePage() {
 
           {/* RIGHT */}
           <aside>
-            <div className={`scrollbar-hide sticky space-y-4 overflow-y-auto pb-1 transition-all duration-300 ${presetStuck && quoteKind === 'app' ? 'top-[136px] app:top-[calc(136px+var(--jl-sat,0px))] max-h-[calc(100vh-152px)]' : 'top-[80px] app:top-[calc(80px+var(--jl-sat,0px))] max-h-[calc(100vh-96px)]'}`} style={{ scrollbarWidth: 'none' }}>
+            <div className={`scrollbar-hide sticky space-y-4 overflow-y-auto pb-1 transition-all duration-300 ${presetStuck && quoteKind === 'app' ? 'top-[136px] app:top-[calc(76px+var(--jl-sat,0px))] max-h-[calc(100vh-152px)]' : 'top-[80px] app:top-[calc(20px+var(--jl-sat,0px))] max-h-[calc(100vh-96px)]'}`} style={{ scrollbarWidth: 'none' }}>
               {/* 견적 요약 — 메디니티 장바구니 구성 (헤더 + 선택 항목 + 컴팩트 합계) */}
               <div className="rounded-[24px] bg-white p-5">
                 <div className="flex items-center gap-2">

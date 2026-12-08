@@ -1,0 +1,73 @@
+import UIKit
+
+/// 탭마다 쓰는 네이티브 머리. iOS 26 에서는 바 단추·제목이 Liquid Glass 로 떠 있고 배경은 투명(내용이 밑으로 흐르며
+/// 스크롤 가장자리 효과로 흐려진다). 그 이전 iOS 는 흐린 바 배경으로 대신한다.
+final class GlassNavigationController: UINavigationController {
+    override var childForStatusBarStyle: UIViewController? { topViewController }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        navigationBar.tintColor = .label
+        let large: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 30, weight: .bold)]
+        let small: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
+        if #available(iOS 26.0, *) {
+            let a = UINavigationBarAppearance()
+            a.configureWithTransparentBackground()
+            a.largeTitleTextAttributes = large
+            a.titleTextAttributes = small
+            navigationBar.standardAppearance = a
+            navigationBar.scrollEdgeAppearance = a
+            navigationBar.compactAppearance = a
+        } else {
+            let standard = UINavigationBarAppearance()
+            standard.configureWithDefaultBackground()
+            standard.largeTitleTextAttributes = large
+            standard.titleTextAttributes = small
+            let edge = UINavigationBarAppearance()
+            edge.configureWithTransparentBackground()
+            edge.largeTitleTextAttributes = large
+            edge.titleTextAttributes = small
+            navigationBar.standardAppearance = standard
+            navigationBar.scrollEdgeAppearance = edge
+            navigationBar.compactAppearance = standard
+        }
+    }
+}
+
+enum Glass {
+    /// 알약 칩: iOS 26 은 유리, 그 전은 회색/채움.
+    static func chip(selected: Bool) -> UIButton.Configuration {
+        var config: UIButton.Configuration
+        if #available(iOS 26.0, *) {
+            config = selected ? .prominentGlass() : .glass()
+        } else {
+            config = selected ? .filled() : .gray()
+        }
+        config.cornerStyle = .capsule
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
+            var a = attrs
+            a.font = UIFont.systemFont(ofSize: 14, weight: selected ? .bold : .semibold)
+            return a
+        }
+        return config
+    }
+
+    /// 크게 누르는 단추(로그인 등)
+    static func bigButton(title: String, image: UIImage?, background: UIColor, foreground: UIColor) -> UIButton.Configuration {
+        var config = UIButton.Configuration.filled()
+        config.title = title
+        config.image = image
+        config.imagePadding = 8
+        config.baseBackgroundColor = background
+        config.baseForegroundColor = foreground
+        config.cornerStyle = .fixed
+        config.background.cornerRadius = 16
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
+            var a = attrs
+            a.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+            return a
+        }
+        return config
+    }
+}

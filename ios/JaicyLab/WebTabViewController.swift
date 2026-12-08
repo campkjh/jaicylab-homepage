@@ -3,8 +3,18 @@ import UIKit
 import WebKit
 
 /// 탭 하나 = 웹뷰 하나. jaicylab.com 안쪽은 앱 안에서, 바깥 링크는 사파리 시트로, 전화·메일은 시스템 앱으로 연다.
-final class WebTabViewController: UIViewController {
-    private let rootURL: URL
+/// 머리는 네이티브 글래스(GlassNavigationController) — 웹의 머리 첫 줄은 앱 안에서 숨는다(globals.css html.jl-app).
+final class WebTabViewController: UIViewController, Reselectable {
+    enum Kind {
+        case home    // 탭 첫 화면 + 로고 제목 + 언어 메뉴
+        case tab     // 탭 첫 화면
+        case pushed  // 마이 등에서 밀어 넣은 사이트 화면
+        case admin   // 팀 어드민 — 앱 표시(jl-app) 없이 머리 아래에서 일반 모바일 웹으로
+    }
+
+    private let path: String
+    private let kind: Kind
+    private var rootURL: URL { Site.url(path, localized: kind != .admin) }
     private var pendingURL: URL?
     private var failedURL: URL?
     private var webView: WKWebView!
@@ -25,9 +35,14 @@ final class WebTabViewController: UIViewController {
     }
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
 
-    init(rootURL: URL) {
-        self.rootURL = rootURL
+    private var backObservation: NSKeyValueObservation?
+
+    init(path: String, title: String?, kind: Kind) {
+        self.path = path
+        self.kind = kind
         super.init(nibName: nil, bundle: nil)
+        self.title = title
+        navigationItem.largeTitleDisplayMode = .never
     }
 
     @available(*, unavailable)
@@ -97,6 +112,7 @@ final class WebTabViewController: UIViewController {
             source: #"""
             (function () {
               var root = document.documentElement;
+              if (location.pathname.indexOf('/admin') === 0) return;
               function apply() {
                 if (root && !root.classList.contains('jl-app')) root.classList.add('jl-app');
               }
@@ -156,7 +172,7 @@ final class WebTabViewController: UIViewController {
         webView.scrollView.backgroundColor = .clear
         // 웹뷰는 화면 끝까지(상태바·탭바 아래까지) 깐다. 위는 웹이 --jl-sat 로 비켜 가고,
         // 아래는 떠 있는 탭바 높이만큼 스크롤 여백(updateInsets)을 준다. (env(safe-area-inset-*)는 이 모드에서 0)
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.contentInsetAdjustmentBehavior = kind == .admin ? .automatic : .never
         #if DEBUG
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         #endif
@@ -178,7 +194,8 @@ final class WebTabViewController: UIViewController {
 
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: view.topAnchor),
+            // 어드민은 웹이 앱 여백을 모르므로 글래스 머리 아래에서 시작한다
+            webView.topAnchor.constraint(equalTo: kind == .admin ? safe.topAnchor : view.topAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -201,6 +218,10 @@ final class WebTabViewController: UIViewController {
         progressObservation = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] web, _ in
             DispatchQueue.main.async { self?.updateProgress(web.estimatedProgress) }
         }
+        backObservation = webView.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.updateNavigationItems() }
+        }
+        updateNavigationItems()
 
         webView.load(URLRequest(url: pendingURL ?? rootURL))
         pendingURL = nil
@@ -218,6 +239,64 @@ final class WebTabViewController: UIViewController {
         }
         statusBarLight = Self.isLight(top)
         pageIsLight = Self.isLight(bottom)
+        applyBarTone()
+    }
+
+    /// 글래스 머리 글자·단추 색을 웹 위쪽 색에 맞춘다(밝은 페이지 = 어두운 글자)
+    private func applyBarTone() {
+        guard kind != .admin, navigationController?.topViewController === self else { return }
+        navigationController?.navigationBar.overrideUserInterfaceStyle = statusBarLight ? .light : .dark
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        applyBarTone()
+        if kind == .admin { navigationController?.navigationBar.overrideUserInterfaceStyle = .unspecified }
+    }
+
+    // MARK: - 네이티브 머리
+
+    private func updateNavigationItems() {
+        guard isViewLoaded else { return }
+        if kind == .home, navigationItem.titleView == nil {
+            let logo = UIImageView(image: UIImage(named: "LaunchLogo")?.withRenderingMode(.alwaysTemplate))
+            logo.tintColor = .label
+            logo.contentMode = .scaleAspectFit
+            logo.translatesAutoresizingMaskIntoConstraints = false
+            logo.heightAnchor.constraint(equalToConstant: 20).isActive = true
+            logo.widthAnchor.constraint(equalToConstant: 78).isActive = true
+            logo.accessibilityLabel = "제이씨랩"
+            navigationItem.titleView = logo
+        }
+        var right: [UIBarButtonItem] = []
+        if kind == .home || kind == .tab { right.append(languageItem()) }
+        navigationItem.rightBarButtonItems = right
+        // 탭 첫 화면에서 웹 안으로 들어가면 글래스 뒤로 단추(밀어 넣은 화면은 시스템 뒤로 단추가 있다)
+        let isRoot = navigationController?.viewControllers.first === self
+        if isRoot && webView?.canGoBack == true {
+            let back = UIBarButtonItem(image: UIImage(systemName: "chevron.backward"), style: .plain, target: self, action: #selector(goBack))
+            back.accessibilityLabel = "뒤로"
+            navigationItem.leftBarButtonItem = back
+        } else {
+            navigationItem.leftBarButtonItem = nil
+        }
+    }
+
+    private func languageItem() -> UIBarButtonItem {
+        let actions = Site.locales.map { item in
+            UIAction(title: item.label, state: Site.locale == item.code ? .on : .off) { [weak self] _ in
+                guard Site.locale != item.code else { return }
+                Site.locale = item.code
+                (self?.tabBarController as? MainTabBarController)?.reloadWebTabsForLocale()
+            }
+        }
+        let item = UIBarButtonItem(image: UIImage(systemName: "globe"), menu: UIMenu(title: "언어", children: actions))
+        item.accessibilityLabel = "언어"
+        return item
+    }
+
+    @objc private func goBack() {
+        if webView.canGoBack { webView.goBack() }
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -261,13 +340,19 @@ final class WebTabViewController: UIViewController {
         webView.load(URLRequest(url: url))
     }
 
+    func loadRoot() {
+        guard isViewLoaded else { pendingURL = nil; return }
+        load(rootURL)
+        updateNavigationItems()
+    }
+
     func reselect() {
         guard isViewLoaded else { return }
         let scroll = webView.scrollView
         let top = -scroll.adjustedContentInset.top
         if scroll.contentOffset.y > top + 8 {
             scroll.setContentOffset(CGPoint(x: 0, y: top), animated: true)
-        } else if webView.url?.path != rootURL.path || !errorView.isHidden {
+        } else if webView.url?.path != rootURL.path || webView.canGoBack || !errorView.isHidden {
             load(rootURL)
         }
     }
@@ -396,7 +481,16 @@ extension WebTabViewController: WKNavigationDelegate {
         case "http", "https":
             // 문서 안의 iframe(지도·영상·3D 등)은 그대로 둔다
             if let frame = navigationAction.targetFrame, !frame.isMainFrame { return decisionHandler(.allow) }
-            if Site.isSite(url) { return decisionHandler(.allow) }
+            if Site.isSite(url) {
+                // 정부지원·마이는 네이티브 탭으로
+                let bare = Site.barePath(url)
+                if kind != .admin, bare.hasPrefix("/gov") || bare == "/my" || bare.hasPrefix("/my/"),
+                   let tabs = tabBarController as? MainTabBarController {
+                    tabs.open(url)
+                    return decisionHandler(.cancel)
+                }
+                return decisionHandler(.allow)
+            }
             openOutside(url)
             return decisionHandler(.cancel)
         default:
@@ -439,7 +533,7 @@ extension WebTabViewController: WKNavigationDelegate {
         scrollToFragment()
         #if DEBUG
         // 개발용: … -JaicyLabDebugJS "<js>" 로 첫 탭에서 시험 스크립트 실행
-        if let js = UserDefaults.standard.string(forKey: "JaicyLabDebugJS"), tabBarController?.selectedViewController === self {
+        if let js = UserDefaults.standard.string(forKey: "JaicyLabDebugJS"), tabBarController?.selectedViewController === navigationController, navigationController?.topViewController === self {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { webView.evaluateJavaScript(js, completionHandler: nil) }
         }
         #endif

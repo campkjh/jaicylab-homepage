@@ -14,6 +14,14 @@ enum Site {
         return hosts
     }()
     static let background = UIColor(red: 5 / 255, green: 5 / 255, blue: 5 / 255, alpha: 1)
+    static let brand = UIColor(red: 0x31 / 255, green: 0x80 / 255, blue: 0xF7 / 255, alpha: 1)
+
+    /// 웹 화면 언어(ko 는 접두어 없음). 머리의 지구본 메뉴로 바꾼다.
+    static let locales: [(code: String, label: String)] = [("ko", "한국어"), ("en", "English"), ("ja", "日本語"), ("zh", "中文")]
+    static var locale: String {
+        get { UserDefaults.standard.string(forKey: "JaicyLabLocale") ?? "ko" }
+        set { UserDefaults.standard.set(newValue, forKey: "JaicyLabLocale") }
+    }
 
     static func isSite(_ url: URL?) -> Bool {
         guard let url, let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
@@ -21,44 +29,76 @@ enum Site {
         return hosts.contains(host)
     }
 
-    static func url(_ path: String) -> URL { URL(string: path, relativeTo: origin)!.absoluteURL }
+    /// 사이트 주소. localized 면 고른 언어 접두어(/en …)를 붙인다. API·어드민은 붙이지 않는다.
+    static func url(_ path: String, localized: Bool = true) -> URL {
+        var p = path
+        if localized, locale != "ko" {
+            if p == "/" { p = "/\(locale)" }
+            else if p.hasPrefix("/#") { p = "/\(locale)" + p.dropFirst() }
+            else { p = "/\(locale)" + p }
+        }
+        return URL(string: p, relativeTo: origin)!.absoluteURL
+    }
+
+    /// 웹 경로에서 언어 접두어를 뗀 나머지("/en/estimate" → "/estimate")
+    static func barePath(_ url: URL) -> String {
+        let path = url.path
+        for (code, _) in locales where code != "ko" {
+            if path == "/\(code)" { return "/" }
+            if path.hasPrefix("/\(code)/") { return String(path.dropFirst(code.count + 1)) }
+        }
+        return path.isEmpty ? "/" : path
+    }
 }
 
-/// 하단 네이티브 탭바: 탭마다 자기 웹뷰와 방문 기록을 따로 가진다.
+/// 하단 네이티브 탭바. 탭마다 네이티브 글래스 머리(GlassNavigationController)를 두고,
+/// 홈·자가견적·문의는 웹, 정부지원·마이는 네이티브 화면이다.
 final class MainTabBarController: UITabBarController, UITabBarControllerDelegate {
-    private struct Tab { let title: String; let icon: String; let path: String }
+    enum TabIndex: Int { case home, estimate, gov, contact, my }
 
-    private let tabsSpec: [Tab] = [
-        Tab(title: "홈", icon: "TabHome", path: "/"),
-        Tab(title: "자가견적", icon: "TabEstimate", path: "/estimate"),
-        Tab(title: "가이드", icon: "TabGuide", path: "/guides"),
-        Tab(title: "문의", icon: "TabContact", path: "/#contact"),
-    ]
+    private(set) var webTabs: [WebTabViewController] = []
+    private let gov = GovListViewController()
+    private let my = MyViewController()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
         view.backgroundColor = Site.background
-        viewControllers = tabsSpec.enumerated().map { index, tab in
-            let vc = WebTabViewController(rootURL: Site.url(tab.path))
-            // 흑백아이콘 세트(토스 mono) — 템플릿 이미지라 탭바 색을 따른다
-            vc.tabBarItem = UITabBarItem(title: tab.title, image: UIImage(named: tab.icon), selectedImage: nil)
-            vc.tabBarItem.tag = index
-            return vc
+
+        let home = WebTabViewController(path: "/", title: "홈", kind: .home)
+        let estimate = WebTabViewController(path: "/estimate", title: "자가견적", kind: .tab)
+        let contact = WebTabViewController(path: "/#contact", title: "문의", kind: .tab)
+        webTabs = [home, estimate, contact]
+
+        // 흑백아이콘 세트(토스 mono) — 템플릿 이미지라 탭바 색을 따른다
+        let specs: [(UIViewController, String, String)] = [
+            (home, "홈", "TabHome"),
+            (estimate, "자가견적", "TabEstimate"),
+            (gov, "정부지원", "TabGov"),
+            (contact, "문의", "TabContact"),
+            (my, "마이", "TabMy"),
+        ]
+        viewControllers = specs.enumerated().map { index, spec in
+            let nav = GlassNavigationController(rootViewController: spec.0)
+            nav.tabBarItem = UITabBarItem(title: spec.1, image: UIImage(named: spec.2), selectedImage: nil)
+            nav.tabBarItem.tag = index
+            return nav
         }
         tabBar.tintColor = .label
         tabBar.unselectedItemTintColor = .secondaryLabel
         tabBar.overrideUserInterfaceStyle = .dark
     }
 
+    private var selectedTop: UIViewController? { (selectedViewController as? UINavigationController)?.topViewController }
+
     /// 고른 탭의 페이지가 밝으면 탭바도 밝은 유리로
     func pageToneChanged(in tab: WebTabViewController) {
-        guard tab === selectedViewController else { return }
+        guard tab === selectedTop else { return }
         updateTabBarTone()
     }
 
     private func updateTabBarTone() {
-        let light = (selectedViewController as? WebTabViewController)?.pageIsLight ?? false
+        let light = (selectedTop as? WebTabViewController)?.pageIsLight ?? false
         tabBar.overrideUserInterfaceStyle = light ? .light : .dark
         setNeedsStatusBarAppearanceUpdate()
     }
@@ -67,25 +107,41 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         updateTabBarTone()
     }
 
-    /// 바깥에서 들어온 jaicylab.com 링크를 알맞은 탭에서 연다.
-    func open(_ url: URL) {
-        guard Site.isSite(url) else { return }
-        let path = url.path
-        let index: Int
-        if path.contains("/estimate") { index = 1 }
-        else if path.contains("/guides") { index = 2 }
-        else if url.fragment == "contact" { index = 3 }
-        else { index = 0 }
-        loadViewIfNeeded()
-        selectedIndex = index
-        (viewControllers?[index] as? WebTabViewController)?.load(url)
+    func select(_ tab: TabIndex) {
+        selectedIndex = tab.rawValue
+        updateTabBarTone()
     }
 
-    // 이미 고른 탭을 다시 누르면 맨 위로, 맨 위면 첫 화면으로
+    /// 바깥에서 들어온 jaicylab.com 링크(또는 웹 안의 /gov·/my 링크)를 알맞은 탭에서 연다.
+    func open(_ url: URL) {
+        guard Site.isSite(url) else { return }
+        loadViewIfNeeded()
+        let path = Site.barePath(url)
+        if path.hasPrefix("/gov") { select(.gov); return }
+        if path.hasPrefix("/my") { select(.my); return }
+        let tab: TabIndex
+        let web: WebTabViewController
+        if path.hasPrefix("/estimate") { tab = .estimate; web = webTabs[1] }
+        else if url.fragment == "contact" || url.fragment == "문의" { tab = .contact; web = webTabs[2] }
+        else { tab = .home; web = webTabs[0] }
+        (viewControllers?[tab.rawValue] as? UINavigationController)?.popToRootViewController(animated: false)
+        select(tab)
+        web.load(url)
+    }
+
+    /// 언어를 바꾸면 웹 탭을 모두 새 언어 첫 화면으로
+    func reloadWebTabsForLocale() {
+        webTabs.forEach { $0.loadRoot() }
+    }
+
+    // 이미 고른 탭을 다시 누르면: 쌓인 화면이 있으면 시스템이 맨 앞으로 되돌리고, 없으면 맨 위로/첫 화면으로
     func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
-        if viewController === selectedViewController, let web = viewController as? WebTabViewController {
-            web.reselect()
+        if viewController === selectedViewController, let nav = viewController as? UINavigationController, nav.viewControllers.count == 1 {
+            (nav.topViewController as? Reselectable)?.reselect()
         }
         return true
     }
 }
+
+/// 탭을 다시 눌렀을 때 맨 위로 올리는 화면
+protocol Reselectable: AnyObject { func reselect() }

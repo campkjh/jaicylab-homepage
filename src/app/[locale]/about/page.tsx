@@ -12,6 +12,7 @@ import { FileDropzone } from '@/components/FileDropzone'
 import { TechMarquee } from '@/components/TechMarquee'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { MobileMenu } from '@/components/MobileMenu'
+import { govNavLabel } from '@/lib/gov-nav'
 import { Reveal } from '@/components/Reveal'
 
 type Locale = 'ko' | 'en' | 'ja' | 'zh'
@@ -649,6 +650,7 @@ export default function AboutPage() {
             <button onClick={() => scrollTo('about')} className="rounded-[13px] bg-white/95 px-4 py-1.5 text-[13px] font-bold text-[#0b0b0b] transition-colors">{c.nav.about}</button>
             <Link href="/estimate" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-white/45 transition-colors hover:text-white">{c.extraSelfEstimate}</Link>
             <Link href="/guides" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-white/45 transition-colors hover:text-white">{c.extraGuides}</Link>
+            <Link href="/gov" className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-white/45 transition-colors hover:text-white">{govNavLabel(locale)}</Link>
             <button onClick={() => scrollTo('contact')} className="rounded-[13px] px-4 py-1.5 text-[13px] font-semibold text-white/45 transition-colors hover:text-white">{c.nav.contact}</button>
           </nav>
           <div className="flex items-center gap-2 sm:gap-3">
@@ -660,6 +662,7 @@ export default function AboutPage() {
                 { label: c.nav.about, onClick: () => scrollTo('about'), active: true },
                 { label: c.extraSelfEstimate, href: '/estimate' },
                 { label: c.extraGuides, href: '/guides' },
+                { label: govNavLabel(locale), href: '/gov' },
                 { label: c.nav.contact, onClick: () => scrollTo('contact') },
               ]}
               cta={{ label: c.ctaInquiry, onClick: () => scrollTo('contact') }}
@@ -669,7 +672,7 @@ export default function AboutPage() {
       </header>
 
       {/* Hero — Spline */}
-      <section className="relative flex min-h-screen items-center justify-center pt-[60px] app:pt-[calc(60px+var(--jl-sat,0px))]">
+      <section className="relative flex min-h-screen items-center justify-center pt-[60px] app:pt-[var(--jl-sat,0px)]">
         <div className="absolute inset-0 overflow-hidden">
           <iframe src="https://my.spline.design/unchained-23GT0claXxFpb4SHPFQ6IaFv/" className="h-full w-full border-none opacity-40" style={{ pointerEvents: 'none' }} />
         </div>
