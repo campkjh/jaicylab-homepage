@@ -4,6 +4,11 @@
   color-scheme: dark;
 }
 
+/* 제이씨랩 iOS 앱 안에서만(html.jl-app — 앱이 문서 시작 때 붙임): 웹뷰가 상태바·탭바 밑까지 깔린다.
+   --jl-sat(상태바)·--jl-sab(떠 있는 탭바) 높이는 앱이 넣어 준다. 고정 머리는 상태바 자리까지 덮고 첫 칸은 그만큼 내린다. */
+@custom-variant app (&:where(html.jl-app *));
+html.jl-app header.fixed { padding-top: var(--jl-sat, 0px); }
+
 html, body {
   background: #050505;
   color: #fff;

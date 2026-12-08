@@ -1077,7 +1077,7 @@ export default function EstimatePage() {
 
 
       {/* 견적 종류 탭 — 메디니티 홈 탭 디자인/애니메이션 (슬라이딩 pill) */}
-      <div className="mx-auto max-w-[1320px] px-6 pt-[76px]">
+      <div className="mx-auto max-w-[1320px] px-6 pt-[76px] app:pt-[calc(76px+var(--jl-sat,0px))]">
         <div className="flex w-full max-w-[360px] gap-1 rounded-2xl bg-[#F2F3F5] p-1">
           {([['app', c.tabApp], ['web', c.tabWeb]] as const).map(([id, label]) => {
             const on = quoteKind === id
@@ -1324,7 +1324,7 @@ export default function EstimatePage() {
 
           {/* RIGHT */}
           <aside>
-            <div className={`scrollbar-hide sticky space-y-4 overflow-y-auto pb-1 transition-all duration-300 ${presetStuck && quoteKind === 'app' ? 'top-[136px] max-h-[calc(100vh-152px)]' : 'top-[80px] max-h-[calc(100vh-96px)]'}`} style={{ scrollbarWidth: 'none' }}>
+            <div className={`scrollbar-hide sticky space-y-4 overflow-y-auto pb-1 transition-all duration-300 ${presetStuck && quoteKind === 'app' ? 'top-[136px] app:top-[calc(136px+var(--jl-sat,0px))] max-h-[calc(100vh-152px)]' : 'top-[80px] app:top-[calc(80px+var(--jl-sat,0px))] max-h-[calc(100vh-96px)]'}`} style={{ scrollbarWidth: 'none' }}>
               {/* 견적 요약 — 메디니티 장바구니 구성 (헤더 + 선택 항목 + 컴팩트 합계) */}
               <div className="rounded-[24px] bg-white p-5">
                 <div className="flex items-center gap-2">

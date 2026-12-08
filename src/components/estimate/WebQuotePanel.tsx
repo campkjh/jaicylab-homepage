@@ -389,7 +389,7 @@ export function WebQuotePanel({ onSubmit }: { onSubmit?: (total: number) => void
 
       {/* 견적 요약 */}
       <aside>
-        <div className="scrollbar-hide sticky top-[80px] max-h-[calc(100vh-96px)] space-y-4 overflow-y-auto pb-1" style={{ scrollbarWidth: 'none' }}>
+        <div className="scrollbar-hide sticky top-[80px] app:top-[calc(80px+var(--jl-sat,0px))] max-h-[calc(100vh-96px)] space-y-4 overflow-y-auto pb-1" style={{ scrollbarWidth: 'none' }}>
           <div className="rounded-[24px] bg-white p-5">
             <div className="flex items-center gap-2">
               <MedinitySectionIcon name="summary" className="size-5" />

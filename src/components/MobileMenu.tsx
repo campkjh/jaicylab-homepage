@@ -77,7 +77,7 @@ export function MobileMenu({
           />
           <div
             className={`absolute right-0 top-0 flex h-full w-[80%] max-w-[320px] flex-col ${panelBg} shadow-[-8px_0_40px_rgba(0,0,0,0.28)] animate-[drawerInRight_0.28s_ease-out]`}
-            style={{ paddingTop: 'env(safe-area-inset-top)' }}
+            style={{ paddingTop: 'max(env(safe-area-inset-top), var(--jl-sat, 0px))' }}
           >
             <div className="flex h-[60px] shrink-0 items-center justify-between px-5">
               <span className="text-[12px] font-bold tracking-widest opacity-50">MENU</span>
@@ -118,7 +118,7 @@ export function MobileMenu({
             </nav>
 
             {cta && (
-              <div className="mt-auto p-4" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+              <div className="mt-auto p-4" style={{ paddingBottom: 'calc(1rem + max(env(safe-area-inset-bottom), var(--jl-sab, 0px)))' }}>
                 {cta.href ? (
                   <Link
                     href={cta.href}

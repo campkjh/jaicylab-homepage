@@ -138,7 +138,7 @@ export function GuideTemplate(p: GuideProps) {
         </div>
       </header>
 
-      <section className="relative flex min-h-[80vh] items-center justify-center pt-[60px]">
+      <section className="relative flex min-h-[80vh] items-center justify-center pt-[60px] app:pt-[calc(60px+var(--jl-sat,0px))]">
         {p.splineUrl && (
           <div className="absolute inset-0 overflow-hidden">
             <iframe src={p.splineUrl} className="h-full w-full border-none" style={{ pointerEvents: 'none' }} />

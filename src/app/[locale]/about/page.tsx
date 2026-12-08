@@ -669,7 +669,7 @@ export default function AboutPage() {
       </header>
 
       {/* Hero — Spline */}
-      <section className="relative flex min-h-screen items-center justify-center pt-[60px]">
+      <section className="relative flex min-h-screen items-center justify-center pt-[60px] app:pt-[calc(60px+var(--jl-sat,0px))]">
         <div className="absolute inset-0 overflow-hidden">
           <iframe src="https://my.spline.design/unchained-23GT0claXxFpb4SHPFQ6IaFv/" className="h-full w-full border-none opacity-40" style={{ pointerEvents: 'none' }} />
         </div>

@@ -194,7 +194,7 @@ export default function GuidesIndexPage() {
       </header>
 
       {/* 알약형 검색 — 자가견적 프리셋 검색과 동일한 톤 */}
-      <div className="mx-auto max-w-[1100px] px-6 pt-[116px]">
+      <div className="mx-auto max-w-[1100px] px-6 pt-[116px] app:pt-[calc(116px+var(--jl-sat,0px))]">
         <div className="relative w-full max-w-[420px]">
           <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#A4ABBA]">
             <UiIcon name="search" className="h-4 w-4" />
