@@ -274,6 +274,20 @@ final class WebTabViewController: UIViewController {
 
     // MARK: - 내부
 
+    /// 첫 로드 때 #contact 같은 조각으로 내려간다(페이지가 클라이언트에서 그려져 브라우저 기본 이동이 안 먹음).
+    /// 그림·글꼴이 늦게 와서 자리가 밀리면 한 번 더 맞추되, 손가락이 닿으면 멈춘다.
+    private func scrollToFragment() {
+        guard let fragment = webView.url?.fragment, !fragment.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: [fragment]),
+              let arg = String(data: data, encoding: .utf8) else { return }
+        let js = #"""
+        (function(id){var stop=false;addEventListener('touchstart',function(){stop=true},{once:true,passive:true});
+        function go(){if(stop)return;var e=document.getElementById(id);if(e)e.scrollIntoView({block:'start'})}
+        go();setTimeout(go,350);setTimeout(go,1100)})(\#(arg)[0])
+        """#
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     @objc private func pullToRefresh() {
         if !errorView.isHidden || webView.url == nil {
             retry()
@@ -422,6 +436,7 @@ extension WebTabViewController: WKNavigationDelegate {
         refreshControl.endRefreshing()
         failedURL = nil
         placeholder.isHidden = true
+        scrollToFragment()
         #if DEBUG
         // 개발용: … -JaicyLabDebugJS "<js>" 로 첫 탭에서 시험 스크립트 실행
         if let js = UserDefaults.standard.string(forKey: "JaicyLabDebugJS"), tabBarController?.selectedViewController === self {
