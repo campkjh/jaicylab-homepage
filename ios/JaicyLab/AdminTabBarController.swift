@@ -14,7 +14,9 @@ final class AdminTabBarController: GlassTabBarController {
     private let my = AdminMyViewController()
 
     override func viewDidLoad() {
-        AdmThemes.reload()   // 계정별 테마(탭 그리기 전에)
+        AdmThemes.reload()   // 계정별 테마·글꼴(탭 그리기 전에)
+        AdmFonts.reload()
+        AdmFonts.active = true
         super.viewDidLoad()
         makeTabs([
             (calendar, "홈", "AdmTabCalendar"),
@@ -129,9 +131,9 @@ final class AdminTabBarController: GlassTabBarController {
 
     private func nav(_ tab: Tab) -> UINavigationController? { viewControllers?[tab.rawValue] as? UINavigationController }
 
-    /// 테마를 바꾼 뒤 새 탭바로 갈아끼울 때 — 마이 › 테마 화면으로 돌아온다
+    /// 테마·글꼴을 바꾼 뒤 새 탭바로 갈아끼울 때 — 마이 탭으로 돌아온다
     func openThemeSettings() {
-        select(.my, push: AdminThemeViewController())
+        select(.my)
     }
 
     private func select(_ tab: Tab, push: UIViewController? = nil) {
@@ -233,7 +235,10 @@ final class AdminMyViewController: AdmTableController {
                 .link("설정", "AdmSetting", pendingMembers > 0 ? "승인 대기 \(pendingMembers)" : nil, { [weak self] in self?.push(AdminSettingsViewController()) }),
             ]),
             ("화면", nil, [
-                .link("테마", "AdmPalette", AdmThemes.current.name, { [weak self] in self?.push(AdminThemeViewController()) }),
+                .link("테마·글꼴", "AdmPalette", "\(AdmThemes.current.name) · \(AdmFonts.current.name)", { [weak self] in
+                    guard let self else { return }
+                    AdminLookSheet.present(from: self)
+                }),
             ]),
         ]
         if BiometricLogin.isAvailable {

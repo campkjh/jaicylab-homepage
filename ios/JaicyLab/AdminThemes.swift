@@ -132,310 +132,455 @@ extension UIColor {
     }
 }
 
-// MARK: - 테마 고르기 화면(마이페이지 › 테마)
+// MARK: - 글꼴(사장 261209 "워크키퍼처럼 글꼴") — 무료(SIL OFL) 한글 글꼴, Fonts/ 폴더에 담아 실행 때 등록
 
-/// 위 = 미리 보기 카드(칩·오늘 동그라미·주 단추), 아래 = 3열 색 동그라미. 누르면 바로 저장하고 어드민 전체를 새로 칠한다.
-final class AdminThemeViewController: UIViewController {
-    private let scroll = UIScrollView()
-    private let stack = UIStackView()
-    private let grid = UIStackView()
-    private var cells: [String: ThemeSwatch] = [:]
+struct AdmFontDef {
+    let id: String
+    let name: String
+    /// PostScript 이름(nil = 기기 기본 글꼴)
+    let postScript: String?
+    /// 같은 크기에서 작아 보이는 손글씨류는 키운다
+    let scale: CGFloat
+}
 
-    init() {
-        super.init(nibName: nil, bundle: nil)
-        title = "테마"
-        navigationItem.largeTitleDisplayMode = .never
+enum AdmFonts {
+    static let all: [AdmFontDef] = [
+        AdmFontDef(id: "basic", name: "기본", postScript: nil, scale: 1),
+        AdmFontDef(id: "bubble", name: "버블", postScript: "Jua-Regular", scale: 1),
+        AdmFontDef(id: "sunflower", name: "선플라워", postScript: "Sunflower-Medium", scale: 1),
+        AdmFontDef(id: "serif", name: "명조", postScript: "SongMyung-Regular", scale: 1),
+        AdmFontDef(id: "poster", name: "포스터", postScript: "BlackHanSans-Regular", scale: 0.96),
+        AdmFontDef(id: "pen", name: "손글씨", postScript: "NanumPen-Regular", scale: 1.28),
+        AdmFontDef(id: "cute", name: "큐트", postScript: "CuteFont-Regular", scale: 1.22),
+        AdmFontDef(id: "singleday", name: "싱글데이", postScript: "SingleDay-Regular", scale: 1.08),
+        AdmFontDef(id: "editor", name: "에디터", postScript: "NanumGothicCoding", scale: 0.96),
+    ]
+
+    private static func key() -> String {
+        "JaicyLabAdminFont:" + (UserDefaults.standard.string(forKey: "JaicyLabAdminLastId") ?? "default")
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
+    private(set) static var current: AdmFontDef = load()
+    /// 어드민 화면일 때만 글꼴을 바꾼다(고객 화면은 기기 글꼴)
+    static var active = false
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = AdmTheme.canvas
-        scroll.alwaysBounceVertical = true
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(scroll)
-        stack.axis = .vertical
-        stack.spacing = AdmMetric.labelGap
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(stack)
-        NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 12),
-            stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: AdmMetric.side),
-            stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -AdmMetric.side),
-            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -32),
-        ])
+    private static func load() -> AdmFontDef {
+        let id = UserDefaults.standard.string(forKey: key()) ?? "basic"
+        return all.first { $0.id == id } ?? all[0]
+    }
 
-        stack.addArrangedSubview(sectionLabel("미리 보기"))
-        stack.addArrangedSubview(PreviewCard())
-        stack.setCustomSpacing(AdmMetric.sectionGap, after: stack.arrangedSubviews.last!)
-        stack.addArrangedSubview(sectionLabel("색"))
+    static func reload() { current = load() }
 
-        let card = UIView()
-        card.backgroundColor = AdmTheme.surface
-        card.layer.cornerRadius = AdmMetric.cardRadius
-        card.layer.cornerCurve = .continuous
-        grid.axis = .vertical
-        grid.spacing = 18
-        grid.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(grid)
-        NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: card.topAnchor, constant: 20),
-            grid.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: AdmMetric.cardPad),
-            grid.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -AdmMetric.cardPad),
-            grid.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -20),
-        ])
-        let perRow = 4
-        for start in stride(from: 0, to: AdmThemes.all.count, by: perRow) {
-            let row = UIStackView()
-            row.axis = .horizontal
-            row.distribution = .fillEqually
-            for i in start..<(start + perRow) {
-                if i < AdmThemes.all.count {
-                    let theme = AdmThemes.all[i]
-                    let swatch = ThemeSwatch(theme: theme)
-                    swatch.addAction(UIAction { [weak self] _ in self?.choose(theme) }, for: .touchUpInside)
-                    cells[theme.id] = swatch
-                    row.addArrangedSubview(swatch)
-                } else {
-                    row.addArrangedSubview(UIView())
-                }
+    static func set(_ font: AdmFontDef) {
+        UserDefaults.standard.set(font.id, forKey: key())
+        current = font
+    }
+
+    /// 앱 시작 때 한 번 — Fonts/*.ttf 등록 + UIFont.systemFont 갈아 끼우기
+    static func bootstrap() {
+        if let dir = Bundle.main.url(forResource: "Fonts", withExtension: nil),
+           let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            for url in files where url.pathExtension.lowercased() == "ttf" {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }
-            grid.addArrangedSubview(row)
         }
-        stack.addArrangedSubview(card)
-        let foot = UILabel()
-        foot.text = "어드민 화면 전체(탭·단추·달력·팝업)에 바로 적용돼요. 이 기기에만 저장돼요."
-        foot.font = AdmType.caption
-        foot.textColor = AdmTheme.inkMuted
-        foot.numberOfLines = 0
-        stack.setCustomSpacing(8, after: card)
-        stack.addArrangedSubview(foot)
-        mark()
+        UIFont.admInstallFontSwap()
     }
 
-    private func sectionLabel(_ text: String) -> UIView {
-        let l = UILabel()
-        l.text = text
-        l.font = AdmType.caption
-        l.textColor = AdmTheme.inkMuted
-        let wrap = UIView()
-        l.translatesAutoresizingMaskIntoConstraints = false
-        wrap.addSubview(l)
-        NSLayoutConstraint.activate([
-            l.topAnchor.constraint(equalTo: wrap.topAnchor),
-            l.bottomAnchor.constraint(equalTo: wrap.bottomAnchor),
-            l.leadingAnchor.constraint(equalTo: wrap.leadingAnchor, constant: 4),
-            l.trailingAnchor.constraint(equalTo: wrap.trailingAnchor),
-        ])
-        return wrap
-    }
-
-    private func mark() {
-        cells.forEach { $0.value.isOn = $0.key == AdmThemes.current.id }
-    }
-
-    private func choose(_ theme: AdmThemeDef) {
-        guard theme.id != AdmThemes.current.id else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
-        AdmThemes.set(theme)
-        mark()
-        // 어드민 탭바를 새로 만들어 전 화면을 새 색으로 — 마이 탭 › 테마 화면으로 돌아온다
-        sceneDelegate?.reloadAdmin(reopenTheme: true)
-        OLToast.show("\(theme.name) 테마로 바꿨어요")
+    /// 고른 글꼴(없으면 nil = 기기 글꼴 그대로)
+    static func custom(_ size: CGFloat, _ def: AdmFontDef? = nil) -> UIFont? {
+        let d = def ?? current
+        guard let ps = d.postScript else { return nil }
+        return UIFont(name: ps, size: (size * d.scale).rounded(.toNearestOrEven))
     }
 }
 
-/// 색 동그라미 하나(그라데이션 원 52 + 이름). 고르면 바깥 고리 + 체크.
-private final class ThemeSwatch: UIControl {
+extension UIFont {
+    private static var admSwapped = false
+
+    static func admInstallFontSwap() {
+        guard !admSwapped else { return }
+        admSwapped = true
+        let pairs: [(Selector, Selector)] = [
+            (#selector(UIFont.systemFont(ofSize:weight:)), #selector(UIFont.adm_systemFont(ofSize:weight:))),
+            (#selector(UIFont.systemFont(ofSize:)), #selector(UIFont.adm_systemFont(ofSize:))),
+            (#selector(UIFont.boldSystemFont(ofSize:)), #selector(UIFont.adm_boldSystemFont(ofSize:))),
+        ]
+        for (a, b) in pairs {
+            guard let m1 = class_getClassMethod(UIFont.self, a), let m2 = class_getClassMethod(UIFont.self, b) else { continue }
+            method_exchangeImplementations(m1, m2)
+        }
+    }
+
+    // 바뀐 뒤엔 adm_* 를 부르면 원래 시스템 글꼴이 나온다
+    @objc class func adm_systemFont(ofSize size: CGFloat, weight: UIFont.Weight) -> UIFont {
+        if AdmFonts.active, let f = AdmFonts.custom(size) { return f }
+        return adm_systemFont(ofSize: size, weight: weight)
+    }
+
+    @objc class func adm_systemFont(ofSize size: CGFloat) -> UIFont {
+        if AdmFonts.active, let f = AdmFonts.custom(size) { return f }
+        return adm_systemFont(ofSize: size)
+    }
+
+    @objc class func adm_boldSystemFont(ofSize size: CGFloat) -> UIFont {
+        if AdmFonts.active, let f = AdmFonts.custom(size) { return f }
+        return adm_boldSystemFont(ofSize: size)
+    }
+}
+
+// MARK: - 맞춤 설정 시트(인스타 '맞춤 설정' 견본: [테마 | 글꼴] · 카드 고르기 · 적용)
+
+final class AdminLookSheet: UIViewController {
+    private enum Pane { case theme, font }
+    private var pane: Pane = .theme
+    private var draftTheme = AdmThemes.current
+    private var draftFont = AdmFonts.current
+
+    private let themeTab = UIButton(type: .system)
+    private let fontTab = UIButton(type: .system)
+    private let indicator = UIView()
+    private let themeScroll = UIScrollView()
+    private let fontScroll = UIScrollView()
+    private let applyButton = UIButton(type: .system)
+    private var themeCards: [String: LookThemeCard] = [:]
+    private var fontCards: [String: LookFontCard] = [:]
+    private var indicatorX: NSLayoutConstraint!
+
+    static func present(from vc: UIViewController) {
+        let sheet = AdminLookSheet()
+        sheet.modalPresentationStyle = .pageSheet
+        if let s = sheet.sheetPresentationController {
+            s.detents = [.large()]
+            s.prefersGrabberVisible = true
+            s.preferredCornerRadius = 32
+        }
+        vc.present(sheet, animated: true)
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = AdmTheme.dyn(0x111A30, 0xFFFFFF)
+
+        let title = UILabel()
+        title.text = "맞춤 설정"
+        title.font = .systemFont(ofSize: 17, weight: .bold)
+        title.textColor = AdmTheme.ink
+        title.textAlignment = .center
+
+        for (b, t) in [(themeTab, "테마"), (fontTab, "글꼴")] {
+            var c = UIButton.Configuration.plain()
+            c.attributedTitle = AttributedString(t, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 16, weight: .semibold)]))
+            b.configuration = c
+        }
+        themeTab.addAction(UIAction { [weak self] _ in self?.switchTab(.theme) }, for: .touchUpInside)
+        fontTab.addAction(UIAction { [weak self] _ in self?.switchTab(.font) }, for: .touchUpInside)
+        let tabs = UIStackView(arrangedSubviews: [themeTab, fontTab])
+        tabs.distribution = .fillEqually
+        let hairline = UIView()
+        hairline.backgroundColor = AdmTheme.line
+        indicator.backgroundColor = AdmTheme.ink
+        indicator.layer.cornerRadius = 1.25
+
+        [title, tabs, hairline, indicator, themeScroll, fontScroll].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview($0)
+        }
+        let bottom = makeBottom()
+        indicatorX = indicator.centerXAnchor.constraint(equalTo: themeTab.centerXAnchor)
+        NSLayoutConstraint.activate([
+            title.topAnchor.constraint(equalTo: view.topAnchor, constant: 26),
+            title.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            tabs.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 14),
+            tabs.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tabs.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tabs.heightAnchor.constraint(equalToConstant: 46),
+            hairline.topAnchor.constraint(equalTo: tabs.bottomAnchor),
+            hairline.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hairline.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hairline.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
+            indicator.bottomAnchor.constraint(equalTo: hairline.bottomAnchor),
+            indicator.widthAnchor.constraint(equalToConstant: 64),
+            indicator.heightAnchor.constraint(equalToConstant: 2.5),
+            indicatorX,
+        ])
+        for scroll in [themeScroll, fontScroll] {
+            scroll.alwaysBounceVertical = true
+            NSLayoutConstraint.activate([
+                scroll.topAnchor.constraint(equalTo: hairline.bottomAnchor),
+                scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                scroll.bottomAnchor.constraint(equalTo: bottom.topAnchor),
+            ])
+        }
+        buildThemeGrid()
+        buildFontGrid()
+        switchTab(.theme, animated: false)
+        refresh()
+    }
+
+    private func makeBottom() -> UIView {
+        let bar = UIView()
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.backgroundColor = view.backgroundColor
+        view.addSubview(bar)
+        let line = UIView()
+        line.backgroundColor = AdmTheme.line
+        line.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(line)
+        applyButton.translatesAutoresizingMaskIntoConstraints = false
+        applyButton.addAction(UIAction { [weak self] _ in self?.apply() }, for: .touchUpInside)
+        bar.addSubview(applyButton)
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            line.topAnchor.constraint(equalTo: bar.topAnchor),
+            line.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+            line.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
+            applyButton.topAnchor.constraint(equalTo: bar.topAnchor, constant: 14),
+            applyButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 16),
+            applyButton.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -16),
+            applyButton.heightAnchor.constraint(equalToConstant: AdmMetric.buttonH),
+            applyButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
+        ])
+        return bar
+    }
+
+    private func grid(in scroll: UIScrollView, columns: Int, spacing: CGFloat, top: UIView?, cells: [UIView]) {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = spacing + 4
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+        if let top { stack.addArrangedSubview(top); stack.setCustomSpacing(18, after: top) }
+        for start in stride(from: 0, to: cells.count, by: columns) {
+            let row = UIStackView()
+            row.axis = .horizontal
+            row.spacing = spacing
+            row.distribution = .fillEqually
+            row.alignment = .top
+            for i in start..<(start + columns) { row.addArrangedSubview(i < cells.count ? cells[i] : UIView()) }
+            stack.addArrangedSubview(row)
+        }
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 22),
+            stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -20),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+        ])
+    }
+
+    private func buildThemeGrid() {
+        let cells: [UIView] = AdmThemes.all.map { theme in
+            let card = LookThemeCard(theme: theme)
+            card.addAction(UIAction { [weak self] _ in self?.pick(theme: theme) }, for: .touchUpInside)
+            themeCards[theme.id] = card
+            return card
+        }
+        grid(in: themeScroll, columns: 3, spacing: 12, top: nil, cells: cells)
+    }
+
+    private func buildFontGrid() {
+        let note = UILabel()
+        note.text = "어드민 화면 글꼴을 골라 보세요."
+        note.font = .systemFont(ofSize: 14, weight: .regular)
+        note.textColor = AdmTheme.inkMuted
+        note.textAlignment = .center
+        let cells: [UIView] = AdmFonts.all.map { font in
+            let card = LookFontCard(font: font)
+            card.addAction(UIAction { [weak self] _ in self?.pick(font: font) }, for: .touchUpInside)
+            fontCards[font.id] = card
+            return card
+        }
+        grid(in: fontScroll, columns: 2, spacing: 14, top: note, cells: cells)
+    }
+
+    private func switchTab(_ next: Pane, animated: Bool = true) {
+        if next != pane, animated { UISelectionFeedbackGenerator().selectionChanged() }
+        pane = next
+        themeScroll.isHidden = next != .theme
+        fontScroll.isHidden = next != .font
+        themeTab.configuration?.baseForegroundColor = next == .theme ? AdmTheme.ink : AdmTheme.inkMuted
+        fontTab.configuration?.baseForegroundColor = next == .font ? AdmTheme.ink : AdmTheme.inkMuted
+        indicatorX.isActive = false
+        indicatorX = indicator.centerXAnchor.constraint(equalTo: (next == .theme ? themeTab : fontTab).centerXAnchor)
+        indicatorX.isActive = true
+        if animated {
+            UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0) { self.view.layoutIfNeeded() }
+        }
+    }
+
+    private func pick(theme: AdmThemeDef) {
+        guard theme.id != draftTheme.id else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        draftTheme = theme
+        refresh()
+    }
+
+    private func pick(font: AdmFontDef) {
+        guard font.id != draftFont.id else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        draftFont = font
+        refresh()
+    }
+
+    private var changed: Bool { draftTheme.id != AdmThemes.current.id || draftFont.id != AdmFonts.current.id }
+
+    private func refresh() {
+        let accent = UIColor(admHex: draftTheme.accent)
+        themeCards.forEach { $0.value.setOn($0.key == draftTheme.id) }
+        fontCards.forEach { $0.value.setOn($0.key == draftFont.id, accent: accent) }
+        var c: UIButton.Configuration
+        if #available(iOS 26.0, *) { c = .prominentGlass() } else { c = .filled() }
+        c.cornerStyle = .fixed
+        c.background.cornerRadius = AdmMetric.buttonR
+        c.baseBackgroundColor = changed ? accent : accent.withAlphaComponent(0.45)
+        c.baseForegroundColor = .white
+        c.attributedTitle = AttributedString("적용", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]))
+        applyButton.configuration = c
+        applyButton.isUserInteractionEnabled = changed
+        applyButton.accessibilityTraits = changed ? .button : [.button, .notEnabled]
+    }
+
+    private func apply() {
+        guard changed else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        AdmThemes.set(draftTheme)
+        AdmFonts.set(draftFont)
+        let label = "\(draftTheme.name) 테마 · \(draftFont.name) 글꼴"
+        let scene = sceneDelegate   // 닫힌 뒤엔 창이 없어 미리 잡아 둔다
+        dismiss(animated: true) {
+            scene?.reloadAdmin(reopenTheme: true)
+            OLToast.show("적용했어요", kind: .success, description: label)
+        }
+    }
+}
+
+/// 테마 카드: 세로 그림(r12) + 이름. 고르면 강조색 테두리 + 체크
+private final class LookThemeCard: UIControl {
+    private let image = UIImageView()
     private let ring = UIView()
-    private let dot = UIView()
-    private let gradient = CAGradientLayer()
-    private let check = UIImageView(image: UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .bold)))
+    private let check = UIImageView(image: UIImage(systemName: "checkmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .bold)))
     private let name = UILabel()
     private let theme: AdmThemeDef
-
-    var isOn = false { didSet { update() } }
 
     init(theme: AdmThemeDef) {
         self.theme = theme
         super.init(frame: .zero)
-        accessibilityLabel = "\(theme.name) 테마"
-        accessibilityTraits = .button
         isAccessibilityElement = true
-        [ring, dot, check, name].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; $0.isUserInteractionEnabled = false; addSubview($0) }
-        ring.layer.cornerRadius = 30
-        ring.layer.borderWidth = 2
-        dot.layer.cornerRadius = 25
-        dot.clipsToBounds = true
-        gradient.colors = theme.grad.map { UIColor(admHex: $0).cgColor }
-        gradient.startPoint = CGPoint(x: 0, y: 0)
-        gradient.endPoint = CGPoint(x: 1, y: 1)
-        dot.layer.addSublayer(gradient)
+        accessibilityLabel = "\(theme.name) 테마"
+        image.image = UIImage(named: "Theme-\(theme.id)") ?? Self.fallback(theme)
+        image.contentMode = .scaleAspectFill
+        image.clipsToBounds = true
+        image.layer.cornerRadius = 12
+        image.layer.cornerCurve = .continuous
+        image.backgroundColor = UIColor(admHex: theme.soft)
+        ring.layer.cornerRadius = 15
+        ring.layer.cornerCurve = .continuous
+        ring.layer.borderWidth = 3
+        ring.layer.borderColor = UIColor(admHex: theme.accent).cgColor
         check.tintColor = .white
+        check.backgroundColor = UIColor(admHex: theme.accent)
+        check.layer.cornerRadius = 11
+        check.clipsToBounds = true
         name.text = theme.name
-        name.font = AdmType.chip
-        name.textColor = AdmTheme.inkSoft
-        name.textAlignment = .center
+        name.font = .systemFont(ofSize: 14, weight: .regular)
+        name.textColor = AdmTheme.ink
+        [ring, image, check, name].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            $0.isUserInteractionEnabled = false
+            addSubview($0)
+        }
         NSLayoutConstraint.activate([
-            ring.topAnchor.constraint(equalTo: topAnchor),
-            ring.centerXAnchor.constraint(equalTo: centerXAnchor),
-            ring.widthAnchor.constraint(equalToConstant: 60),
-            ring.heightAnchor.constraint(equalToConstant: 60),
-            dot.centerXAnchor.constraint(equalTo: ring.centerXAnchor),
-            dot.centerYAnchor.constraint(equalTo: ring.centerYAnchor),
-            dot.widthAnchor.constraint(equalToConstant: 50),
-            dot.heightAnchor.constraint(equalToConstant: 50),
-            check.centerXAnchor.constraint(equalTo: dot.centerXAnchor),
-            check.centerYAnchor.constraint(equalTo: dot.centerYAnchor),
-            name.topAnchor.constraint(equalTo: ring.bottomAnchor, constant: 6),
-            name.leadingAnchor.constraint(equalTo: leadingAnchor),
+            image.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            image.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+            image.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+            image.heightAnchor.constraint(equalTo: image.widthAnchor, multiplier: 5 / 3),
+            ring.topAnchor.constraint(equalTo: image.topAnchor, constant: -3),
+            ring.leadingAnchor.constraint(equalTo: image.leadingAnchor, constant: -3),
+            ring.trailingAnchor.constraint(equalTo: image.trailingAnchor, constant: 3),
+            ring.bottomAnchor.constraint(equalTo: image.bottomAnchor, constant: 3),
+            check.topAnchor.constraint(equalTo: image.topAnchor, constant: 8),
+            check.trailingAnchor.constraint(equalTo: image.trailingAnchor, constant: -8),
+            check.widthAnchor.constraint(equalToConstant: 22),
+            check.heightAnchor.constraint(equalToConstant: 22),
+            name.topAnchor.constraint(equalTo: ring.bottomAnchor, constant: 7),
+            name.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
             name.trailingAnchor.constraint(equalTo: trailingAnchor),
             name.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        update()
+        setOn(false)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        gradient.frame = dot.bounds
+    func setOn(_ on: Bool) {
+        ring.isHidden = !on
+        check.isHidden = !on
+        name.font = .systemFont(ofSize: 14, weight: on ? .semibold : .regular)
+        accessibilityTraits = on ? [.button, .selected] : .button
     }
 
     override var isHighlighted: Bool {
-        didSet { UIView.animate(withDuration: 0.18) { self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.94, y: 0.94) : .identity } }
+        didSet { UIView.animate(withDuration: 0.16) { self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity } }
     }
 
-    private func update() {
-        ring.layer.borderColor = isOn ? UIColor(admHex: theme.accent).cgColor : UIColor.clear.cgColor
-        check.isHidden = !isOn
-        name.textColor = isOn ? AdmTheme.ink : AdmTheme.inkSoft
-        name.font = isOn ? UIFont.systemFont(ofSize: 13, weight: .bold) : AdmType.chip
-        accessibilityTraits = isOn ? [.button, .selected] : .button
-    }
-
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        update()
+    /// 그림이 아직 없을 때: 테마 그라데이션 + 둥근 빛
+    static func fallback(_ t: AdmThemeDef) -> UIImage {
+        let size = CGSize(width: 300, height: 500)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let colors = [UIColor(admHex: t.soft).cgColor, UIColor(admHex: t.grad[0]).cgColor, UIColor(admHex: t.grad[2]).cgColor] as CFArray
+            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.55, 1])!
+            ctx.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+            UIColor.white.withAlphaComponent(0.28).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 60, y: 140, width: 180, height: 180)).fill()
+        }
     }
 }
 
-/// 미리 보기: 칩 줄 · 오늘 동그라미 달력 한 줄 · 주 단추
-private final class PreviewCard: UIView {
-    init() {
-        super.init(frame: .zero)
-        backgroundColor = AdmThemes.page
-        layer.cornerRadius = AdmMetric.cardRadius
-        layer.cornerCurve = .continuous
-        let v = UIStackView()
-        v.axis = .vertical
-        v.spacing = 16
-        v.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(v)
-        NSLayoutConstraint.activate([
-            v.topAnchor.constraint(equalTo: topAnchor, constant: 18),
-            v.leadingAnchor.constraint(equalTo: leadingAnchor, constant: AdmMetric.cardPad),
-            v.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -AdmMetric.cardPad),
-            v.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -18),
-        ])
-
-        let chips = UIStackView()
-        chips.axis = .horizontal
-        chips.spacing = 8
-        for (i, t) in ["전체", "신규", "완료"].enumerated() {
-            let chip = AdmFolderChip(title: t)
-            chip.isOn = i == 0
-            chip.count = [12, 3, nil][i]
-            chip.isUserInteractionEnabled = false
-            chips.addArrangedSubview(chip)
-        }
-        chips.addArrangedSubview(UIView())
-        v.addArrangedSubview(chips)
-
-        let week = UIStackView()
-        week.axis = .horizontal
-        week.distribution = .fillEqually
-        for (i, d) in [7, 8, 9, 10, 11, 12, 13].enumerated() {
-            let l = UILabel()
-            l.text = "\(d)"
-            l.textAlignment = .center
-            l.font = .monospacedDigitSystemFont(ofSize: 16, weight: i == 2 ? .bold : .medium)
-            l.textColor = i == 2 ? .white : (i == 0 ? AdmTheme.danger : AdmTheme.ink)
-            if i == 2 {
-                l.backgroundColor = AdmThemes.solid
-                l.layer.cornerRadius = 16
-                l.clipsToBounds = true
-            }
-            l.heightAnchor.constraint(equalToConstant: 32).isActive = true
-            let wrap = UIView()
-            l.translatesAutoresizingMaskIntoConstraints = false
-            wrap.addSubview(l)
-            NSLayoutConstraint.activate([
-                l.centerXAnchor.constraint(equalTo: wrap.centerXAnchor),
-                l.topAnchor.constraint(equalTo: wrap.topAnchor),
-                l.bottomAnchor.constraint(equalTo: wrap.bottomAnchor),
-                l.widthAnchor.constraint(equalToConstant: 32),
-            ])
-            week.addArrangedSubview(wrap)
-        }
-        v.addArrangedSubview(week)
-
-        let button = PreviewButton()
-        button.heightAnchor.constraint(equalToConstant: AdmMetric.buttonH).isActive = true
-        v.addArrangedSubview(button)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-}
-
-private final class PreviewButton: UIView {
-    private let gradient = CAGradientLayer()
+/// 글꼴 카드: 회색 판(r16)에 그 글꼴로 쓴 이름. 고르면 강조색 테두리
+private final class LookFontCard: UIControl {
     private let label = UILabel()
+    private let font: AdmFontDef
 
-    init() {
+    init(font: AdmFontDef) {
+        self.font = font
         super.init(frame: .zero)
-        layer.cornerRadius = AdmMetric.buttonR
+        backgroundColor = AdmTheme.fill
+        layer.cornerRadius = 16
         layer.cornerCurve = .continuous
-        clipsToBounds = true
-        gradient.colors = AdmThemes.current.grad.map { UIColor(admHex: $0).cgColor }
-        gradient.startPoint = CGPoint(x: 0, y: 0.41)
-        gradient.endPoint = CGPoint(x: 1, y: 0.59)
-        layer.addSublayer(gradient)
-        label.text = "저장하기"
-        label.font = AdmType.headline
-        label.textColor = .white
+        isAccessibilityElement = true
+        accessibilityLabel = "\(font.name) 글꼴"
+        label.text = font.name
+        label.font = AdmFonts.custom(26, font) ?? UIFont.adm_systemFont(ofSize: 26, weight: .medium)
+        label.textColor = AdmTheme.ink
         label.textAlignment = .center
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.6
+        label.isUserInteractionEnabled = false
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
         NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            heightAnchor.constraint(equalToConstant: 112),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
         ])
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        gradient.frame = bounds
+    func setOn(_ on: Bool, accent: UIColor) {
+        layer.borderWidth = on ? 3 : 0
+        layer.borderColor = accent.cgColor
+        accessibilityTraits = on ? [.button, .selected] : .button
     }
-}
 
-private final class ThemeChipLabel: UILabel {
-    override var intrinsicContentSize: CGSize {
-        let s = super.intrinsicContentSize
-        return CGSize(width: s.width + AdmMetric.chipPad * 2, height: s.height)
-    }
-    override func drawText(in rect: CGRect) {
-        super.drawText(in: rect.insetBy(dx: AdmMetric.chipPad, dy: 0))
+    override var isHighlighted: Bool {
+        didSet { UIView.animate(withDuration: 0.16) { self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity } }
     }
 }

@@ -5,6 +5,7 @@ import UserNotifications
 final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        AdmFonts.bootstrap()   // 어드민 맞춤 글꼴 등록(어드민 화면에서만 켜짐)
         AdminPush.refresh()
         return true
     }
@@ -115,6 +116,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func exitAdmin(openLogin: Bool) {
         guard let window, window.rootViewController is AdminTabBarController else { return }
         AppMode.isAdmin = false
+        AdmFonts.active = false   // 고객 화면은 기기 글꼴
         window.overrideUserInterfaceStyle = .dark   // 고객 화면은 다크 고정(어드민이 시스템 설정으로 바꿔 둔 것 되돌림)
         let tabs = customer()
         tabs.showMy(openAdminLogin: openLogin)

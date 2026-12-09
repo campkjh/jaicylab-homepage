@@ -9,14 +9,15 @@ import WebKit
 
 /// 글자 계층: 한 화면에 4단계 넘게 섞지 않는다. 숫자는 digits(...) 로 고정폭.
 enum AdmType {
-    static let largeTitle = UIFont.systemFont(ofSize: 28, weight: .bold)   // 화면 첫 제목(네이티브 큰 제목)
-    static let title = UIFont.systemFont(ofSize: 22, weight: .bold)        // 시트·섹션 큰 제목
-    static let headline = UIFont.systemFont(ofSize: 17, weight: .semibold) // 카드 제목·줄 주 글
-    static let body = UIFont.systemFont(ofSize: 16, weight: .regular)      // 본문·입력
-    static let sub = UIFont.systemFont(ofSize: 15, weight: .regular)       // 줄 보조 글(inkSoft)
-    static let caption = UIFont.systemFont(ofSize: 13, weight: .medium)    // 메타·섹션 라벨(inkMuted)
-    static let chip = UIFont.systemFont(ofSize: 13, weight: .semibold)     // 칩·작은 단추
-    static let micro = UIFont.systemFont(ofSize: 11, weight: .semibold)    // 배지·달력 칸 막대 글만
+    // 계산 속성 — 고른 글꼴(AdmFonts)이 바뀌면 다음에 그릴 때부터 따라간다
+    static var largeTitle: UIFont { .systemFont(ofSize: 28, weight: .bold) }   // 화면 첫 제목(네이티브 큰 제목)
+    static var title: UIFont { .systemFont(ofSize: 22, weight: .bold) }        // 시트·섹션 큰 제목
+    static var headline: UIFont { .systemFont(ofSize: 17, weight: .semibold) } // 카드 제목·줄 주 글
+    static var body: UIFont { .systemFont(ofSize: 16, weight: .regular) }      // 본문·입력
+    static var sub: UIFont { .systemFont(ofSize: 15, weight: .regular) }       // 줄 보조 글(inkSoft)
+    static var caption: UIFont { .systemFont(ofSize: 13, weight: .medium) }    // 메타·섹션 라벨(inkMuted)
+    static var chip: UIFont { .systemFont(ofSize: 13, weight: .semibold) }     // 칩·작은 단추
+    static var micro: UIFont { .systemFont(ofSize: 11, weight: .semibold) }    // 배지·달력 칸 막대 글만
     /// 제목류 자간
     static let titleKern: CGFloat = -0.4
 

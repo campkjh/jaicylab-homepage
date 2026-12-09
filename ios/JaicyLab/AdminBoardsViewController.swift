@@ -146,7 +146,7 @@ final class AdminClientsViewController: AdmTableController, UISearchResultsUpdat
             guard let self else { return }
             OLPopup.prompt(self.label(for: key), message: c.name, fields: [
                 OLPopup.Field("아이디", contentType: .username),
-                OLPopup.Field("비밀번호", secure: true, contentType: .password),
+                OLPopup.Field("비밀번호"),
             ], confirm: "추가", cancel: "취소", from: self, onCancel: nil) { values in
                 let body: [String: Any] = ["category": key, "username": values.first ?? "", "password": values.count > 1 ? values[1] : ""]
                 self.admRun("추가했어요", { try await AdmAPI.call("POST", "clients/\(c.id)/accounts", body: body) }, then: { self.refresh(silent: true) })
@@ -166,10 +166,6 @@ final class AdminClientsViewController: AdmTableController, UISearchResultsUpdat
             items.append(OLPopup.MenuItem("비밀번호 복사", symbol: "key") {
                 UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: a.password]], options: [.expirationDate: Date().addingTimeInterval(120)])
                 OLToast.show("비밀번호를 복사했어요", kind: .success, description: "2분 뒤 클립보드에서 지워져요.")
-            })
-            let shown = revealed.contains(a.id)
-            items.append(OLPopup.MenuItem(shown ? "비밀번호 가리기" : "비밀번호 보기", symbol: shown ? "eye.slash" : "eye") { [weak self] in
-                self?.toggleReveal(a.id)
             })
         }
         items.append(OLPopup.MenuItem("고치기", symbol: "pencil") { [weak self] in self?.editAccount(a) })
@@ -191,7 +187,7 @@ final class AdminClientsViewController: AdmTableController, UISearchResultsUpdat
             guard let self else { return }
             OLPopup.prompt(self.label(for: key), message: "비밀번호를 비우면 지워져요.", fields: [
                 OLPopup.Field("아이디", text: a.username, contentType: .username),
-                OLPopup.Field("비밀번호", text: a.password, secure: true, contentType: .password),
+                OLPopup.Field("비밀번호", text: a.password),
             ], confirm: "저장", cancel: "취소", from: self, onCancel: nil) { values in
                 let body: [String: Any] = ["category": key, "username": values.first ?? "", "password": values.count > 1 ? values[1] : ""]
                 self.admRun("저장했어요", { try await AdmAPI.call("PATCH", "accounts/\(a.id)", body: body) }, then: { self.refresh(silent: true) })
@@ -302,7 +298,11 @@ final class AdmAccountCell: UITableViewCell {
         let texts = UIStackView(arrangedSubviews: [user, pass])
         texts.axis = .vertical
         texts.spacing = 3
-        let row = UIStackView(arrangedSubviews: [chip, texts, eye])
+        // 사장 261209 "구글·애플·기타 태그가 정보 앞에 있지 않게" — 아이디·비번 먼저, 종류 칩은 오른쪽 끝
+        chip.setContentHuggingPriority(.required, for: .horizontal)
+        chip.setContentCompressionResistancePriority(.required, for: .horizontal)
+        eye.isHidden = true
+        let row = UIStackView(arrangedSubviews: [texts, chip, eye])
         row.axis = .horizontal
         row.spacing = 10
         row.alignment = .center
@@ -329,10 +329,9 @@ final class AdmAccountCell: UITableViewCell {
             pass.text = "비밀번호 없음"
             eye.isHidden = true
         } else {
-            pass.text = revealed ? password : String(repeating: "•", count: min(max(password.count, 6), 12))
-            eye.isHidden = false
-            eye.setImage(AdmTheme.icon(revealed ? "AdmEyeOff" : "AdmEye"), for: .normal)
-            eye.accessibilityLabel = revealed ? "비밀번호 가리기" : "비밀번호 보기"
+            // 사장 261209 "계정 부분 비번 가리기 없애줘" — 늘 그대로 보인다
+            pass.text = password
+            eye.isHidden = true
         }
     }
 }
