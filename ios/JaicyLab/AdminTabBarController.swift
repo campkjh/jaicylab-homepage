@@ -20,7 +20,7 @@ final class AdminTabBarController: GlassTabBarController {
             (clients, "계정", "AdmTabAccount"),
             (phrases, "메모", "AdmTabMemo"),
             (quotes, "견적함", "AdmTabQuote"),
-            (my, "마이페이지", "AdmTabMy"),
+            (my, "마이", "AdmTabMy"),   // 탭 글씨는 짧게(사진 아이콘 옆 "마이…" 잘림) — 화면 제목은 마이페이지
         ])
         view.backgroundColor = AdmTheme.canvas
         tabBar.tintColor = AdmTheme.ink

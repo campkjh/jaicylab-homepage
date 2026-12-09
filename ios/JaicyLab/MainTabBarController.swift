@@ -64,10 +64,13 @@ class GlassTabBarController: UITabBarController, UITabBarControllerDelegate {
     }
 
     /// 탭 하나 = 글래스 머리 + 첫 화면. 아이콘은 흑백아이콘 세트(토스 mono) 템플릿 이미지.
+    /// "<이름>Line" 그림이 있으면 고르지 않은 탭 = 선(라인), 고른 탭 = 채운 그림(어드민 탭바, 사장 261209).
     func makeTabs(_ specs: [(UIViewController, String, String)]) {
         viewControllers = specs.enumerated().map { index, spec in
             let nav = GlassNavigationController(rootViewController: spec.0)
-            nav.tabBarItem = UITabBarItem(title: spec.1, image: UIImage(named: spec.2), selectedImage: nil)
+            let filled = UIImage(named: spec.2)
+            let line = UIImage(named: spec.2 + "Line")
+            nav.tabBarItem = UITabBarItem(title: spec.1, image: line ?? filled, selectedImage: line == nil ? nil : filled)
             nav.tabBarItem.tag = index
             return nav
         }
