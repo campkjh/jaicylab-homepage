@@ -1,11 +1,13 @@
+import AuthenticationServices
 import AVFoundation
 import UIKit
 
 /// 팀 어드민 로그인(네이티브) — 원라인 로그인 화면(onelinesolution.kr/login 모바일)을 그대로 옮겼다.
 /// 위 50% = 영상 히어로(흰색으로 녹아드는 아래 끝, 왼쪽 위 유리 뒤로 단추 + 그 옆 로고) ·
-/// 둥근 입력칸(초점 파란 2px 테두리·위로 뜨는 라벨·눈 단추) · 파란 방사+선형 그라데이션 로그인 단추 · Face ID 단추(켜 둔 경우) ·
-/// 안내 줄 · 맨 아래 검은 유리 '홈페이지' 알약과 작은 링크. 등장은 영상 페이드·줌 → 요소가 70ms 간격으로 떠오른다.
-/// 성공하면 서버가 준 jl_admin 쿠키를 웹뷰 저장소에 넣고 "환영합니다 ○○님" 뒤 어드민 탭바로 바꾼다.
+/// 아이디·비밀번호 둥근 칸(초점 파란 2px 테두리·테두리를 끊고 올라앉는 라벨·눈 단추) · 파란 그라데이션 로그인 단추 ·
+/// 보조 한 줄 [생체 로그인 | Apple | 카카오](원라인 .ol-login__alt) · "계정이 없으신가요? 회원가입" · 맨 아래 개인정보·문의.
+/// 아이디 로그인 = 팀원 계정(승인돼야 통과) 또는 기존 팀 계정(아이디 = 이름). Apple·카카오 = 고객 로그인 → 팀원 연결(처음이면 승인 대기 신청).
+/// 성공하면 jl_admin 쿠키를 웹뷰 저장소에 넣고 "환영합니다 ○○님" 뒤 어드민 탭바로 바꾼다.
 final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIGestureRecognizerDelegate {
     // 원라인 로그인 색(토스 회색 계열)
     enum Palette {
@@ -17,10 +19,11 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         static let blue = UIColor(rgb: 0x3182F6)
         static let red = UIColor(rgb: 0xF04452)
         static let weak = UIColor(rgb: 0xF2F4F6)
+        static let weakText = UIColor(rgb: 0x4E5968)
         static let heroBack = UIColor(rgb: 0xEBEBEE)
         static let ring = UIColor(red: 0, green: 27 / 255, blue: 55 / 255, alpha: 0.1)
         static let logo = UIColor(rgb: 0x202632)
-        static let glass = UIColor(red: 17 / 255, green: 22 / 255, blue: 30 / 255, alpha: 1)
+        static let kakao = UIColor(rgb: 0xFEE500)
     }
 
     private let scroll = UIScrollView()
@@ -28,22 +31,32 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
     private let hero = HeroVideoView()
     private let logo = UIImageView(image: UIImage(named: "LaunchLogo")?.withRenderingMode(.alwaysTemplate))
     private let back = AdminLoginViewController.makeGlassBack()
-    private let field = OLField(label: "비밀번호", placeholder: "비밀번호")
+    private let idField = OLField(label: "아이디", placeholder: "아이디", secure: false)
+    private let pwField = OLField(label: "비밀번호", placeholder: "비밀번호", secure: true)
     private let errorRow = UIStackView()
     private let errorLabel = UILabel()
     private let submit = OLSubmitButton(title: "로그인")
-    private let faceButton = UIButton(type: .system)
-    private var form: UIStackView!
-    private var didAutoFace = false
+    private let bioButton = UIButton(type: .system)
+    private let appleButton = UIButton(type: .system)
+    private let kakaoButton = UIButton(type: .system)
+    private let altRow = UIStackView()
     private let links = UIButton(type: .system)
     private let mini = UIStackView()
+    private var form: UIStackView!
     private var miniBottom: NSLayoutConstraint!
     private var rising: [UIView] = []
     private var didIntro = false
+    private var didAutoFace = false
     private weak var savedPopDelegate: UIGestureRecognizerDelegate?
     private var loading = false {
-        didSet { submit.setLoading(loading, title: loading ? "로그인 중..." : "로그인") }
+        didSet {
+            submit.setLoading(loading, title: loading ? "로그인 중..." : "로그인")
+            [bioButton, appleButton, kakaoButton].forEach { $0.isEnabled = !loading }
+        }
     }
+
+    /// 회원가입 화면에서 신청한 아이디를 채워 넣을 때
+    var prefillId: String?
 
     init() {
         super.init(nibName: nil, bundle: nil)
@@ -73,19 +86,25 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         content.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(content)
 
-        // 히어로: 영상 + 로고 + 유리 뒤로 단추
         logo.tintColor = Palette.logo
         logo.contentMode = .scaleAspectFit
         logo.accessibilityLabel = "제이씨랩"
         back.accessibilityLabel = "뒤로"
         back.addTarget(self, action: #selector(goBack), for: .touchUpInside)
 
-        // 입력칸
-        field.textField.delegate = self
-        field.textField.returnKeyType = .go
-        field.textField.addTarget(self, action: #selector(textChanged), for: .editingChanged)
+        // 아이디 · 비밀번호
+        idField.textField.textContentType = .username
+        idField.textField.keyboardType = .asciiCapable
+        idField.textField.returnKeyType = .next
+        idField.textField.delegate = self
+        idField.textField.text = prefillId ?? UserDefaults.standard.string(forKey: Self.lastIdKey)
+        idField.refresh()
+        pwField.textField.textContentType = .password
+        pwField.textField.returnKeyType = .go
+        pwField.textField.delegate = self
+        [idField, pwField].forEach { $0.textField.addTarget(self, action: #selector(textChanged), for: .editingChanged) }
 
-        // 오류 줄
+        // 오류 줄(원라인 .ol-login__error — 빨간 점 + 14)
         let dot = UIView()
         dot.backgroundColor = Palette.red
         dot.layer.cornerRadius = 3
@@ -103,50 +122,64 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
 
         submit.addTarget(self, action: #selector(submitTapped), for: .touchUpInside)
 
-        // 원라인 약한 단추(#F2F4F6) 자리에 Face ID 로그인
-        var face = UIButton.Configuration.filled()
-        face.baseBackgroundColor = Palette.weak
-        face.baseForegroundColor = UIColor(rgb: 0x4E5968)
-        face.image = UIImage(systemName: BiometricLogin.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
-        face.imagePadding = 8
-        face.attributedTitle = AttributedString("\(BiometricLogin.name)로 로그인", attributes: AttributeContainer([
-            .font: UIFont.systemFont(ofSize: 17, weight: OLFont.w560), .kern: -0.19,
-        ]))
-        face.cornerStyle = .fixed
-        face.background.cornerRadius = 17
-        faceButton.configuration = face
-        faceButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
-        faceButton.addTarget(self, action: #selector(faceLogin), for: .touchUpInside)
+        // 보조 한 줄: [생체 로그인(약한 단추 · 남는 폭)] [Apple] [카카오]
+        var bio = UIButton.Configuration.filled()
+        bio.baseBackgroundColor = Palette.weak
+        bio.baseForegroundColor = Palette.weakText
+        bio.image = UIImage(systemName: BiometricLogin.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        bio.imagePadding = 8
+        bio.attributedTitle = AttributedString("생체 로그인", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 17, weight: OLFont.w560), .kern: -0.19]))
+        bio.cornerStyle = .fixed
+        bio.background.cornerRadius = 17
+        bioButton.configuration = bio
+        bioButton.accessibilityLabel = "\(BiometricLogin.name)로 로그인"
+        bioButton.addTarget(self, action: #selector(bioTapped), for: .touchUpInside)
 
-        // 안내 줄: "팀원이 아니신가요? 고객 화면으로"
-        let line = NSMutableAttributedString(string: "팀원이 아니신가요? ", attributes: [
+        appleButton.configuration = Self.squareConfig(background: .black, foreground: .white,
+                                                      image: UIImage(systemName: "apple.logo", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)))
+        appleButton.accessibilityLabel = "Apple로 로그인"
+        appleButton.addTarget(self, action: #selector(appleTapped), for: .touchUpInside)
+        kakaoButton.configuration = Self.squareConfig(background: Palette.kakao, foreground: UIColor(white: 0, alpha: 0.85), image: KakaoSymbol.image(size: 22))
+        kakaoButton.accessibilityLabel = "카카오로 로그인"
+        kakaoButton.addTarget(self, action: #selector(kakaoTapped), for: .touchUpInside)
+
+        altRow.axis = .horizontal
+        altRow.spacing = 8
+        altRow.addArrangedSubview(bioButton)
+        altRow.addArrangedSubview(appleButton)
+        altRow.addArrangedSubview(kakaoButton)
+        altRow.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        squareWidths = [appleButton.widthAnchor.constraint(equalToConstant: 48), kakaoButton.widthAnchor.constraint(equalToConstant: 48)]
+        bioButton.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        layoutAltRow()
+
+        // "계정이 없으신가요? 회원가입"(원라인 .ol-login__signup)
+        let line = NSMutableAttributedString(string: "계정이 없으신가요? ", attributes: [
             .font: UIFont.systemFont(ofSize: 15), .foregroundColor: Palette.gray, .kern: -0.16,
         ])
-        line.append(NSAttributedString(string: "고객 화면으로", attributes: [
+        line.append(NSAttributedString(string: "회원가입", attributes: [
             .font: UIFont.systemFont(ofSize: 15, weight: OLFont.w560), .foregroundColor: Palette.blue, .kern: -0.16,
         ]))
         links.setAttributedTitle(line, for: .normal)
-        links.addTarget(self, action: #selector(goBack), for: .touchUpInside)
+        links.addTarget(self, action: #selector(openSignup), for: .touchUpInside)
 
-        // 맨 아래: 검은 유리 '홈페이지' 알약 + 개인정보 + 문의하기
-        let home = GlassPillButton(title: "홈페이지")
-        home.addTarget(self, action: #selector(goHome), for: .touchUpInside)
-        let privacy = MiniLinkButton(title: "개인정보", symbol: "shield")
+        // 맨 아래: 개인정보 · 문의하기
+        let privacy = MiniLinkButton(title: "개인정보", image: "LoginShield")
         privacy.addTarget(self, action: #selector(openPrivacy), for: .touchUpInside)
-        let contact = MiniLinkButton(title: "문의하기", symbol: "doc.text")
+        let contact = MiniLinkButton(title: "문의하기", image: "LoginChat")
         contact.addTarget(self, action: #selector(openContact), for: .touchUpInside)
-        [home, privacy, contact].forEach { mini.addArrangedSubview($0) }
+        [privacy, contact].forEach { mini.addArrangedSubview($0) }
         mini.alignment = .center
         mini.spacing = 4
-        mini.setCustomSpacing(8, after: home)
 
-        let form = UIStackView(arrangedSubviews: [field, errorRow, submit, faceButton, links])
+        let form = UIStackView(arrangedSubviews: [idField, pwField, errorRow, submit, altRow, links])
         form.axis = .vertical
-        form.setCustomSpacing(12, after: field)
+        form.setCustomSpacing(12, after: idField)
+        form.setCustomSpacing(16, after: pwField)
         form.setCustomSpacing(16, after: errorRow)
-        form.setCustomSpacing(14, after: faceButton)
+        form.setCustomSpacing(8, after: submit)
+        form.setCustomSpacing(14, after: altRow)
         self.form = form
-        refreshFaceButton()
 
         [hero, logo, back, form, mini].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
@@ -157,7 +190,7 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         fill.priority = .defaultLow
         let formWidth = form.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -48)
         formWidth.priority = .defaultHigh
-        let heroHeight = hero.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.5)
+        let heroHeight = hero.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.42)
         heroHeight.priority = .required - 1
         miniBottom = mini.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -8)
 
@@ -191,7 +224,7 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
             logo.heightAnchor.constraint(equalToConstant: 22),
             logo.widthAnchor.constraint(equalToConstant: 86),
 
-            form.topAnchor.constraint(equalTo: hero.bottomAnchor, constant: 32),
+            form.topAnchor.constraint(equalTo: hero.bottomAnchor, constant: 24),
             form.centerXAnchor.constraint(equalTo: content.centerXAnchor),
             form.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
             formWidth,
@@ -210,12 +243,39 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         NotificationCenter.default.addObserver(self, selector: #selector(resumeVideo), name: UIApplication.didBecomeActiveNotification, object: nil)
 
         // 등장 준비(원라인 is-pre): 영상·떠오를 요소를 숨겨 둔다
-        rising = [field, submit, faceButton, links, mini]
+        rising = [idField, pwField, submit, altRow, links, mini]
         hero.alpha = 0
         logo.alpha = 0
         rising.forEach { $0.alpha = 0; $0.transform = CGAffineTransform(translationX: 0, y: 18) }
         back.alpha = 0
         back.transform = CGAffineTransform(translationX: 0, y: 10).scaledBy(x: 0.86, y: 0.86)
+    }
+
+    private static let lastIdKey = "JaicyLabAdminLastId"
+    private var squareWidths: [NSLayoutConstraint] = []
+
+    /// 생체 인증이 있으면 [생체 로그인(남는 폭) | Apple 48 | 카카오 48], 없으면 [Apple | 카카오] 반씩 + 글(원라인: 생체가 없으면 QR 이 한 줄을 다 씀)
+    private func layoutAltRow() {
+        let bio = BiometricLogin.isAvailable
+        bioButton.isHidden = !bio
+        squareWidths.forEach { $0.isActive = bio }
+        altRow.distribution = bio ? .fill : .fillEqually
+        let font = UIFont.systemFont(ofSize: 17, weight: OLFont.w560)
+        appleButton.configuration?.attributedTitle = bio ? nil : AttributedString("Apple", attributes: AttributeContainer([.font: font]))
+        kakaoButton.configuration?.attributedTitle = bio ? nil : AttributedString("카카오", attributes: AttributeContainer([.font: font]))
+        appleButton.configuration?.imagePadding = 6
+        kakaoButton.configuration?.imagePadding = 6
+    }
+
+    private static func squareConfig(background: UIColor, foreground: UIColor, image: UIImage?) -> UIButton.Configuration {
+        var c = UIButton.Configuration.filled()
+        c.baseBackgroundColor = background
+        c.baseForegroundColor = foreground
+        c.image = image
+        c.cornerStyle = .fixed
+        c.background.cornerRadius = 17
+        c.contentInsets = .zero
+        return c
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -227,7 +287,12 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: animated)
         hero.play()
-        refreshFaceButton()
+        layoutAltRow()
+        if let prefillId {
+            idField.textField.text = prefillId
+            idField.refresh()
+            self.prefillId = nil
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -238,11 +303,11 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
             pop.delegate = self
         }
         intro()
-        // Face ID 를 켜 뒀으면 화면이 뜨자마자 한 번 얼굴을 확인한다(취소하면 비밀번호로)
+        // 생체 로그인을 켜 뒀으면 화면이 뜨자마자 한 번 얼굴을 확인한다(취소하면 아이디·비밀번호로)
         if BiometricLogin.isEnabled, !didAutoFace {
             didAutoFace = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-                guard let self, self.viewIfLoaded?.window != nil else { return }
+                guard let self, self.viewIfLoaded?.window != nil, self.presentedViewController == nil else { return }
                 self.faceLogin()
             }
         }
@@ -251,7 +316,9 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         navigationController?.interactivePopGestureRecognizer?.delegate = savedPopDelegate
-        navigationController?.setNavigationBarHidden(false, animated: animated)
+        if navigationController?.topViewController is AdminSignupViewController == false {
+            navigationController?.setNavigationBarHidden(false, animated: animated)
+        }
         hero.pause()
     }
 
@@ -293,12 +360,6 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         navigationController?.popViewController(animated: true)
     }
 
-    @objc private func goHome() {
-        let tabs = tabBarController as? MainTabBarController
-        navigationController?.popToRootViewController(animated: false)
-        tabs?.select(.home)
-    }
-
     @objc private func openContact() {
         let tabs = tabBarController as? MainTabBarController
         navigationController?.popToRootViewController(animated: false)
@@ -309,70 +370,11 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         navigationController?.pushViewController(WebTabViewController(path: "/privacy", title: "개인정보처리방침", kind: .pushed), animated: true)
     }
 
-    private func refreshFaceButton() {
-        let on = BiometricLogin.isEnabled
-        faceButton.isHidden = !on
-        form?.setCustomSpacing(on ? 8 : 14, after: submit)
-    }
-
-    /// 얼굴 확인 → 키체인 비밀번호 → 같은 로그인 API
-    @objc private func faceLogin() {
-        guard !loading else { return }
+    @objc private func openSignup() {
         view.endEditing(true)
-        setError(nil)
-        Task {
-            let password: String
-            do {
-                password = try await BiometricLogin.unlock()
-            } catch BiometricLogin.Failure.cancelled {
-                return
-            } catch {
-                refreshFaceButton()
-                setError(error.localizedDescription)
-                return
-            }
-            loading = true
-            do {
-                let name = try await AdminSession.login(password: password)
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                showWelcome(name)
-            } catch {
-                loading = false
-                UINotificationFeedbackGenerator().notificationOccurred(.error)
-                if (error as? APIError)?.status == 401 {
-                    // 비밀번호가 바뀌었다 → 보관한 것을 지우고, 새 비밀번호로 로그인하면 다시 켤지 묻는다
-                    BiometricLogin.turnOff()
-                    BiometricLogin.asked = false
-                    refreshFaceButton()
-                    setError("비밀번호가 바뀌었어요. 새 비밀번호로 로그인해 주세요.")
-                    field.textField.becomeFirstResponder()
-                } else {
-                    setError(error.localizedDescription)
-                }
-            }
-        }
-    }
-
-    /// 비밀번호 로그인 성공 뒤: Face ID 를 켜 뒀으면 새 비밀번호로 조용히 바꿔 넣고, 아직 안 물었으면 한 번 묻는다
-    private func offerBiometric(_ password: String, then next: @escaping () -> Void) {
-        if BiometricLogin.isEnabled {
-            BiometricLogin.save(password)
-            next()
-            return
-        }
-        guard BiometricLogin.isAvailable, !BiometricLogin.asked else { next(); return }
-        BiometricLogin.asked = true
-        let alert = UIAlertController(
-            title: "다음부터 \(BiometricLogin.name)로 로그인할까요?",
-            message: "비밀번호는 이 기기에만 잠가 두고, 얼굴을 확인해야만 꺼내 써요. 마이페이지에서 언제든 끌 수 있어요.",
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "나중에", style: .cancel) { _ in next() })
-        alert.addAction(UIAlertAction(title: "사용하기", style: .default) { _ in
-            BiometricLogin.save(password)
-            next()
-        })
-        present(alert, animated: true)
+        let signup = AdminSignupViewController()
+        signup.onApplied = { [weak self] loginId in self?.prefillId = loginId }
+        navigationController?.pushViewController(signup, animated: true)
     }
 
     @objc private func textChanged() {
@@ -380,16 +382,20 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
     }
 
     @objc private func keyboardWillShow() {
-        // 자판 위로 로그인 단추와 안내 줄이 보이게 올린다
+        // 자판 위로 로그인 단추와 보조 줄이 보이게 올린다
         DispatchQueue.main.async {
             self.view.layoutIfNeeded()
-            let target = self.links.convert(self.links.bounds, to: self.scroll).insetBy(dx: 0, dy: -12)
+            let target = self.altRow.convert(self.altRow.bounds, to: self.scroll).insetBy(dx: 0, dy: -12)
             self.scroll.scrollRectToVisible(target, animated: true)
         }
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        submitTapped()
+        if textField === idField.textField {
+            pwField.textField.becomeFirstResponder()
+        } else {
+            submitTapped()
+        }
         return false
     }
 
@@ -402,11 +408,12 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard gestureRecognizer !== navigationController?.interactivePopGestureRecognizer, let hit = touch.view else { return true }
-        return !(hit is UIControl || hit.isDescendant(of: field))
+        return !(hit is UIControl || hit.isDescendant(of: idField) || hit.isDescendant(of: pwField))
     }
 
     private func setError(_ message: String?) {
         errorLabel.text = message
+        form.setCustomSpacing(message == nil ? 16 : 12, after: pwField)
         UIView.animate(withDuration: 0.2) {
             self.errorRow.isHidden = message == nil
             self.errorRow.alpha = message == nil ? 0 : 1
@@ -414,28 +421,148 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         }
     }
 
+    // MARK: 아이디·비밀번호
+
     @objc private func submitTapped() {
         guard !loading else { return }
-        let password = field.textField.text?.trimmingCharacters(in: .whitespaces) ?? ""
+        let id = idField.textField.text?.trimmingCharacters(in: .whitespaces) ?? ""
+        let password = pwField.textField.text?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard !id.isEmpty else {
+            setError("아이디를 입력해 주세요.")
+            idField.textField.becomeFirstResponder()
+            return
+        }
         guard !password.isEmpty else {
             setError("비밀번호를 입력해 주세요.")
-            field.textField.becomeFirstResponder()
+            pwField.textField.becomeFirstResponder()
             return
         }
         setError(nil)
         loading = true
         Task {
             do {
-                let name = try await AdminSession.login(password: password)
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                let name = try await AdminSession.login(id: id, password: password)
+                UserDefaults.standard.set(id, forKey: Self.lastIdKey)
                 view.endEditing(true)
-                offerBiometric(password) { [weak self] in self?.showWelcome(name) }
+                offerBiometric(id: id, password: password) { [weak self] in self?.succeed(name) }
             } catch {
-                loading = false
-                UINotificationFeedbackGenerator().notificationOccurred(.error)
-                setError((error as? LocalizedError)?.errorDescription ?? "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.")
+                fail(error)
             }
         }
+    }
+
+    // MARK: 생체 로그인
+
+    @objc private func bioTapped() {
+        guard BiometricLogin.isEnabled else {
+            OLPopup.alert("\(BiometricLogin.name)로 로그인",
+                          message: "아이디·비밀번호로 한 번 로그인하면 다음부터 \(BiometricLogin.name)로 바로 로그인할 수 있어요.", from: self)
+            return
+        }
+        faceLogin()
+    }
+
+    /// 얼굴 확인 → 키체인 아이디·비밀번호 → 같은 로그인 API
+    private func faceLogin() {
+        guard !loading else { return }
+        view.endEditing(true)
+        setError(nil)
+        Task {
+            let credential: BiometricLogin.Credential
+            do {
+                credential = try await BiometricLogin.unlock()
+            } catch BiometricLogin.Failure.cancelled {
+                return
+            } catch {
+                setError(error.localizedDescription)
+                return
+            }
+            loading = true
+            do {
+                let name = try await AdminSession.login(id: credential.id, password: credential.password)
+                succeed(name)
+            } catch {
+                if (error as? APIError)?.status == 401 {
+                    // 비밀번호가 바뀌었다 → 보관한 것을 지우고, 새로 로그인하면 다시 켤지 묻는다
+                    BiometricLogin.turnOff()
+                    BiometricLogin.asked = false
+                    fail(APIError.http(401, "비밀번호가 바뀌었어요. 아이디·비밀번호로 다시 로그인해 주세요."))
+                    pwField.textField.becomeFirstResponder()
+                } else {
+                    fail(error)
+                }
+            }
+        }
+    }
+
+    /// 아이디 로그인 성공 뒤: 생체 로그인을 켜 뒀으면 새 값으로 조용히 바꿔 넣고, 아직 안 물었으면 한 번 묻는다
+    private func offerBiometric(id: String, password: String, then next: @escaping () -> Void) {
+        if BiometricLogin.isEnabled {
+            BiometricLogin.save(id: id, password: password)
+            next()
+            return
+        }
+        guard BiometricLogin.isAvailable, !BiometricLogin.asked else { next(); return }
+        BiometricLogin.asked = true
+        OLPopup.confirm("다음부터 \(BiometricLogin.name)로 로그인할까요?",
+                        message: "아이디·비밀번호는 이 기기에만 잠가 두고, 얼굴을 확인해야만 꺼내 써요. 마이페이지에서 언제든 끌 수 있어요.",
+                        confirm: "사용하기", cancel: "나중에", from: self, onCancel: next) {
+            BiometricLogin.save(id: id, password: password)
+            next()
+        }
+    }
+
+    // MARK: Apple · 카카오
+
+    @objc private func appleTapped() {
+        social { window in try await AuthManager.shared.signInWithApple(from: window) }
+    }
+
+    @objc private func kakaoTapped() {
+        social { window in try await AuthManager.shared.signInWithKakao(from: window) }
+    }
+
+    /// 고객 로그인(Apple·카카오)으로 회원 토큰 → 팀원 세션. 처음이면 승인 대기 신청이 만들어진다.
+    private func social(_ signIn: @escaping (UIWindow?) async throws -> Void) {
+        guard !loading else { return }
+        view.endEditing(true)
+        setError(nil)
+        Task {
+            do {
+                try await signIn(view.window)
+                guard let token = AuthManager.token else { throw APIError.http(0, "로그인 정보를 받지 못했어요.") }
+                loading = true
+                let name = try await AdminSession.social(memberToken: token)
+                succeed(name)
+            } catch is CancellationError {
+                loading = false
+            } catch let error as ASAuthorizationError where error.code == .canceled {
+                loading = false
+            } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+                loading = false
+            } catch {
+                fail(error)
+            }
+        }
+    }
+
+    // MARK: 결과
+
+    private func succeed(_ name: String) {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        view.endEditing(true)
+        AdminPush.didLogin()
+        showWelcome(name)
+    }
+
+    private func fail(_ error: Error) {
+        loading = false
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        if let pending = error as? AdminSession.PendingApproval {
+            OLPopup.alert("승인을 기다리고 있어요", message: pending.message, from: self)
+            return
+        }
+        setError((error as? LocalizedError)?.errorDescription ?? "로그인하지 못했어요. 잠시 후 다시 시도해 주세요.")
     }
 
     /// 원라인 로그인 뒤 연출: "환영합니다 / ○○님"(fade-in-up) + 가운데서 퍼지는 파란 줄(expand-line) → 어드민 탭바
@@ -611,27 +738,33 @@ private final class PlayerView: UIView {
 
 // MARK: - 원라인 입력칸
 
-/// 흰 바탕 · 모서리 17 · 1px 옅은 테두리, 초점이면 파란 2px. 값이 있거나 초점이면 테두리 위에 라벨이 뜬다.
+/// 흰 바탕 · 모서리 17 · 1px 옅은 테두리, 초점이면 파란 2px. 값이 있거나 초점이면 테두리를 끊고 라벨이 올라앉는다.
+/// 테두리는 CALayer.border 대신 맨 아래 CAShapeLayer 로 그린다 — layer.border 는 하위 뷰 위에 그려져 라벨을 가로질렀다.
 final class OLField: UIView {
     let textField = UITextField()
+    private let ring = CAShapeLayer()
     private let label = OLFloatLabel()
     private let eye = UIButton(type: .system)
+    private let secure: Bool
     private var editingNow = false
+    private var ringWidth: CGFloat = 1
 
-    init(label text: String, placeholder: String) {
+    init(label text: String, placeholder: String, secure: Bool) {
+        self.secure = secure
         super.init(frame: .zero)
         backgroundColor = .white
         layer.cornerRadius = 17
         layer.cornerCurve = .continuous
-        layer.borderWidth = 1
-        layer.borderColor = AdminLoginViewController.Palette.ring.cgColor
+        ring.fillColor = UIColor.clear.cgColor
+        ring.strokeColor = AdminLoginViewController.Palette.ring.cgColor
+        ring.lineWidth = 1
+        layer.addSublayer(ring)
 
         textField.font = .systemFont(ofSize: 17)
         textField.textColor = AdminLoginViewController.Palette.ink
         textField.tintColor = AdminLoginViewController.Palette.blue
         textField.defaultTextAttributes[.kern] = -0.19
-        textField.isSecureTextEntry = true
-        textField.textContentType = .password
+        textField.isSecureTextEntry = secure
         textField.autocapitalizationType = .none
         textField.autocorrectionType = .no
         textField.spellCheckingType = .no
@@ -653,9 +786,10 @@ final class OLField: UIView {
         label.transform = CGAffineTransform(translationX: 0, y: 6)
 
         eye.tintColor = AdminLoginViewController.Palette.faint
-        eye.setImage(UIImage(systemName: "eye", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17)), for: .normal)
+        eye.setImage(UIImage(named: "LoginEye"), for: .normal)
         eye.accessibilityLabel = "비밀번호 보기"
         eye.addTarget(self, action: #selector(toggleSecure), for: .touchUpInside)
+        eye.isHidden = !secure
 
         [textField, eye, label].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
@@ -664,7 +798,7 @@ final class OLField: UIView {
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: 48),
             textField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            textField.trailingAnchor.constraint(equalTo: eye.leadingAnchor),
+            textField.trailingAnchor.constraint(equalTo: secure ? eye.leadingAnchor : trailingAnchor, constant: secure ? 0 : -16),
             textField.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             textField.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
             eye.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
@@ -680,6 +814,19 @@ final class OLField: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.frame = bounds
+        ring.path = ringPath(width: ringWidth)
+        CATransaction.commit()
+    }
+
+    private func ringPath(width: CGFloat) -> CGPath {
+        UIBezierPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2), cornerRadius: 17 - width / 2).cgPath
+    }
+
     @objc private func focus() { textField.becomeFirstResponder() }
     @objc private func began() { editingNow = true; refresh() }
     @objc private func ended() { editingNow = false; refresh() }
@@ -687,8 +834,7 @@ final class OLField: UIView {
 
     @objc private func toggleSecure() {
         textField.isSecureTextEntry.toggle()
-        let name = textField.isSecureTextEntry ? "eye" : "eye.slash"
-        eye.setImage(UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17)), for: .normal)
+        eye.setImage(UIImage(named: textField.isSecureTextEntry ? "LoginEye" : "LoginEyeOff"), for: .normal)
         eye.accessibilityLabel = textField.isSecureTextEntry ? "비밀번호 보기" : "비밀번호 가리기"
         if let text = textField.text, textField.isFirstResponder {
             textField.text = nil
@@ -696,22 +842,22 @@ final class OLField: UIView {
         }
     }
 
-    private func refresh() {
+    func refresh() {
         let up = editingNow || !(textField.text ?? "").isEmpty
         let color = (editingNow ? AdminLoginViewController.Palette.blue : AdminLoginViewController.Palette.ring).cgColor
         let width: CGFloat = editingNow ? 2 : 1
-        let a = CABasicAnimation(keyPath: "borderColor")
-        a.fromValue = layer.borderColor
-        a.toValue = color
-        let b = CABasicAnimation(keyPath: "borderWidth")
-        b.fromValue = layer.borderWidth
-        b.toValue = width
-        let group = CAAnimationGroup()
-        group.animations = [a, b]
-        group.duration = 0.2
-        layer.add(group, forKey: "ring")
-        layer.borderColor = color
-        layer.borderWidth = width
+        let path = ringPath(width: width)
+        let anim = CAAnimationGroup()
+        let c = CABasicAnimation(keyPath: "strokeColor"); c.fromValue = ring.strokeColor; c.toValue = color
+        let w = CABasicAnimation(keyPath: "lineWidth"); w.fromValue = ring.lineWidth; w.toValue = width
+        let p = CABasicAnimation(keyPath: "path"); p.fromValue = ring.path; p.toValue = path
+        anim.animations = [c, w, p]
+        anim.duration = 0.2
+        ring.add(anim, forKey: "ring")
+        ringWidth = width
+        ring.strokeColor = color
+        ring.lineWidth = width
+        ring.path = path
         UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState]) {
             self.label.alpha = up ? 1 : 0
             self.label.transform = up ? .identity : CGAffineTransform(translationX: 0, y: 6)
@@ -719,6 +865,7 @@ final class OLField: UIView {
         }
     }
 }
+
 
 /// 좌우 4pt 여백이 있는 라벨(테두리를 끊고 올라앉는 입력칸 라벨)
 private final class OLFloatLabel: UILabel {
@@ -825,7 +972,7 @@ final class OLSubmitButton: UIControl {
     }
 }
 
-// MARK: - 유리 단추들
+// MARK: - 유리 뒤로 · 작은 링크 · 카카오 기호
 
 /// 뒤로 단추 — iOS 26 은 시스템 Liquid Glass(누르면 유리가 부풀고 빛남), 그 전은 밝은 유리(얇은 흐림 + 흰 테두리).
 extension AdminLoginViewController {
@@ -839,7 +986,7 @@ extension AdminLoginViewController {
             config.background.strokeColor = UIColor(white: 1, alpha: 0.7)
             config.background.strokeWidth = 1
         }
-        config.image = UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
+        config.image = UIImage(named: "LoginBack")?.withRenderingMode(.alwaysTemplate)
         config.baseForegroundColor = Palette.strong
         config.cornerStyle = .capsule
         config.contentInsets = .zero
@@ -853,65 +1000,12 @@ extension AdminLoginViewController {
     }
 }
 
-/// 원라인 .ol-login-mini__home: 높이 32 알약 · 어두운 유리(78%) · 흰 14 굵게
-private final class GlassPillButton: UIControl {
-    init(title: String) {
-        super.init(frame: .zero)
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.22
-        layer.shadowRadius = 10
-        layer.shadowOffset = CGSize(width: 0, height: 4)
-        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
-        blur.isUserInteractionEnabled = false
-        blur.layer.cornerRadius = 16
-        blur.clipsToBounds = true
-        blur.contentView.backgroundColor = AdminLoginViewController.Palette.glass.withAlphaComponent(0.6)
-        blur.layer.borderWidth = 1
-        blur.layer.borderColor = UIColor(white: 1, alpha: 0.14).cgColor
-        let label = UILabel()
-        label.text = title
-        label.font = .systemFont(ofSize: 14, weight: .semibold)
-        label.textColor = .white
-        [blur, label].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; addSubview($0) }
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 32),
-            blur.topAnchor.constraint(equalTo: topAnchor),
-            blur.bottomAnchor.constraint(equalTo: bottomAnchor),
-            blur.leadingAnchor.constraint(equalTo: leadingAnchor),
-            blur.trailingAnchor.constraint(equalTo: trailingAnchor),
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        isAccessibilityElement = true
-        accessibilityTraits = .button
-        accessibilityLabel = title
-        addTarget(self, action: #selector(down), for: [.touchDown, .touchDragEnter])
-        addTarget(self, action: #selector(up), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    @objc private func down() {
-        UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-            self.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
-        }
-    }
-
-    @objc private func up() {
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.55, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-            self.transform = .identity
-        }
-    }
-}
-
 /// 원라인 .ol-login-mini__link: 회색 작은 아이콘 + 13pt 글, 누르면 옅은 회색 바탕
-private final class MiniLinkButton: UIButton {
-    init(title: String, symbol: String) {
+final class MiniLinkButton: UIButton {
+    init(title: String, image: String) {
         super.init(frame: .zero)
         var config = UIButton.Configuration.plain()
-        config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .regular))
+        config.image = UIImage(named: image)?.withRenderingMode(.alwaysTemplate).resized(to: 14)
         config.imagePadding = 6
         config.imageColorTransformer = UIConfigurationColorTransformer { _ in AdminLoginViewController.Palette.placeholder }
         config.attributedTitle = AttributedString(title, attributes: AttributeContainer([
@@ -929,6 +1023,34 @@ private final class MiniLinkButton: UIButton {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 }
+
+extension UIImage {
+    /// 정사각 크기로 다시 그린 템플릿(아이콘 칸 크기 맞춤)
+    func resized(to side: CGFloat) -> UIImage {
+        let r = UIGraphicsImageRenderer(size: CGSize(width: side, height: side))
+        return r.image { _ in draw(in: CGRect(x: 0, y: 0, width: side, height: side)) }.withRenderingMode(renderingMode)
+    }
+}
+
+/// 카카오 로그인 기호(말풍선) — 카카오 디자인 가이드: 노랑 #FEE500 바탕 위 검정 85% 말풍선
+enum KakaoSymbol {
+    static func image(size: CGFloat) -> UIImage {
+        let r = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
+        return r.image { _ in
+            let w = size, h = size
+            let bubble = UIBezierPath(ovalIn: CGRect(x: 0, y: h * 0.08, width: w, height: h * 0.74))
+            let tail = UIBezierPath()
+            tail.move(to: CGPoint(x: w * 0.27, y: h * 0.68))
+            tail.addLine(to: CGPoint(x: w * 0.21, y: h * 0.94))
+            tail.addLine(to: CGPoint(x: w * 0.45, y: h * 0.76))
+            tail.close()
+            bubble.append(tail)
+            UIColor.black.setFill()
+            bubble.fill()
+        }.withRenderingMode(.alwaysTemplate)
+    }
+}
+
 
 /// 가운데가 파랗고 양 끝이 사라지는 2pt 줄(환영 화면)
 private final class GradientLine: UIView {

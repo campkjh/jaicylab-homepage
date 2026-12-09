@@ -1,9 +1,36 @@
 import UIKit
+import UserNotifications
 
 @main
-final class AppDelegate: UIResponder, UIApplicationDelegate {
+final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        true
+        UNUserNotificationCenter.current().delegate = self
+        AdminPush.refresh()
+        return true
+    }
+
+    // MARK: 푸시(팀 어드민)
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        AdminPush.didRegister(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        print("[push] 등록 실패", error)
+    }
+
+    /// 앱을 보고 있을 때도 배너로 보여 준다
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    /// 알림 누름 → 어드민 탭에서 그 화면
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let path = AdminPush.path(from: response.notification.request.content.userInfo) else { return }
+        await MainActor.run {
+            let scene = UIApplication.shared.connectedScenes.first { $0.delegate is SceneDelegate }
+            (scene?.delegate as? SceneDelegate)?.openAdminPath(path)
+        }
     }
 
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
@@ -55,6 +82,20 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     /// 팀 계정으로 로그인됨 → 어드민 탭바(홈 = 캘린더)
+    /// 푸시 누름 — 어드민 모드면 그 경로를 어드민 탭에서 연다(아니면 어드민으로 들어간 뒤)
+    func openAdminPath(_ path: String) {
+        let url = Site.url(path, localized: false)
+        if let admin = window?.rootViewController as? AdminTabBarController {
+            admin.open(url)
+        } else if AppMode.isAdmin == false {
+            Task { @MainActor in
+                guard (try? await AdminSession.me()) != nil else { return }
+                enterAdmin()
+                (window?.rootViewController as? AdminTabBarController)?.open(url)
+            }
+        }
+    }
+
     func enterAdmin() {
         guard let window, !(window.rootViewController is AdminTabBarController) else { return }
         AppMode.isAdmin = true

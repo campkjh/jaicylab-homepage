@@ -22,7 +22,7 @@ enum AdminSession {
     }
 
     @MainActor
-    private static func cookie() async -> HTTPCookie? {
+    static func cookie() async -> HTTPCookie? {
         let host = Site.origin.host?.lowercased() ?? ""
         let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
         return cookies.first { c in
@@ -55,15 +55,59 @@ enum AdminSession {
     /// 네이티브 로그인: 비밀번호를 서버(/api/admin/login)에 보내고, 받은 jl_admin 쿠키를
     /// 웹뷰 쿠키 저장소에 넣는다(어드민 웹 화면이 그대로 로그인된다). 돌려주는 값 = 팀원 이름.
     @MainActor
-    static func login(password: String) async throws -> String {
-        let url = Site.url("/api/admin/login", localized: false)
+    /// 승인 대기(가입 신청만 됐거나, 처음 소셜 로그인으로 신청이 만들어짐) — 화면은 안내 팝업으로 보여 준다
+    struct PendingApproval: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    /// 원라인식 아이디·비밀번호 로그인(팀원 계정은 승인돼야 통과 · 기존 팀 계정은 아이디 = 이름). id 가 비면 예전 비밀번호만 로그인.
+    @MainActor
+    static func login(id: String, password: String) async throws -> String {
+        var body: [String: Any] = ["password": password]
+        if !id.isEmpty { body["id"] = id }
+        return try await postForSession("/api/admin/login", json: body, bearer: nil)
+    }
+
+    /// (예전 호출 호환) 비밀번호만 — 기존 팀 계정(ADMIN_USERS)만 통과
+    @MainActor
+    static func login(password: String) async throws -> String { try await login(id: "", password: password) }
+
+    /// Apple·카카오 — 고객 로그인으로 받은 회원 토큰을 팀원 세션으로 바꾼다(처음이면 승인 대기 신청 → PendingApproval)
+    @MainActor
+    static func social(memberToken: String) async throws -> String {
+        try await postForSession("/api/admin/social", json: [:], bearer: memberToken)
+    }
+
+    /// 가입 신청(승인 대기) — 성공하면 그냥 끝(로그인은 승인 뒤)
+    @MainActor
+    static func signUp(loginId: String, password: String, name: String) async throws {
+        let url = Site.url("/api/admin/signup", localized: false)
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 20
+        req.httpShouldHandleCookies = false
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["loginId": loginId, "password": password, "name": name])
+        let (data, response): (Data, URLResponse)
+        do { (data, response) = try await URLSession.shared.data(for: req) } catch { throw APIError.offline }
+        struct Body: Decodable { let error: String? }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw APIError.http(code, (try? JSONDecoder().decode(Body.self, from: data))?.error) }
+    }
+
+    /// 로그인 응답 공통 — { name } + Set-Cookie(jl_admin) 를 웹뷰 쿠키 저장소로 옮긴다
+    @MainActor
+    private static func postForSession(_ path: String, json: [String: Any], bearer: String?) async throws -> String {
+        let url = Site.url(path, localized: false)
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = 20
         req.httpShouldHandleCookies = false
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["password": password])
+        if let bearer { req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
+        req.httpBody = try JSONSerialization.data(withJSONObject: json)
         let data: Data
         let response: URLResponse
         do {
@@ -71,9 +115,10 @@ enum AdminSession {
         } catch {
             throw APIError.offline
         }
-        struct Body: Decodable { let name: String?; let error: String? }
+        struct Body: Decodable { let name: String?; let error: String?; let pending: Bool? }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         let body = try? JSONDecoder().decode(Body.self, from: data)
+        if body?.pending == true { throw PendingApproval(message: body?.error ?? "팀원 승인을 기다리고 있어요.") }
         guard (200..<300).contains(code), let name = body?.name, let http = response as? HTTPURLResponse else {
             throw APIError.http(code, body?.error)
         }
@@ -91,6 +136,7 @@ enum AdminSession {
     /// 앱의 어드민 로그인 쿠키를 지운다(서명 쿠키라 지우면 끝).
     @MainActor
     static func signOut() async {
+        await AdminPush.didLogout()
         let store = WKWebsiteDataStore.default().httpCookieStore
         for c in await store.allCookies() where c.name == "jl_admin" {
             await store.deleteCookie(c)
@@ -142,13 +188,20 @@ enum BiometricLogin {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
-    /// 비밀번호를 생체 인증 잠금으로 보관(넣을 때는 얼굴 확인을 묻지 않는다)
+    struct Credential: Codable { let id: String; let password: String }
+
+    /// (예전 호출 호환) 비밀번호만 보관
     @discardableResult
-    static func save(_ password: String) -> Bool {
+    static func save(_ password: String) -> Bool { save(id: "", password: password) }
+
+    /// 아이디·비밀번호를 생체 인증 잠금으로 보관(넣을 때는 얼굴 확인을 묻지 않는다)
+    @discardableResult
+    static func save(id: String, password: String) -> Bool {
+        guard let data = try? JSONEncoder().encode(Credential(id: id, password: password)) else { return false }
         SecItemDelete(baseQuery as CFDictionary)
         guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil) else { return false }
         var query = baseQuery
-        query[kSecValueData as String] = Data(password.utf8)
+        query[kSecValueData as String] = data
         query[kSecAttrAccessControl as String] = access
         let ok = SecItemAdd(query as CFDictionary, nil) == errSecSuccess
         UserDefaults.standard.set(ok, forKey: flagKey)
@@ -160,8 +213,8 @@ enum BiometricLogin {
         UserDefaults.standard.set(false, forKey: flagKey)
     }
 
-    /// 얼굴 확인 → 보관한 비밀번호. 사용자가 취소하면 .cancelled
-    static func unlock() async throws -> String {
+    /// 얼굴 확인 → 보관한 아이디·비밀번호. 사용자가 취소하면 .cancelled
+    static func unlock() async throws -> Credential {
         let context = LAContext()
         context.localizedCancelTitle = "비밀번호로 로그인"
         context.localizedFallbackTitle = ""
@@ -185,8 +238,12 @@ enum BiometricLogin {
             DispatchQueue.global(qos: .userInitiated).async {
                 var item: CFTypeRef?
                 let status = SecItemCopyMatching(query as CFDictionary, &item)
-                if status == errSecSuccess, let data = item as? Data, let password = String(data: data, encoding: .utf8) {
-                    continuation.resume(returning: password)
+                if status == errSecSuccess, let data = item as? Data {
+                    if let credential = try? JSONDecoder().decode(Credential.self, from: data) {
+                        continuation.resume(returning: credential)
+                    } else {
+                        continuation.resume(returning: Credential(id: "", password: String(decoding: data, as: UTF8.self)))
+                    }
                 } else if status == errSecUserCanceled {
                     continuation.resume(throwing: Failure.cancelled)
                 } else {
