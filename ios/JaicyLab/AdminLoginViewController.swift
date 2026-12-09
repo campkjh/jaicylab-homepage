@@ -2,7 +2,7 @@ import AVFoundation
 import UIKit
 
 /// 팀 어드민 로그인(네이티브) — 원라인 로그인 화면(onelinesolution.kr/login 모바일)을 그대로 옮겼다.
-/// 위 50% = 영상 히어로(흰색으로 녹아드는 아래 끝, 왼쪽 위 로고, 왼쪽 아래 유리 뒤로 단추) ·
+/// 위 50% = 영상 히어로(흰색으로 녹아드는 아래 끝, 왼쪽 위 유리 뒤로 단추 + 그 옆 로고) ·
 /// 둥근 입력칸(초점 파란 2px 테두리·위로 뜨는 라벨·눈 단추) · 파란 방사+선형 그라데이션 로그인 단추 · Face ID 단추(켜 둔 경우) ·
 /// 안내 줄 · 맨 아래 검은 유리 '홈페이지' 알약과 작은 링크. 등장은 영상 페이드·줌 → 요소가 70ms 간격으로 떠오른다.
 /// 성공하면 서버가 준 jl_admin 쿠키를 웹뷰 저장소에 넣고 "환영합니다 ○○님" 뒤 어드민 탭바로 바꾼다.
@@ -183,13 +183,13 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
             heroHeight,
             hero.heightAnchor.constraint(greaterThanOrEqualToConstant: 140),
 
-            logo.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 19),
-            logo.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            // 왼쪽 위: 유리 뒤로 단추 → 그 옆에 jaicy 로고
+            back.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            back.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            logo.centerYAnchor.constraint(equalTo: back.centerYAnchor),
+            logo.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 12),
             logo.heightAnchor.constraint(equalToConstant: 22),
             logo.widthAnchor.constraint(equalToConstant: 86),
-
-            back.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
-            back.bottomAnchor.constraint(equalTo: hero.bottomAnchor, constant: -22),
 
             form.topAnchor.constraint(equalTo: hero.bottomAnchor, constant: 32),
             form.centerXAnchor.constraint(equalTo: content.centerXAnchor),
