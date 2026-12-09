@@ -1,3 +1,5 @@
+import LocalAuthentication
+import Security
 import UIKit
 import WebKit
 
@@ -96,6 +98,106 @@ enum AdminSession {
     }
 }
 
+/// Face ID(또는 Touch ID) 로그인. 비밀번호로 로그인한 뒤 켜면 그 비밀번호를 이 기기 키체인에 "생체 인증으로만 꺼낼 수 있게" 넣어 두고,
+/// 다음부터 얼굴 확인 → 키체인 비밀번호 → 같은 /api/admin/login 으로 로그인한다(서버는 그대로).
+/// 얼굴을 새로 등록하면 항목이 무효가 된다(.biometryCurrentSet) — 그때는 지우고 비밀번호로 다시 켜게 한다.
+enum BiometricLogin {
+    private static let service = "com.jaicylab.app.admin-login"
+    private static let account = "team-admin"
+    private static let flagKey = "JaicyLabAdminBiometric"
+    private static let askedKey = "JaicyLabAdminBiometricAsked"
+
+    enum Failure: LocalizedError {
+        case cancelled
+        case reset
+        case failed(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .cancelled: return nil
+            case .reset: return "얼굴 정보가 바뀌어 \(BiometricLogin.name) 로그인이 꺼졌어요. 비밀번호로 로그인해 주세요."
+            case .failed(let message): return message
+            }
+        }
+    }
+
+    private static var kind: LABiometryType {
+        let context = LAContext()
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        return context.biometryType
+    }
+
+    static var isAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
+    static var name: String { kind == .touchID ? "Touch ID" : "Face ID" }
+    static var symbol: String { kind == .touchID ? "touchid" : "faceid" }
+    /// 켜져 있고 지금 쓸 수 있는지(얼굴 등록을 지웠으면 false)
+    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: flagKey) && isAvailable }
+    /// 로그인 뒤 "켤까요?"를 이미 물었는지 — 거절하면 다시 묻지 않는다(마이페이지에서 켤 수 있음)
+    static var asked: Bool {
+        get { UserDefaults.standard.bool(forKey: askedKey) }
+        set { UserDefaults.standard.set(newValue, forKey: askedKey) }
+    }
+
+    private static var baseQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    }
+
+    /// 비밀번호를 생체 인증 잠금으로 보관(넣을 때는 얼굴 확인을 묻지 않는다)
+    @discardableResult
+    static func save(_ password: String) -> Bool {
+        SecItemDelete(baseQuery as CFDictionary)
+        guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil) else { return false }
+        var query = baseQuery
+        query[kSecValueData as String] = Data(password.utf8)
+        query[kSecAttrAccessControl as String] = access
+        let ok = SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+        UserDefaults.standard.set(ok, forKey: flagKey)
+        return ok
+    }
+
+    static func turnOff() {
+        SecItemDelete(baseQuery as CFDictionary)
+        UserDefaults.standard.set(false, forKey: flagKey)
+    }
+
+    /// 얼굴 확인 → 보관한 비밀번호. 사용자가 취소하면 .cancelled
+    static func unlock() async throws -> String {
+        let context = LAContext()
+        context.localizedCancelTitle = "비밀번호로 로그인"
+        context.localizedFallbackTitle = ""
+        do {
+            _ = try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "팀 어드민에 로그인해요")
+        } catch {
+            switch (error as? LAError)?.code {
+            case .userCancel?, .appCancel?, .systemCancel?, .userFallback?:
+                throw Failure.cancelled
+            case .biometryLockout?:
+                throw Failure.failed("\(name) 시도가 너무 많아 잠겼어요. 비밀번호로 로그인해 주세요.")
+            default:
+                throw Failure.failed("\(name)로 확인하지 못했어요. 비밀번호로 로그인해 주세요.")
+            }
+        }
+        var query = baseQuery
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        query[kSecUseAuthenticationContext as String] = context  // 방금 확인한 얼굴로 바로 꺼낸다(두 번 묻지 않음)
+        return try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                var item: CFTypeRef?
+                let status = SecItemCopyMatching(query as CFDictionary, &item)
+                if status == errSecSuccess, let data = item as? Data, let password = String(data: data, encoding: .utf8) {
+                    continuation.resume(returning: password)
+                } else if status == errSecUserCanceled {
+                    continuation.resume(throwing: Failure.cancelled)
+                } else {
+                    turnOff()
+                    continuation.resume(throwing: Failure.reset)
+                }
+            }
+        }
+    }
+}
+
 extension UIViewController {
     var sceneDelegate: SceneDelegate? {
         (view.window?.windowScene ?? UIApplication.shared.connectedScenes.first as? UIWindowScene)?.delegate as? SceneDelegate
@@ -144,6 +246,7 @@ final class AdminMyViewController: UITableViewController, Reselectable {
     private enum Row {
         case profile
         case link(String, String, () -> Void)
+        case biometric
         case signOut
     }
 
@@ -223,6 +326,11 @@ final class AdminMyViewController: UITableViewController, Reselectable {
                 .link("계약서", "signature", { [weak self] in self?.pushAdmin("/admin/contracts", title: "계약서") }),
                 .link("설정", "gearshape", { [weak self] in self?.pushAdmin("/admin/settings", title: "설정") }),
             ]),
+        ]
+        if BiometricLogin.isAvailable {
+            sections.append(("로그인", "켜 두면 로그아웃한 뒤에도 비밀번호 없이 \(BiometricLogin.name)로 바로 로그인해요. 비밀번호는 이 기기에만 잠가 둬요.", [.biometric]))
+        }
+        sections += [
             (nil, "제이씨랩 홈페이지 화면(고객용 탭)으로 돌아가요. 팀 로그인은 그대로 남아요.", [
                 .link("고객 화면 보기", "arrow.left.arrow.right", { [weak self] in self?.sceneDelegate?.exitAdmin(openLogin: false) }),
             ]),
@@ -239,6 +347,38 @@ final class AdminMyViewController: UITableViewController, Reselectable {
 
     private func pushAdmin(_ path: String, title: String) {
         navigationController?.pushViewController(WebTabViewController(path: path, title: title, kind: .adminTab), animated: true)
+    }
+
+    @objc private func biometricSwitched(_ toggle: UISwitch) {
+        guard toggle.isOn else {
+            BiometricLogin.turnOff()
+            return
+        }
+        // 켜려면 비밀번호를 한 번 확인해 그대로 보관한다
+        let alert = UIAlertController(title: "\(BiometricLogin.name)로 로그인", message: "확인을 위해 비밀번호를 한 번 입력해 주세요.", preferredStyle: .alert)
+        alert.addTextField { field in
+            field.isSecureTextEntry = true
+            field.textContentType = .password
+            field.placeholder = "비밀번호"
+        }
+        alert.addAction(UIAlertAction(title: "취소", style: .cancel) { _ in toggle.setOn(false, animated: true) })
+        alert.addAction(UIAlertAction(title: "켜기", style: .default) { [weak self, weak alert] _ in
+            let password = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+            Task {
+                do {
+                    guard !password.isEmpty else { throw APIError.http(400, "비밀번호를 입력해 주세요.") }
+                    _ = try await AdminSession.login(password: password)
+                    if !BiometricLogin.save(password) { throw APIError.http(0, "\(BiometricLogin.name)를 켜지 못했어요. 기기 암호가 설정돼 있는지 확인해 주세요.") }
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                } catch {
+                    toggle.setOn(false, animated: true)
+                    let fail = UIAlertController(title: "켜지 못했어요", message: error.localizedDescription, preferredStyle: .alert)
+                    fail.addAction(UIAlertAction(title: "확인", style: .default))
+                    self?.present(fail, animated: true)
+                }
+            }
+        })
+        present(alert, animated: true)
     }
 
     private func confirmSignOut() {
@@ -263,6 +403,7 @@ final class AdminMyViewController: UITableViewController, Reselectable {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
         cell.accessoryType = .none
+        cell.accessoryView = nil
         cell.selectionStyle = .default
         var content: UIListContentConfiguration
         switch sections[indexPath.section].rows[indexPath.row] {
@@ -290,6 +431,16 @@ final class AdminMyViewController: UITableViewController, Reselectable {
             content.image = UIImage(systemName: icon)
             content.imageProperties.tintColor = .label
             cell.accessoryType = .disclosureIndicator
+        case .biometric:
+            content = UIListContentConfiguration.cell()
+            content.text = "\(BiometricLogin.name)로 로그인"
+            content.image = UIImage(systemName: BiometricLogin.symbol)
+            content.imageProperties.tintColor = .label
+            let toggle = UISwitch()
+            toggle.isOn = BiometricLogin.isEnabled
+            toggle.addTarget(self, action: #selector(biometricSwitched(_:)), for: .valueChanged)
+            cell.accessoryView = toggle
+            cell.selectionStyle = .none
         case .signOut:
             content = UIListContentConfiguration.cell()
             content.text = "로그아웃"
@@ -304,7 +455,7 @@ final class AdminMyViewController: UITableViewController, Reselectable {
         switch sections[indexPath.section].rows[indexPath.row] {
         case .link(_, _, let action): action()
         case .signOut: confirmSignOut()
-        case .profile: break
+        case .profile, .biometric: break
         }
     }
 }

@@ -12,6 +12,8 @@
 		A10000000000000000000003 /* WebTabViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* WebTabViewController.swift */; };
 		A10000000000000000000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* Assets.xcassets */; };
 		A10000000000000000000005 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* PrivacyInfo.xcprivacy */; };
+		A10000000000000000000018 /* AdminLoginHero.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000018 /* AdminLoginHero.mp4 */; };
+		A10000000000000000000019 /* AdminLoginPoster.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000019 /* AdminLoginPoster.jpg */; };
 		A10000000000000000000011 /* GlassNavigationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* GlassNavigationController.swift */; };
 		A10000000000000000000012 /* API.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* API.swift */; };
 		A10000000000000000000013 /* AuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* AuthManager.swift */; };
@@ -36,6 +38,8 @@
 		A20000000000000000000015 /* MyViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000016 /* AdminTabBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminTabBarController.swift; sourceTree = "<group>"; };
 		A20000000000000000000017 /* AdminLoginViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminLoginViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000018 /* AdminLoginHero.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = AdminLoginHero.mp4; sourceTree = "<group>"; };
+		A20000000000000000000019 /* AdminLoginPoster.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = AdminLoginPoster.jpg; sourceTree = "<group>"; };
 		A20000000000000000000099 /* JaicyLab.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JaicyLab.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -71,6 +75,8 @@
 				A20000000000000000000015 /* MyViewController.swift */,
 				A20000000000000000000016 /* AdminTabBarController.swift */,
 				A20000000000000000000017 /* AdminLoginViewController.swift */,
+				A20000000000000000000018 /* AdminLoginHero.mp4 */,
+				A20000000000000000000019 /* AdminLoginPoster.jpg */,
 				A20000000000000000000099 /* JaicyLab.entitlements */,
 				A20000000000000000000004 /* Assets.xcassets */,
 				A20000000000000000000005 /* PrivacyInfo.xcprivacy */,
@@ -147,6 +153,8 @@
 			files = (
 				A10000000000000000000004 /* Assets.xcassets in Resources */,
 				A10000000000000000000005 /* PrivacyInfo.xcprivacy in Resources */,
+				A10000000000000000000018 /* AdminLoginHero.mp4 in Resources */,
+				A10000000000000000000019 /* AdminLoginPoster.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
