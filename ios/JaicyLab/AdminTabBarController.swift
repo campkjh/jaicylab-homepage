@@ -18,6 +18,7 @@ final class AdminTabBarController: GlassTabBarController {
         AdmFonts.reload()
         AdmFonts.active = true
         super.viewDidLoad()
+        AdmLive.start()   // 실시간 바뀜 보기(어드민 떠 있는 동안)
         makeTabs([
             (calendar, "홈", "AdmTabCalendar"),
             (clients, "계정", "AdmTabAccount"),

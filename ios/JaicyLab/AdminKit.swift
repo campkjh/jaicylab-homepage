@@ -186,6 +186,7 @@ struct AdmJSON {
 
     subscript(_ key: String) -> AdmJSON { AdmJSON((raw as? [String: Any])?[key]) }
     var array: [AdmJSON] { (raw as? [Any])?.map { AdmJSON($0) } ?? [] }
+    var object: [String: AdmJSON] { ((raw as? [String: Any]) ?? [:]).mapValues { AdmJSON($0) } }
     var isNull: Bool { raw == nil }
     var exists: Bool { raw != nil }
 
@@ -242,6 +243,8 @@ enum AdmAPI {
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("jl_admin=\(cookie)", forHTTPHeaderField: "Cookie")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
+        // 이 기기 푸시 토큰 — 내가 올린 건 이 기기만 알림에서 빠진다(같은 계정 다른 폰은 받는다)
+        if let token = AdminPush.token { req.setValue(token, forHTTPHeaderField: "X-Push-Token") }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -357,7 +360,7 @@ extension UIViewController {
     }
 }
 
-// MARK: - 목록 화면 바탕(진입·당겨서 새로고침·화면에 있는 동안 20초마다 갱신)
+// MARK: - 목록 화면 바탕(진입·당겨서 새로고침·실시간 바뀜(AdmLive)·화면에 있는 동안 20초마다 갱신)
 
 class AdmTableController: UITableViewController, Reselectable {
     /// 화면에 보이는 동안 주기 갱신 간격(0 = 끔)
@@ -398,6 +401,16 @@ class AdmTableController: UITableViewController, Reselectable {
         refreshControl?.tintColor = AdmTheme.inkMuted
         refreshControl?.addTarget(self, action: #selector(admPulled), for: .valueChanged)
         NotificationCenter.default.addObserver(self, selector: #selector(admBecameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(admLiveChanged(_:)), name: .admLiveChanged, object: nil)
+    }
+
+    /// 실시간 — 이 화면이 보는 표(nil = 아무 표나)가 바뀌면 다시 받는다
+    var liveTables: Set<String>? { nil }
+
+    @objc private func admLiveChanged(_ note: Notification) {
+        guard hasLoaded, UIApplication.shared.applicationState == .active, !pausesAutoRefresh else { return }
+        if let want = liveTables, let changed = note.userInfo?["tables"] as? Set<String>, want.isDisjoint(with: changed) { return }
+        refresh(silent: true)
     }
 
     override func viewWillAppear(_ animated: Bool) {

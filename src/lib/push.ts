@@ -114,8 +114,11 @@ function sendBatch(env: PushEnv, devices: Device[], payload: object, jwt: string
   })
 }
 
-/** names 에게(없으면 모두) 알림. exclude = 보낸 사람 등 빼기. path = 누르면 앱에서 열 어드민 경로. */
-export async function notifyTeam(input: { title: string; body: string; path?: string; names?: string[]; exclude?: string[] }): Promise<void> {
+/**
+ * names 에게(없으면 모두) 알림. path = 누르면 앱에서 열 어드민 경로.
+ * excludeTokens = 보낸 기기만 빼기(같은 계정을 여러 폰이 써도 다른 폰은 받는다 — 이름으로 빼지 않는다).
+ */
+export async function notifyTeam(input: { title: string; body: string; path?: string; names?: string[]; excludeTokens?: string[] }): Promise<void> {
   try {
     if (!providerToken('production') && !providerToken('sandbox')) {
       console.warn('[push] APNS 키가 없어 보내지 않음:', input.title)
@@ -124,7 +127,7 @@ export async function notifyTeam(input: { title: string; body: string; path?: st
     await ensureDeviceSchema()
     let devices = (await sql`SELECT token, name, env FROM admin_devices`) as Device[]
     if (input.names) devices = devices.filter(d => input.names!.includes(d.name))
-    if (input.exclude?.length) devices = devices.filter(d => !input.exclude!.includes(d.name))
+    if (input.excludeTokens?.length) devices = devices.filter(d => !input.excludeTokens!.includes(d.token))
     if (!devices.length) return
     const payload = {
       aps: { alert: { title: input.title, body: input.body }, sound: 'default', 'thread-id': input.path ?? 'admin' },
@@ -150,15 +153,27 @@ export async function notifyApprovers(input: { title: string; body: string; path
 
 const MEAL_SLOT: Record<string, string> = { breakfast: '아침', lunch: '점심', dinner: '저녁', snack: '간식' }
 
-/** 새 식단 — 올린 사람은 빼고 팀 모두에게 */
-export async function notifyNewMeal(meal: { meal_date?: string; slot?: string | null; title?: string | null }, by: string): Promise<void> {
-  const slot = meal.slot ? (MEAL_SLOT[meal.slot] ?? meal.slot) : ''
-  const what = [slot, meal.title].filter(Boolean).join(' · ') || '새 식단'
-  await notifyTeam({ title: '새 식단이 등록됐어요', body: `${by}님 · ${what}`, path: '/admin/schedule', exclude: [by] })
+function dayLabel(iso?: string | null): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '')
+  return m ? `${Number(m[2])}월 ${Number(m[3])}일` : ''
 }
 
-/** 새 견적서(메디니티 견적 빌더에서 저장) — 올린 사람 빼고 팀 모두에게 */
+/** 새 식단 — 올린 기기만 빼고 팀 모두에게(웹에서 올리면 빼는 기기 없음) */
+export async function notifyNewMeal(meal: { meal_date?: string; slot?: string | null; title?: string | null }, by: string, senderToken?: string): Promise<void> {
+  const slot = meal.slot ? (MEAL_SLOT[meal.slot] ?? meal.slot) : ''
+  const what = [dayLabel(meal.meal_date), slot, meal.title].filter(Boolean).join(' · ') || '새 식단'
+  await notifyTeam({ title: '새 식단이 등록됐어요', body: `${by}님 · ${what}`, path: '/admin/schedule', excludeTokens: senderToken ? [senderToken] : [] })
+}
+
+/** 새 일정(앱에서 등록) — 올린 기기만 빼고 팀 모두에게 */
+export async function notifyNewEvent(event: { event_date?: string; event_time?: string | null; title?: string | null }, by: string, senderToken?: string): Promise<void> {
+  const when = [dayLabel(event.event_date), event.event_time?.slice(0, 5)].filter(Boolean).join(' ')
+  const what = [when, event.title?.trim()].filter(Boolean).join(' · ') || '새 일정'
+  await notifyTeam({ title: '새 일정이 등록됐어요', body: `${by}님 · ${what}`, path: '/admin/schedule', excludeTokens: senderToken ? [senderToken] : [] })
+}
+
+/** 새 견적서(메디니티 견적 빌더에서 저장 — 웹이라 빼는 기기 없음) — 팀 모두에게 */
 export async function notifyNewQuote(quote: { title?: string | null; total?: number | null }, by?: string): Promise<void> {
   const won = typeof quote.total === 'number' && quote.total > 0 ? ` · ${quote.total.toLocaleString('ko-KR')}원` : ''
-  await notifyTeam({ title: '새 견적서가 등록됐어요', body: `${quote.title?.trim() || '제목 없음'}${won}`, path: '/admin/quotes', exclude: by ? [by] : [] })
+  await notifyTeam({ title: '새 견적서가 등록됐어요', body: `${by ? `${by}님 · ` : ''}${quote.title?.trim() || '제목 없음'}${won}`, path: '/admin/quotes' })
 }

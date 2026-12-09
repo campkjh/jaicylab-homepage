@@ -18,7 +18,8 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
     } catch {}
   }
   try {
-    const result = await handleAdminApp({ admin, method: req.method, path, body, query: req.nextUrl.searchParams })
+    const pushToken = req.headers.get('x-push-token')?.trim() || undefined
+    const result = await handleAdminApp({ admin, method: req.method, path, body, query: req.nextUrl.searchParams, pushToken })
     return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } })
   } catch (e) {
     if (e instanceof ApiError) return NextResponse.json({ error: e.message }, { status: e.status })

@@ -22,7 +22,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
 
     /// 앱을 보고 있을 때도 배너로 보여 준다
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        await MainActor.run { AdmLive.poke() }   // 남이 올렸다 → 보고 있는 화면 바로 새로
+        return [.banner, .list, .sound]
     }
 
     /// 알림 누름 → 어드민 탭에서 그 화면
@@ -116,6 +117,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func exitAdmin(openLogin: Bool) {
         guard let window, window.rootViewController is AdminTabBarController else { return }
         AppMode.isAdmin = false
+        AdmLive.stop()
         AdmFonts.active = false   // 고객 화면은 기기 글꼴
         window.overrideUserInterfaceStyle = .dark   // 고객 화면은 다크 고정(어드민이 시스템 설정으로 바꿔 둔 것 되돌림)
         let tabs = customer()

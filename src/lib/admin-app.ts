@@ -8,7 +8,8 @@ import { encrypt, decrypt } from './crypto'
 import { sanitizeHtml } from './sanitize'
 import { buildMonth, parseYm, todayIso } from './calendar'
 import { computeAmounts, normType, TYPE_LABEL } from './contract-template'
-import { notifyNewMeal } from './push'
+import { notifyNewEvent, notifyNewMeal } from './push'
+import { livePulse } from './admin-live'
 import {
   CATEGORY_LABEL,
   type AccountCategory,
@@ -127,7 +128,8 @@ const slotOf = (v: string): MealSlot => (MEAL_SLOTS.includes(v as MealSlot) ? (v
 
 // ─────────────────────────── 라우터
 
-type Ctx = { admin: string; method: string; path: string[]; body: Body; query: URLSearchParams }
+/** pushToken = 요청을 보낸 기기의 푸시 토큰(X-Push-Token) — 그 기기만 알림에서 뺀다 */
+type Ctx = { admin: string; method: string; path: string[]; body: Body; query: URLSearchParams; pushToken?: string }
 
 export async function handleAdminApp(ctx: Ctx): Promise<unknown> {
   await ensureSchema()
@@ -135,6 +137,10 @@ export async function handleAdminApp(ctx: Ctx): Promise<unknown> {
   const [head, a, b] = path
 
   switch (head) {
+    case 'pulse':
+      // 실시간 — 표마다 바뀜 번호(src/lib/admin-live.ts)
+      if (method === 'GET') return { rev: await livePulse() }
+      break
     case 'schedule':
       if (method === 'GET' && a === 'month') return scheduleMonth(ctx)
       if (method === 'GET' && a === 'meta') return scheduleMeta(ctx.admin)
@@ -199,7 +205,7 @@ async function scheduleMeta(admin: string) {
   }
 }
 
-async function events({ admin, method, body }: Ctx, a?: string, b?: string) {
+async function events({ admin, method, body, pushToken }: Ctx, a?: string, b?: string) {
   if (method === 'POST' && !a) {
     const date = s(body, 'event_date')
     if (!isDate(date)) throw new ApiError(400, '날짜를 골라 주세요.')
@@ -213,6 +219,8 @@ async function events({ admin, method, body }: Ctx, a?: string, b?: string) {
       RETURNING id
     `) as { id: number }[]
     revalidatePath('/admin/schedule')
+    // 새 일정 푸시(보낸 기기만 빼고 팀 모두)
+    after(() => notifyNewEvent({ event_date: date, event_time: time || null, title }, admin, pushToken))
     return { event: await eventById(rows[0].id) }
   }
   if (!a) throw new ApiError(404, '없는 주소예요.')
@@ -270,7 +278,7 @@ async function events({ admin, method, body }: Ctx, a?: string, b?: string) {
 
 // ─────────────────────────── 식단
 
-async function meals({ admin, method, body }: Ctx, a?: string, b?: string) {
+async function meals({ admin, method, body, pushToken }: Ctx, a?: string, b?: string) {
   if (method === 'POST' && !a) {
     // 웹 createMeal 과 같다
     const title = s(body, 'title')
@@ -287,7 +295,7 @@ async function meals({ admin, method, body }: Ctx, a?: string, b?: string) {
     `) as { id: number }[]
     revalidatePath('/admin/schedule')
     // 새 식단 푸시(웹 createMeal 과 같은 알림 — src/lib/push.ts)
-    after(() => notifyNewMeal({ meal_date: date, slot, title }, admin))
+    after(() => notifyNewMeal({ meal_date: date, slot, title }, admin, pushToken))
     return { id: rows[0]?.id }
   }
   if (!a) throw new ApiError(404, '없는 주소예요.')

@@ -358,6 +358,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     private let dowLine = UIView()
     private let pager = AdmCalPager()
     private let backdrop = UIImageView()
+    private var staleNeighbors = false
     private let backdropVeil = UIView()
     private let sheet = AdmDaySheetView()
     private let todayButton = UIButton(type: .system)
@@ -473,6 +474,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         view.addSubview(addButton)
 
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(liveChanged(_:)), name: .admLiveChanged, object: nil)
         updateHead()
         applyMonths()
     }
@@ -536,6 +538,18 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     @objc private func becameActive() {
         guard view.window != nil, hasLoaded else { return }
         refresh(silent: true)
+    }
+
+    private static let liveTables: Set<String> = ["schedule_events", "meal_entries", "schedule_timelines", "event_categories", "timeline_statuses", "projects", "project_tasks"]
+
+    /// 실시간 — 남이 일정·식단을 고치면 이번 달과 옆 달을 다시 받는다(보이지 않는 달 캐시는 버림)
+    @objc private func liveChanged(_ note: Notification) {
+        guard let changed = note.userInfo?["tables"] as? Set<String>, !Self.liveTables.isDisjoint(with: changed) else { return }
+        let keep: Set<String> = [AdmCal.shift(month, -1), month, AdmCal.shift(month, 1)]
+        cache = cache.filter { keep.contains($0.key) }
+        staleNeighbors = true
+        guard view.window != nil, hasLoaded else { return }
+        tick()
     }
 
     func reselect() {
@@ -757,8 +771,10 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
                 _ = await meta
                 hasLoaded = true
                 applyMonths()
-                // 옆 달(밀어 넘길 때 보이는 판)은 없을 때만
-                for n in [AdmCal.shift(ym, -1), AdmCal.shift(ym, 1)] where cache[n] == nil {
+                // 옆 달(밀어 넘길 때 보이는 판)은 없을 때만 — 실시간 바뀜이 있었으면 다시
+                let stale = staleNeighbors
+                staleNeighbors = false
+                for n in [AdmCal.shift(ym, -1), AdmCal.shift(ym, 1)] where cache[n] == nil || stale {
                     if let more = try? await fetch(n) { cache[n] = more }
                 }
                 applyMonths()

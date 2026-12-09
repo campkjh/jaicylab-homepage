@@ -254,6 +254,7 @@ final class AdminMemoViewController: UIViewController, Reselectable, UICollectio
             trashButton.heightAnchor.constraint(equalToConstant: h),
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(liveChanged(_:)), name: .admLiveChanged, object: nil)
         updateHead()
     }
 
@@ -296,6 +297,12 @@ final class AdminMemoViewController: UIViewController, Reselectable, UICollectio
     @objc private func becameActive() {
         guard view.window != nil, hasLoaded else { return }
         refresh(silent: true)
+    }
+
+    /// 실시간 — 남이 메모를 고치면 바로(쓰는 중·고르는 중이면 tick 이 건너뜀)
+    @objc private func liveChanged(_ note: Notification) {
+        guard let changed = note.userInfo?["tables"] as? Set<String>, changed.contains("quick_phrases"), hasLoaded else { return }
+        tick()
     }
 
     // MARK: 머리
