@@ -102,10 +102,20 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         swapRoot(AdminTabBarController())
     }
 
+    /// 테마를 바꾸면 어드민 탭바를 새로 만들어 전 화면을 새 색으로(마이 › 테마로 돌아옴)
+    func reloadAdmin(reopenTheme: Bool) {
+        guard let window, window.rootViewController is AdminTabBarController else { return }
+        let tabs = AdminTabBarController()
+        tabs.loadViewIfNeeded()
+        if reopenTheme { tabs.openThemeSettings() }
+        swapRoot(tabs)
+    }
+
     /// 고객 화면으로. openLogin 이면 마이 › 팀 어드민 로그인 화면을 띄운다(로그인이 풀렸을 때).
     func exitAdmin(openLogin: Bool) {
         guard let window, window.rootViewController is AdminTabBarController else { return }
         AppMode.isAdmin = false
+        window.overrideUserInterfaceStyle = .dark   // 고객 화면은 다크 고정(어드민이 시스템 설정으로 바꿔 둔 것 되돌림)
         let tabs = customer()
         tabs.showMy(openAdminLogin: openLogin)
         swapRoot(tabs)

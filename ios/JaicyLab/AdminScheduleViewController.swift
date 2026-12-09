@@ -30,6 +30,14 @@ struct AdmEvent {
         updatedBy = j["updated_by"].text
         updatedAt = j["updated_at"].text
     }
+
+    /// 본문에 넣은 사진 주소(목록에서 사진 더미로 보여 준다)
+    var imageURLs: [String] {
+        guard let html = bodyHTML, html.contains("<img") else { return [] }
+        let re = try? NSRegularExpression(pattern: "<img[^>]*?src\\s*=\\s*[\"']([^\"']+)[\"']", options: .caseInsensitive)
+        let ns = html as NSString
+        return re?.matches(in: html, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) } ?? []
+    }
 }
 
 struct AdmMeal {
@@ -206,13 +214,13 @@ enum AdmCal {
     static let dowH: CGFloat = 24
     static let compactGap: CGFloat = 24
 
-    static let bg = AdmTheme.dyn(0x0B1226, 0xFFFFFF)
+    static var bg: UIColor { AdmThemes.page }   // 테마 page 물(기본 = 흰색)
     static let line = AdmTheme.dyn(0x1A2440, 0xF0F1F3)
     static let sheet = AdmTheme.dyn(0x131B30, 0xFFFFFF)
     static let sheetLine = AdmTheme.dyn(0x1F2A45, 0xEEF0F2)
     static let num = AdmTheme.dyn(0xD2D9E6, 0x333D4B)
     static let sun = AdmTheme.dyn(0xEE6B53, 0xF04452)
-    static let todayBg = UIColor(admHex: 0x3182F6)
+    static var todayBg: UIColor { AdmThemes.solid }   // 테마 강조
     static let ring = AdmTheme.dyn(0x586172, 0x8B95A1)
     static let handle = AdmTheme.dyn(0x535C6B, 0xD1D6DB)
     static let chipLine = AdmTheme.dyn(0x353F55, 0xD1D6DB)
@@ -643,6 +651,9 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         var c = monthButton.configuration
         c?.attributedTitle = AttributedString(AdmCal.title(month, today: today), attributes: AttributeContainer([.font: AdmType.title, .kern: AdmType.titleKern]))
         monthButton.configuration = c
+        // 글 길이가 바뀌면(올해 '12월' ↔ 다른 해 '2027년 1월') 바 단추 폭도 다시 — 안 하면 처음 폭에 잘린다
+        monthButton.sizeToFit()
+        navigationController?.navigationBar.setNeedsLayout()
         monthButton.accessibilityLabel = "\(AdmCal.title(month, today: today)) — 달 고르기"
         toggleItem?.image = AdmTheme.icon(compact ? "AdmTabCalendar" : "AdmDocument")
         toggleItem?.accessibilityLabel = compact ? "달 전체 보기" : "그날 일정 보기"
@@ -786,9 +797,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         switch dayItems[indexPath.row].kind {
         case .holiday: break
         case .event(let e):
-            let editor = AdminEventViewController(eventId: e.id)
-            editor.onChange = { [weak self] in self?.changed() }
-            navigationController?.pushViewController(editor, animated: true)
+            AdminEventComposer.present(eventId: e.id, date: e.date, from: self) { [weak self] in self?.changed() }
         case .meal(let m):
             let form = AdminMealViewController(meal: m)
             form.onChange = { [weak self] in self?.changed() }
@@ -1009,7 +1018,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         OLPopup.menu(AdmTheme.dayLabel(date), message: nil, items: [
             OLPopup.MenuItem("일정 추가", symbol: "calendar.badge.plus") { [weak self] in
                 guard let self else { return }
-                AdminEventViewController.create(on: date, from: self, nav: self.navigationController) { [weak self] in self?.changed() }
+                AdminEventComposer.present(eventId: nil, date: date, from: self) { [weak self] in self?.changed() }
             },
             OLPopup.MenuItem("식단 추가", symbol: "fork.knife") { [weak self] in
                 let form = AdminMealViewController(meal: AdmMeal(date: date, slot: "lunch"))
@@ -1546,6 +1555,10 @@ final class AdmEvRowCell: UITableViewCell {
     private let title = UILabel()
     private let sub = UILabel()
     private let pill = AdmChipLabel()
+    /// 사진 있는 일정 = 줄 아래 기울어진 사진 카드 더미(사장 261209 인스타 DM 견본)
+    private let photos = AdmPhotoStack()
+    private var noPhotoBottom: NSLayoutConstraint!
+    private var photoBottom: NSLayoutConstraint!
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -1560,20 +1573,35 @@ final class AdmEvRowCell: UITableViewCell {
         title.textColor = AdmTheme.ink
         sub.font = AdmType.caption
         sub.textColor = AdmTheme.inkMuted
-        [bar, iconBg, icon, check, title, sub, pill].forEach {
+        [bar, iconBg, icon, check, title, sub, pill, photos].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             contentView.addSubview($0)
         }
         let texts = UILayoutGuide()
         contentView.addLayoutGuide(texts)
+        let row = UILayoutGuide()
+        contentView.addLayoutGuide(row)
+        noPhotoBottom = row.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+        noPhotoBottom.priority = .required - 1
+        photoBottom = photos.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -14)
+        photoBottom.priority = .required - 1
+        photos.isHidden = true
         NSLayoutConstraint.activate([
-            contentView.heightAnchor.constraint(greaterThanOrEqualToConstant: 68),
+            row.topAnchor.constraint(equalTo: contentView.topAnchor),
+            row.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant: 68),
+            noPhotoBottom,
+            photos.topAnchor.constraint(equalTo: row.bottomAnchor, constant: 2),
+            photos.leadingAnchor.constraint(equalTo: texts.leadingAnchor, constant: -2),
+            photos.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -AdmMetric.side),
+            photos.heightAnchor.constraint(equalToConstant: AdmPhotoStack.height),
             bar.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: AdmMetric.side),
             bar.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
             bar.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
             bar.widthAnchor.constraint(equalToConstant: 4.5),
             iconBg.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: AdmMetric.side + 16),
-            iconBg.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            iconBg.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             iconBg.widthAnchor.constraint(equalToConstant: 26),
             iconBg.heightAnchor.constraint(equalToConstant: 26),
             icon.centerXAnchor.constraint(equalTo: iconBg.centerXAnchor),
@@ -1586,7 +1614,7 @@ final class AdmEvRowCell: UITableViewCell {
             check.heightAnchor.constraint(equalToConstant: 24),
             texts.leadingAnchor.constraint(equalTo: iconBg.trailingAnchor, constant: 10),
             texts.trailingAnchor.constraint(equalTo: pill.leadingAnchor, constant: -10),
-            texts.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            texts.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             title.topAnchor.constraint(equalTo: texts.topAnchor),
             title.leadingAnchor.constraint(equalTo: texts.leadingAnchor),
             title.trailingAnchor.constraint(equalTo: texts.trailingAnchor),
@@ -1596,7 +1624,7 @@ final class AdmEvRowCell: UITableViewCell {
             sub.bottomAnchor.constraint(equalTo: texts.bottomAnchor),
             texts.topAnchor.constraint(greaterThanOrEqualTo: contentView.topAnchor, constant: 8),
             pill.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -AdmMetric.side),
-            pill.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            pill.centerYAnchor.constraint(equalTo: row.centerYAnchor),
         ])
         admObserveTraits { view in (view as? AdmEvRowCell)?.recolor() }
     }
@@ -1642,11 +1670,120 @@ final class AdmEvRowCell: UITableViewCell {
             pill.text = nil
         }
         selectionStyle = isHoliday ? .none : .default
+        var urls: [String] = []
+        if case .event(let e) = it.kind { urls = e.imageURLs }
+        photos.isHidden = urls.isEmpty
+        photos.set(urls)
+        noPhotoBottom.isActive = urls.isEmpty
+        photoBottom.isActive = !urls.isEmpty
         recolor()
     }
 
     private func recolor() {
         check.backgroundColor = isDone ? AdmCal.bar("teal") : .clear
         check.layer.borderColor = isDone ? UIColor.clear.cgColor : AdmTheme.inkMuted.resolvedColor(with: traitCollection).cgColor
+    }
+}
+
+
+// MARK: - 사진 카드 더미(인스타 DM '사진 N장' 처럼 기울어진 카드가 겹쳐 쌓인다)
+
+final class AdmPhotoStack: UIView {
+    static let height: CGFloat = 178
+    private static let card = CGSize(width: 116, height: 152)
+    /// 깊이(0 = 맨 앞)별 오른쪽 밀림·기울기
+    private static let dx: [CGFloat] = [0, 40, 74]
+    private static let angle: [CGFloat] = [-4, 6, 11]
+
+    private var wrappers: [UIView] = []
+    private var images: [UIImageView] = []
+    private let countLabel = UILabel()
+    private var shown = 0
+    private var token = 0
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        for _ in 0..<3 {
+            let w = UIView()
+            w.layer.shadowColor = UIColor.black.cgColor
+            w.layer.shadowOpacity = 0.2
+            w.layer.shadowRadius = 9
+            w.layer.shadowOffset = CGSize(width: 0, height: 4)
+            let iv = UIImageView()
+            iv.contentMode = .scaleAspectFill
+            iv.clipsToBounds = true
+            iv.layer.cornerRadius = 16
+            iv.layer.cornerCurve = .continuous
+            iv.backgroundColor = AdmTheme.fill
+            w.addSubview(iv)
+            wrappers.append(w)
+            images.append(iv)
+        }
+        // 뒤 카드부터 깔고 맨 앞(0)을 마지막에
+        wrappers.reversed().forEach { addSubview($0) }
+        countLabel.font = AdmType.caption
+        countLabel.textColor = AdmTheme.inkMuted
+        addSubview(countLabel)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: Self.card.width + (shown > 0 ? Self.dx[shown - 1] : 0) + 96, height: Self.height)
+    }
+
+    func set(_ urls: [String]) {
+        token += 1
+        let mine = token
+        shown = min(3, urls.count)
+        for i in 0..<3 {
+            wrappers[i].isHidden = i >= shown
+            images[i].image = nil
+        }
+        countLabel.text = urls.count > 1 ? "사진 \(urls.count)장" : nil
+        accessibilityLabel = urls.isEmpty ? nil : "사진 \(urls.count)장"
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+        for i in 0..<shown {
+            guard let url = URL(string: urls[i]) else { continue }
+            if let hit = AdmImageCache.cached(url) {
+                images[i].image = hit
+                continue
+            }
+            Task { @MainActor [weak self] in
+                let image = await AdmImageCache.load(url)
+                guard let self, self.token == mine else { return }
+                UIView.transition(with: self.images[i], duration: 0.2, options: .transitionCrossDissolve) { self.images[i].image = image }
+            }
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = Self.card
+        let baseX = size.width / 2 + 8
+        let baseY = bounds.height / 2
+        for i in 0..<3 {
+            let w = wrappers[i]
+            w.transform = .identity
+            w.bounds = CGRect(origin: .zero, size: size)
+            // 카드가 많을수록 뒤 카드가 더 기울고 오른쪽으로
+            let depth = i
+            w.center = CGPoint(x: baseX + Self.dx[depth], y: baseY - CGFloat(depth) * 3)
+            let deg = shown == 1 ? -3 : Self.angle[depth]
+            w.transform = CGAffineTransform(rotationAngle: deg * .pi / 180)
+            images[i].frame = w.bounds
+            w.layer.shadowPath = UIBezierPath(roundedRect: w.bounds, cornerRadius: 16).cgPath
+        }
+        countLabel.sizeToFit()
+        let right = baseX + (shown > 0 ? Self.dx[shown - 1] : 0) + size.width / 2 + 14
+        countLabel.frame.origin = CGPoint(x: right, y: bounds.height - countLabel.bounds.height - 10)
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        wrappers.forEach { $0.layer.shadowOpacity = traitCollection.userInterfaceStyle == .dark ? 0.45 : 0.2 }
     }
 }

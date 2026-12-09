@@ -14,6 +14,7 @@ final class AdminTabBarController: GlassTabBarController {
     private let my = AdminMyViewController()
 
     override func viewDidLoad() {
+        AdmThemes.reload()   // 계정별 테마(탭 그리기 전에)
         super.viewDidLoad()
         makeTabs([
             (calendar, "홈", "AdmTabCalendar"),
@@ -23,7 +24,7 @@ final class AdminTabBarController: GlassTabBarController {
             (my, "마이", "AdmTabMy"),   // 탭 글씨는 짧게(사진 아이콘 옆 "마이…" 잘림) — 화면 제목은 마이페이지
         ])
         view.backgroundColor = AdmTheme.canvas
-        tabBar.tintColor = AdmTheme.ink
+        tabBar.tintColor = AdmThemes.tab   // 기본 = 글자색, 테마 = 강조색
         tabBar.unselectedItemTintColor = AdmTheme.inkMuted
         NotificationCenter.default.addObserver(self, selector: #selector(followSystemStyle), name: UIApplication.didBecomeActiveNotification, object: nil)
         // 마이페이지 탭 = 등록된 프로필 사진(사장 261209) — 처음 열 때 바로 받아 둔다
@@ -100,6 +101,8 @@ final class AdminTabBarController: GlassTabBarController {
     @objc private func followSystemStyle() {
         let system = view.window?.windowScene?.traitCollection.userInterfaceStyle ?? UIScreen.main.traitCollection.userInterfaceStyle
         let style: UIUserInterfaceStyle = system == .light ? .light : .dark
+        // 창까지 맞춘다 — 창이 다크 고정이면 어드민 위에 뜨는 시트·사진 고르기·메뉴가 라이트 모드에서도 검게 뜬다
+        if let window = view.window, window.overrideUserInterfaceStyle != style { window.overrideUserInterfaceStyle = style }
         guard overrideUserInterfaceStyle != style else { return }
         overrideUserInterfaceStyle = style
         updateTabBarTone()
@@ -126,6 +129,11 @@ final class AdminTabBarController: GlassTabBarController {
 
     private func nav(_ tab: Tab) -> UINavigationController? { viewControllers?[tab.rawValue] as? UINavigationController }
 
+    /// 테마를 바꾼 뒤 새 탭바로 갈아끼울 때 — 마이 › 테마 화면으로 돌아온다
+    func openThemeSettings() {
+        select(.my, push: AdminThemeViewController())
+    }
+
     private func select(_ tab: Tab, push: UIViewController? = nil) {
         let navigation = nav(tab)
         navigation?.popToRootViewController(animated: false)
@@ -145,7 +153,8 @@ final class AdminTabBarController: GlassTabBarController {
         case "": select(.my, push: AdminDashboardViewController())
         case "schedule":
             if third == "event", parts.count > 3, let id = Int(parts[3]) {
-                select(.calendar, push: AdminEventViewController(eventId: id))
+                select(.calendar)
+                AdminEventComposer.present(eventId: id, date: nil, from: self, onChange: nil)
             } else {
                 select(.calendar)
             }
@@ -222,6 +231,9 @@ final class AdminMyViewController: AdmTableController {
                 .link("프로젝트", "AdmProject", nil, { [weak self] in self?.push(AdminProjectsViewController()) }),
                 .link("계약서", "AdmContract", nil, { [weak self] in self?.push(AdminContractsViewController()) }),
                 .link("설정", "AdmSetting", pendingMembers > 0 ? "승인 대기 \(pendingMembers)" : nil, { [weak self] in self?.push(AdminSettingsViewController()) }),
+            ]),
+            ("화면", nil, [
+                .link("테마", "AdmPalette", AdmThemes.current.name, { [weak self] in self?.push(AdminThemeViewController()) }),
             ]),
         ]
         if BiometricLogin.isAvailable {

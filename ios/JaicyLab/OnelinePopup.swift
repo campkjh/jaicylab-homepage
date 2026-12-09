@@ -99,6 +99,10 @@ enum OLPopup {
             pop.sourceView = host.view
             pop.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.maxY - 40, width: 1, height: 1)
         }
+        // 팝업 밝기 = 띄운 화면 밝기(창은 고객 화면 때문에 다크 고정 — 라이트 어드민·로그인 위에서 검은 팝업이 뜨던 것)
+        if controller.overrideUserInterfaceStyle == .unspecified {
+            controller.overrideUserInterfaceStyle = host.traitCollection.userInterfaceStyle == .light ? .light : .dark
+        }
         host.present(controller, animated: !(controller is OLCardController))
     }
 
@@ -115,13 +119,28 @@ enum OLPopup {
     }
 }
 
+// MARK: - 강조색(어드민 테마가 바꿔 끼운다 — 없으면 원라인 파랑)
+
+enum OLAccent {
+    /// 주 단추 그라데이션 3점 + 빛(밝은 점). nil = 원라인 파랑
+    static var gradient: (colors: [UInt32], glow: UInt32)?
+    /// 약한 단추 글자색(라이트) — nil = #4880EC
+    static var tint: UInt32?
+}
+
 // MARK: - 카드 색·치수(원라인 SheetStyle 의 카드 값)
 
 private enum OLCard {
     static let background = UIColor { $0.userInterfaceStyle == .dark ? UIColor(rgb: 0x232428) : .white }
     static let field = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.08) : UIColor(rgb: 0xF2F4F6) }
-    static let softBackground = UIColor { $0.userInterfaceStyle == .dark ? UIColor(rgb: 0x4880EC, alpha: 0.2) : UIColor(rgb: 0xECF2FE) }
-    static let softText = UIColor { $0.userInterfaceStyle == .dark ? UIColor(rgb: 0x8DB4F7) : UIColor(rgb: 0x4880EC) }
+    static let softBackground = UIColor { trait in
+        let tint = OLAccent.tint ?? 0x4880EC
+        return trait.userInterfaceStyle == .dark ? UIColor(rgb: tint, alpha: 0.2) : (OLAccent.tint == nil ? UIColor(rgb: 0xECF2FE) : UIColor(rgb: tint, alpha: 0.1))
+    }
+    static let softText = UIColor { trait in
+        guard let tint = OLAccent.tint else { return trait.userInterfaceStyle == .dark ? UIColor(rgb: 0x8DB4F7) : UIColor(rgb: 0x4880EC) }
+        return trait.userInterfaceStyle == .dark ? UIColor(rgb: tint).mixed(with: .white, 0.35) : UIColor(rgb: tint)
+    }
     static let red = UIColor(rgb: 0xFF4D4D)
     static let radius: CGFloat = 26
     static let buttonHeight: CGFloat = 52
@@ -516,14 +535,16 @@ private final class OLCtaGradientView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
-        backgroundColor = UIColor(rgb: 0x4880EC)
         func c(_ rgb: UInt32, _ a: CGFloat = 1) -> CGColor { UIColor(rgb: rgb, alpha: a).cgColor }
-        linear.colors = [c(0x5C92F2), c(0x4B83EE), c(0x4880EC)]
+        let g = OLAccent.gradient
+        backgroundColor = UIColor(rgb: g?.colors.last ?? 0x4880EC)
+        linear.colors = (g?.colors ?? [0x5C92F2, 0x4B83EE, 0x4880EC]).map { c($0) }
         linear.locations = [0, 0.34, 1]
         linear.startPoint = CGPoint(x: 0, y: 0.41)
         linear.endPoint = CGPoint(x: 1, y: 0.59)
         glow.type = .radial
-        glow.colors = [c(0x80B0FB, 0.95), c(0x7AAAFA, 0.6), c(0x7AAAFA, 0)]
+        let glowRGB = g?.glow ?? 0x7AAAFA
+        glow.colors = [c(g?.glow ?? 0x80B0FB, 0.95), c(glowRGB, 0.6), c(glowRGB, 0)]
         glow.locations = [0, 0.45, 1]
         glow.startPoint = CGPoint(x: 0.5, y: 0.5)
         glow.endPoint = CGPoint(x: 1, y: 1)

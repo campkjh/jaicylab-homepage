@@ -58,15 +58,15 @@ enum AdmTheme {
         }
     }
 
-    static let canvas = dyn(0x0B1226, 0xF2F4F6)    // 바탕
+    static var canvas: UIColor { AdmThemes.canvas }    // 바탕(테마 물 — AdminThemes.swift)
     static let surface = dyn(0x172038, 0xFFFFFF)   // 카드
     static let hover = dyn(0x1F2A48, 0xE8EBF0)     // 눌림
     static let line = dyn(0x28334F, 0xE5E8EB)      // 테두리·구분선
     static let ink = dyn(0xEEF3FB, 0x191F28)
     static let inkSoft = dyn(0xB4C2DB, 0x4E5968)
     static let inkMuted = dyn(0x8291B2, 0x8B95A1)
-    static let brand = dyn(0x79B8EC, 0x3182F6)
-    static let brandSoft = dyn(0x1E3253, 0xE8F3FF)
+    static var brand: UIColor { AdmThemes.brand }          // 강조(테마)
+    static var brandSoft: UIColor { AdmThemes.brandSoft }  // 옅은 강조 면(테마)
     static let danger = dyn(0xF87171, 0xF04452)
     /// 칸 위에 얹는 옅은 채움(검색칸 등)
     static let fill = dyn(0x1F2A48, 0xF2F4F6)
@@ -1144,4 +1144,156 @@ enum AdmHTML {
         for (k, v) in ["&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'"] { s = s.replacingOccurrences(of: k, with: v) }
         return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+}
+
+/// 빨간 수 배지 — 숫자 좌우 7 여백 알약
+final class AdmBadgeLabel: UILabel {
+    override var intrinsicContentSize: CGSize {
+        let s = super.intrinsicContentSize
+        return CGSize(width: max(20, s.width + 14), height: 20)
+    }
+}
+
+// MARK: - 칩 줄(카톡 폴더 칩 — 사장 견본 261209)
+
+/// 가로로 미는 칩 줄. 고른 칩 = 밝은 면(라이트는 진한 면) + 굵은 글, 나머지 = 회색 면 + 옅은 글.
+/// 수가 있으면 글 뒤에 빨간 알약 배지(0 이면 숨김).
+final class AdmChipBar: UIView {
+    var onSelect: ((Int) -> Void)?
+    private(set) var selectedIndex = 0
+    private let scroll = UIScrollView()
+    private let row = UIStackView()
+    private var chips: [AdmFolderChip] = []
+
+    init(titles: [String]) {
+        super.init(frame: .zero)
+        scroll.showsHorizontalScrollIndicator = false
+        scroll.alwaysBounceHorizontal = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroll)
+        row.axis = .horizontal
+        row.spacing = 8
+        row.alignment = .center
+        row.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(row)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            row.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            row.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: AdmMetric.side),
+            row.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -AdmMetric.side),
+            row.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
+        ])
+        for (i, title) in titles.enumerated() {
+            let chip = AdmFolderChip(title: title)
+            chip.addAction(UIAction { [weak self] _ in self?.tap(i) }, for: .touchUpInside)
+            chips.append(chip)
+            row.addArrangedSubview(chip)
+        }
+        restyle()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func setCounts(_ counts: [Int?]) {
+        for (i, chip) in chips.enumerated() { chip.count = counts[safe: i] ?? nil }
+    }
+
+    func select(_ index: Int) {
+        selectedIndex = index
+        restyle()
+    }
+
+    private func tap(_ index: Int) {
+        guard index != selectedIndex else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        selectedIndex = index
+        restyle()
+        if let chip = chips[safe: index] { scroll.scrollRectToVisible(chip.frame.insetBy(dx: -AdmMetric.side, dy: 0), animated: true) }
+        onSelect?(index)
+    }
+
+    private func restyle() {
+        for (i, chip) in chips.enumerated() { chip.isOn = i == selectedIndex }
+    }
+}
+
+/// 칩 하나: [글 | (빨간 수 배지)] · 높이 36 · 알약
+final class AdmFolderChip: UIControl {
+    static let onFill = AdmTheme.dyn(0xF2F2F2, 0x191F28)
+    static let onText = AdmTheme.dyn(0x111111, 0xFFFFFF)
+    static let offFill = AdmTheme.dyn(0x232C45, 0xF2F4F6)
+    static let offText = AdmTheme.dyn(0xC9D1DE, 0x4E5968)
+    static let badgeFill = UIColor(admHex: 0xF0533C)
+
+    private let label = UILabel()
+    private let badge = AdmBadgeLabel()
+    private let stack = UIStackView()
+
+    var isOn = false { didSet { update() } }
+    var count: Int? { didSet { update() } }
+
+    init(title: String) {
+        super.init(frame: .zero)
+        label.text = title
+        badge.textColor = .white
+        badge.font = .monospacedDigitSystemFont(ofSize: 13, weight: .bold)
+        badge.textAlignment = .center
+        badge.backgroundColor = Self.badgeFill
+        badge.layer.cornerRadius = 10
+        badge.clipsToBounds = true
+        stack.axis = .horizontal
+        stack.spacing = 6
+        stack.alignment = .center
+        stack.isUserInteractionEnabled = false
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(label)
+        stack.addArrangedSubview(badge)
+        addSubview(stack)
+        layer.cornerCurve = .continuous
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 36),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            badge.heightAnchor.constraint(equalToConstant: 20),
+            badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 20),
+        ])
+        update()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.cornerRadius = bounds.height / 2
+    }
+
+    override var isHighlighted: Bool {
+        didSet { UIView.animate(withDuration: 0.16) { self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity } }
+    }
+
+    private func update() {
+        backgroundColor = isOn ? Self.onFill : Self.offFill
+        label.textColor = isOn ? Self.onText : Self.offText
+        label.font = .systemFont(ofSize: 16, weight: isOn ? .bold : .semibold)
+        if let count, count > 0 {
+            badge.isHidden = false
+            badge.text = count > 999 ? "999+" : "\(count)"
+        } else {
+            badge.isHidden = true
+        }
+        accessibilityLabel = (label.text ?? "") + ((count ?? 0) > 0 ? " \(count!)건" : "")
+        accessibilityTraits = isOn ? [.button, .selected] : .button
+        isAccessibilityElement = true
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

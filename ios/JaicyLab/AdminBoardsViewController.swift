@@ -406,7 +406,8 @@ final class AdminQuotesViewController: AdmTableController {
     private var quotes: [AdmQuote] = []
     private var canPreview = false
     private var filter = "all"
-    private let segment = UISegmentedControl(items: ["전체", "신규", "연락함", "완료"])
+    private static let filters: [(key: String, title: String)] = [("all", "전체"), ("new", "신규"), ("contacted", "연락함"), ("done", "완료")]
+    private let chips = AdmChipBar(titles: AdminQuotesViewController.filters.map(\.title))
 
     private var shown: [AdmQuote] { filter == "all" ? quotes : quotes.filter { $0.status == filter } }
 
@@ -422,24 +423,17 @@ final class AdminQuotesViewController: AdmTableController {
         super.viewDidLoad()
         navigationController?.navigationBar.prefersLargeTitles = true
         tableView.register(AdmRowCell.self, forCellReuseIdentifier: AdmRowCell.id)
-        segment.selectedSegmentIndex = 0
-        segment.selectedSegmentTintColor = AdmTheme.brandSoft
-        segment.setTitleTextAttributes([.foregroundColor: AdmTheme.ink, .font: AdmType.chip], for: .normal)
-        segment.addAction(UIAction { [weak self] _ in
+        // 위 = 칩 줄(사장 261209 "견적함 탭 부분을 칩으로") — 상태별 수는 칩 글 뒤에
+        chips.onSelect = { [weak self] i in
             guard let self else { return }
-            self.filter = ["all", "new", "contacted", "done"][max(0, self.segment.selectedSegmentIndex)]
+            self.filter = Self.filters[i].key
             self.applyEmpty()
             self.tableView.reloadData()
-        }, for: .valueChanged)
+        }
         let holder = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 52))
-        segment.translatesAutoresizingMaskIntoConstraints = false
-        holder.addSubview(segment)
-        NSLayoutConstraint.activate([
-            segment.leadingAnchor.constraint(equalTo: holder.layoutMarginsGuide.leadingAnchor),
-            segment.trailingAnchor.constraint(equalTo: holder.layoutMarginsGuide.trailingAnchor),
-            segment.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
-        ])
-        holder.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
+        chips.frame = holder.bounds.insetBy(dx: 0, dy: 6)
+        chips.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        holder.addSubview(chips)
         tableView.tableHeaderView = holder
     }
 
@@ -449,6 +443,7 @@ final class AdminQuotesViewController: AdmTableController {
         canPreview = json["canPreview"].bool
         let fresh = quotes.filter { $0.status == "new" }.count
         navigationController?.tabBarItem.badgeValue = fresh > 0 ? "\(fresh)" : nil
+        chips.setCounts(Self.filters.map { f in f.key == "all" ? quotes.count : quotes.filter { $0.status == f.key }.count })
         applyEmpty()
         tableView.reloadData()
     }
