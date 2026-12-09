@@ -437,11 +437,9 @@ final class WebTabViewController: UIViewController, Reselectable {
         if scheme == "http" || scheme == "https" {
             presentSafari(url)
         } else {
-            UIApplication.shared.open(url, options: [:]) { [weak self] ok in
+            UIApplication.shared.open(url, options: [:]) { ok in
                 if !ok && (scheme == "tel" || scheme == "sms") {
-                    let alert = UIAlertController(title: nil, message: "이 기기에서는 전화·문자를 걸 수 없어요.", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "확인", style: .default))
-                    self?.present(alert, animated: true)
+                    OLToast.show("이 기기에서는 전화·문자를 걸 수 없어요.", kind: .warning)
                 }
             }
         }
@@ -581,31 +579,22 @@ extension WebTabViewController: WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "확인", style: .default) { _ in completionHandler() })
-        presentOrFinish(alert) { completionHandler() }
+        guard canShowDialog else { return completionHandler() }
+        OLPopup.alert(message, from: self, then: completionHandler)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "취소", style: .cancel) { _ in completionHandler(false) })
-        alert.addAction(UIAlertAction(title: "확인", style: .default) { _ in completionHandler(true) })
-        presentOrFinish(alert) { completionHandler(false) }
+        guard canShowDialog else { return completionHandler(false) }
+        OLPopup.confirm(message, from: self, onCancel: { completionHandler(false) }) { completionHandler(true) }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
-        let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
-        alert.addTextField { $0.text = defaultText }
-        alert.addAction(UIAlertAction(title: "취소", style: .cancel) { _ in completionHandler(nil) })
-        alert.addAction(UIAlertAction(title: "확인", style: .default) { [weak alert] _ in completionHandler(alert?.textFields?.first?.text) })
-        presentOrFinish(alert) { completionHandler(nil) }
+        guard canShowDialog else { return completionHandler(nil) }
+        OLPopup.prompt(prompt, fields: [.init("", text: defaultText)], from: self, onCancel: { completionHandler(nil) }) { completionHandler($0.first) }
     }
 
     /// 다른 화면이 떠 있어 알림창을 못 띄우면 웹 쪽이 멈추지 않게 바로 끝낸다.
-    private func presentOrFinish(_ alert: UIAlertController, fallback: () -> Void) {
-        guard viewIfLoaded?.window != nil, presentedViewController == nil else { return fallback() }
-        present(alert, animated: true)
-    }
+    private var canShowDialog: Bool { viewIfLoaded?.window != nil && presentedViewController == nil }
 }
 
 // MARK: - 파일 내려받기

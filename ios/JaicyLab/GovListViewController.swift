@@ -255,20 +255,15 @@ final class GovListViewController: UIViewController, Reselectable {
 
     private func toggleSave(_ program: GovProgram) {
         guard AuthManager.shared.isLoggedIn else {
-            let alert = UIAlertController(title: "로그인이 필요해요", message: "관심 지원사업을 저장하려면 로그인해 주세요.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "취소", style: .cancel))
-            alert.addAction(UIAlertAction(title: "로그인하기", style: .default) { [weak self] _ in
+            OLPopup.confirm("로그인이 필요해요", message: "관심 지원사업을 저장하려면 로그인해 주세요.", confirm: "로그인하기", from: self) { [weak self] in
                 (self?.tabBarController as? MainTabBarController)?.select(.my)
-            })
-            present(alert, animated: true)
+            }
             return
         }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        Task { [weak self] in
+        Task {
             do { try await AuthManager.shared.toggleSaved(program.id) } catch {
-                let alert = UIAlertController(title: nil, message: (error as? LocalizedError)?.errorDescription ?? "저장하지 못했어요.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "확인", style: .default))
-                self?.present(alert, animated: true)
+                OLToast.show((error as? LocalizedError)?.errorDescription ?? "저장하지 못했어요.", kind: .error)
             }
         }
     }

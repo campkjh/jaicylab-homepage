@@ -164,21 +164,15 @@ final class MyViewController: UITableViewController, Reselectable {
     }
 
     private func confirmSignOut() {
-        let sheet = UIAlertController(title: "로그아웃할까요?", message: nil, preferredStyle: .alert)
-        sheet.addAction(UIAlertAction(title: "취소", style: .cancel))
-        sheet.addAction(UIAlertAction(title: "로그아웃", style: .destructive) { _ in
+        OLPopup.confirm("로그아웃할까요?", confirm: "로그아웃", destructive: true, from: self) {
             Task { await AuthManager.shared.signOut() }
-        })
-        present(sheet, animated: true)
+        }
     }
 
     private func confirmDelete() {
-        let sheet = UIAlertController(
-            title: "회원 탈퇴",
-            message: "회원 정보와 관심 지원사업이 바로 삭제되고 되돌릴 수 없어요. 보낸 문의는 상담 기록으로 남지만 회원 계정과의 연결은 끊겨요.",
-            preferredStyle: .alert)
-        sheet.addAction(UIAlertAction(title: "취소", style: .cancel))
-        sheet.addAction(UIAlertAction(title: "탈퇴하기", style: .destructive) { [weak self] _ in
+        OLPopup.confirm("회원 탈퇴",
+                        message: "회원 정보와 관심 지원사업이 바로 삭제되고 되돌릴 수 없어요. 보낸 문의는 상담 기록으로 남지만 회원 계정과의 연결은 끊겨요.",
+                        confirm: "탈퇴하기", destructive: true, from: self) { [weak self] in
             Task {
                 do {
                     try await AuthManager.shared.deleteAccount()
@@ -187,14 +181,11 @@ final class MyViewController: UITableViewController, Reselectable {
                     self?.alert((error as? LocalizedError)?.errorDescription ?? "탈퇴하지 못했어요.")
                 }
             }
-        })
-        present(sheet, animated: true)
+        }
     }
 
     private func alert(_ message: String) {
-        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        a.addAction(UIAlertAction(title: "확인", style: .default))
-        present(a, animated: true)
+        OLPopup.alert(message, from: self)
     }
 
     private func openProgram(_ urlString: String) {
