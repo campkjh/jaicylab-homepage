@@ -52,15 +52,22 @@ export async function verifySession(token: string | undefined): Promise<string |
   }
 }
 
-/** ADMIN_USERS="채은:비번,정훈:비번" — 비밀번호가 곧 사용자 식별자다. */
-function adminUsers(): { name: string; password: string }[] {
+/**
+ * ADMIN_USERS="채은:비번,정훈:비번" — 비밀번호가 곧 사용자 식별자다(웹 비밀번호 로그인).
+ * 앱 아이디 로그인용 아이디를 따로 두려면 "이름|아이디:비번" (없으면 아이디 = 이름).
+ */
+function adminUsers(): { name: string; loginId: string | null; password: string }[] {
   return (process.env.ADMIN_USERS ?? '')
     .split(',')
     .map(pair => pair.trim())
     .filter(Boolean)
     .map(pair => {
       const i = pair.indexOf(':')
-      return { name: pair.slice(0, i).trim(), password: pair.slice(i + 1).trim() }
+      const head = pair.slice(0, i)
+      const bar = head.indexOf('|')
+      const name = (bar < 0 ? head : head.slice(0, bar)).trim()
+      const loginId = bar < 0 ? null : head.slice(bar + 1).trim() || null
+      return { name, loginId, password: pair.slice(i + 1).trim() }
     })
     .filter(u => u.name && u.password)
 }
@@ -93,4 +100,15 @@ export async function authenticate(input: string): Promise<string | null> {
 /** 태그로 고를 수 있는 관리자 이름 목록. */
 export function adminNames(): string[] {
   return adminUsers().map(u => u.name)
+}
+
+/** 앱 아이디 로그인에 쓰는 ADMIN_USERS 아이디(소문자) — 따로 정한 아이디, 없으면 이름 */
+export function adminLoginIdOf(name: string): string {
+  const u = adminUsers().find(x => x.name === name)
+  return (u?.loginId ?? name).toLowerCase()
+}
+
+/** ADMIN_USERS 가 쓰고 있는 아이디들(소문자) — 이름 + 따로 정한 아이디 */
+export function adminLoginIds(): string[] {
+  return adminUsers().flatMap(u => (u.loginId ? [u.name, u.loginId] : [u.name]).map(x => x.toLowerCase()))
 }

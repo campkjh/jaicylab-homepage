@@ -2,10 +2,10 @@ import 'server-only'
 import crypto from 'node:crypto'
 import { promisify } from 'node:util'
 import { sql } from './db'
-import { adminNames } from './auth'
+import { adminLoginIdOf, adminLoginIds, adminNames } from './auth'
 
 // 팀원 계정(앱 '팀원 어드민' 가입) — 아이디·비밀번호 또는 Apple·카카오로 가입 신청 → 설정 › 팀원 승인에서 승인되면 로그인된다.
-// 기존 ADMIN_USERS 계정(이름:비밀번호)은 그대로 쓰고, 아이디 = 그 이름이다.
+// 기존 ADMIN_USERS 계정(이름:비밀번호)은 그대로 쓰고, 아이디 = 그 이름("이름|아이디:비번"이면 그 아이디)이다.
 // 세션은 기존 jl_admin(이름 서명) 그대로 — 그래서 이름은 ADMIN_USERS·다른 팀원과 겹치면 안 되고,
 // 승인을 거두면(거절·삭제) 그 이름의 세션도 currentAdmin() 에서 막힌다(session.ts).
 
@@ -124,7 +124,7 @@ export async function signUpWithPassword(input: { loginId: string; password: str
   await ensureTeamMemberSchema()
   const loginId = input.loginId.trim()
   const lower = loginId.toLowerCase()
-  if (adminNames().some(n => n.toLowerCase() === lower)) throw new TeamMemberError('이미 쓰고 있는 아이디예요.', 409)
+  if (adminLoginIds().includes(lower)) throw new TeamMemberError('이미 쓰고 있는 아이디예요.', 409)
   const dup = (await sql`SELECT 1 FROM admin_members WHERE lower(login_id) = ${lower} LIMIT 1`) as unknown[]
   if (dup.length) throw new TeamMemberError('이미 쓰고 있는 아이디예요.', 409)
   const name = input.name.trim()
@@ -148,9 +148,9 @@ export async function loginWithId(loginId: string, password: string, envAuthenti
   const rows = (await sql`SELECT * FROM admin_members WHERE lower(login_id) = ${lower} LIMIT 1`) as Row[]
   const row = rows[0]
   if (row && (await verifyPassword(password, row.password_hash))) return decide(row)
-  // ADMIN_USERS: 비밀번호로 찾은 이름이 아이디(이름)와 같아야 한다
+  // ADMIN_USERS: 비밀번호로 찾은 계정의 아이디(따로 정한 아이디, 없으면 이름)와 같아야 한다
   const envName = await envAuthenticate(password)
-  if (envName && envName.toLowerCase() === lower) return { ok: true, name: envName }
+  if (envName && (adminLoginIdOf(envName) === lower || envName.toLowerCase() === lower)) return { ok: true, name: envName }
   return { ok: false, status: 401, error: '아이디 또는 비밀번호가 올바르지 않아요.' }
 }
 
