@@ -5,6 +5,17 @@ import UIKit
 final class GlassNavigationController: UINavigationController {
     override var childForStatusBarStyle: UIViewController? { topViewController }
 
+    /// 탭바는 탭 첫 화면에서만 — 안으로 들어간(푸시된) 화면은 전부 탭바를 숨긴다(사장 261209).
+    override func pushViewController(_ viewController: UIViewController, animated: Bool) {
+        if !viewControllers.isEmpty { viewController.hidesBottomBarWhenPushed = true }
+        super.pushViewController(viewController, animated: animated)
+    }
+
+    override func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {
+        viewControllers.dropFirst().forEach { $0.hidesBottomBarWhenPushed = true }
+        super.setViewControllers(viewControllers, animated: animated)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         navigationBar.tintColor = .label
