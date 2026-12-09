@@ -125,8 +125,7 @@ final class MyViewController: UITableViewController, Reselectable {
 
     private var tabs: MainTabBarController? { tabBarController as? MainTabBarController }
 
-    /// 이미 팀 계정으로 로그인돼 있으면 바로 어드민 탭바로, 아니면 어드민 로그인 화면을 띄운다
-    /// (로그인이 끝나면 WebTabViewController 가 어드민 탭바로 바꾼다).
+    /// 이미 팀 계정으로 로그인돼 있으면 바로 어드민 탭바로, 아니면 네이티브 어드민 로그인 화면을 띄운다.
     private func openAdmin() {
         guard !busy else { return }
         busy = true
@@ -135,7 +134,7 @@ final class MyViewController: UITableViewController, Reselectable {
             if (try? await AdminSession.me()) != nil {
                 sceneDelegate?.enterAdmin()
             } else {
-                navigationController?.pushViewController(WebTabViewController(path: "/admin", title: "팀 어드민", kind: .admin), animated: true)
+                navigationController?.pushViewController(AdminLoginViewController(), animated: true)
             }
         }
     }

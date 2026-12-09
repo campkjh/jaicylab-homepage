@@ -135,7 +135,7 @@ final class MainTabBarController: GlassTabBarController {
         nav?.popToRootViewController(animated: false)
         select(.my)
         if openAdminLogin {
-            nav?.pushViewController(WebTabViewController(path: "/admin", title: "팀 어드민", kind: .admin), animated: false)
+            nav?.pushViewController(AdminLoginViewController(), animated: false)
         }
     }
 

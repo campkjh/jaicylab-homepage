@@ -9,13 +9,12 @@ final class WebTabViewController: UIViewController, Reselectable {
         case home    // 탭 첫 화면 + 로고 제목 + 언어 메뉴
         case tab     // 탭 첫 화면
         case pushed  // 마이 등에서 밀어 넣은 사이트 화면
-        case admin   // 마이 › 팀원 어드민(로그인) — 앱 표시(jl-app) 없이 머리 아래에서 일반 모바일 웹으로
-        case adminTab // 어드민 탭바 화면 — 앱 표시 html.jl-admin-app(웹의 모바일 상단 바·옆 메뉴 숨김)
+        case adminTab // 팀 어드민 탭바 화면 — 앱 표시 html.jl-admin-app(웹의 모바일 상단 바·옆 메뉴 숨김)
     }
 
     private let path: String
     private let kind: Kind
-    private var isAdmin: Bool { kind == .admin || kind == .adminTab }
+    private var isAdmin: Bool { kind == .adminTab }
     private var rootURL: URL { Site.url(path, localized: !isAdmin) }
     private var pendingURL: URL?
     private var failedURL: URL?
@@ -112,13 +111,12 @@ final class WebTabViewController: UIViewController, Reselectable {
         config.userContentController.addUserScript(printShim)
         // 앱 표시(html.jl-app / 어드민 탭은 html.jl-admin-app): 웹은 이 표시가 있을 때만
         // 상태바·탭바 높이(--jl-sat/--jl-sab, pushSafeArea)만큼 비켜 간다.
-        let shimMode = kind == .admin ? "none" : kind == .adminTab ? "admin" : "app"
+        let shimMode = isAdmin ? "admin" : "app"
         let appShim = WKUserScript(
             source: #"""
             (function () {
               var root = document.documentElement;
               var mode = '__JL_MODE__';
-              if (mode === 'none') return;
               if (mode === 'app' && location.pathname.indexOf('/admin') === 0) return;
               var cls = mode === 'admin' ? 'jl-admin-app' : 'jl-app';
               function apply() {
@@ -180,7 +178,7 @@ final class WebTabViewController: UIViewController, Reselectable {
         webView.scrollView.backgroundColor = .clear
         // 웹뷰는 화면 끝까지(상태바·탭바 아래까지) 깐다. 위는 웹이 --jl-sat 로 비켜 가고,
         // 아래는 떠 있는 탭바 높이만큼 스크롤 여백(updateInsets)을 준다. (env(safe-area-inset-*)는 이 모드에서 0)
-        webView.scrollView.contentInsetAdjustmentBehavior = kind == .admin ? .automatic : .never
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         #if DEBUG
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         #endif
@@ -202,8 +200,7 @@ final class WebTabViewController: UIViewController, Reselectable {
 
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            // 어드민은 웹이 앱 여백을 모르므로 글래스 머리 아래에서 시작한다
-            webView.topAnchor.constraint(equalTo: kind == .admin ? safe.topAnchor : view.topAnchor),
+            webView.topAnchor.constraint(equalTo: view.topAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -241,17 +238,11 @@ final class WebTabViewController: UIViewController, Reselectable {
         pendingURL = nil
     }
 
-    /// 마이 › 팀원 어드민에서 로그인이 끝나 어드민 화면에 들어오면 어드민 탭바로,
-    /// 어드민 탭에서 로그인 화면으로 밀려나면(로그인 풀림) 고객 화면의 어드민 로그인으로.
+    /// 어드민 탭에서 로그인 화면으로 밀려나면(로그인 풀림) 고객 화면의 어드민 로그인(네이티브)으로.
     private func checkAdminRoute() {
         guard isAdmin, let webView, !webView.isLoading, view.window != nil,
-              let url = webView.url, Site.isSite(url) else { return }
-        let path = url.path
-        if kind == .admin, path.hasPrefix("/admin"), path != "/admin/login" {
-            sceneDelegate?.enterAdmin()
-        } else if kind == .adminTab, path == "/admin/login" {
-            sceneDelegate?.exitAdmin(openLogin: true)
-        }
+              let url = webView.url, Site.isSite(url), url.path == "/admin/login" else { return }
+        sceneDelegate?.exitAdmin(openLogin: true)
     }
 
     private static func isLight(_ rgb: [Double]) -> Bool {
@@ -271,14 +262,13 @@ final class WebTabViewController: UIViewController, Reselectable {
 
     /// 글래스 머리 글자·단추 색을 웹 위쪽 색에 맞춘다(밝은 페이지 = 어두운 글자)
     private func applyBarTone() {
-        guard kind != .admin, navigationController?.topViewController === self else { return }
+        guard navigationController?.topViewController === self else { return }
         navigationController?.navigationBar.overrideUserInterfaceStyle = statusBarLight ? .light : .dark
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         applyBarTone()
-        if kind == .admin { navigationController?.navigationBar.overrideUserInterfaceStyle = .unspecified }
     }
 
     // MARK: - 네이티브 머리

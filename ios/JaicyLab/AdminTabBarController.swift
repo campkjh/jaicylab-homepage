@@ -50,6 +50,42 @@ enum AdminSession {
         return try JSONDecoder().decode(Me.self, from: data)
     }
 
+    /// 네이티브 로그인: 비밀번호를 서버(/api/admin/login)에 보내고, 받은 jl_admin 쿠키를
+    /// 웹뷰 쿠키 저장소에 넣는다(어드민 웹 화면이 그대로 로그인된다). 돌려주는 값 = 팀원 이름.
+    @MainActor
+    static func login(password: String) async throws -> String {
+        let url = Site.url("/api/admin/login", localized: false)
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 20
+        req.httpShouldHandleCookies = false
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["password": password])
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: req)
+        } catch {
+            throw APIError.offline
+        }
+        struct Body: Decodable { let name: String?; let error: String? }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let body = try? JSONDecoder().decode(Body.self, from: data)
+        guard (200..<300).contains(code), let name = body?.name, let http = response as? HTTPURLResponse else {
+            throw APIError.http(code, body?.error)
+        }
+        var headers: [String: String] = [:]
+        for (key, value) in http.allHeaderFields {
+            if let key = key as? String, let value = value as? String { headers[key] = value }
+        }
+        guard let cookie = HTTPCookie.cookies(withResponseHeaderFields: headers, for: url).first(where: { $0.name == "jl_admin" }) else {
+            throw APIError.http(code, "로그인 정보를 받지 못했어요. 다시 시도해 주세요.")
+        }
+        await WKWebsiteDataStore.default().httpCookieStore.setCookie(cookie)
+        return name
+    }
+
     /// 앱의 어드민 로그인 쿠키를 지운다(서명 쿠키라 지우면 끝).
     @MainActor
     static func signOut() async {
