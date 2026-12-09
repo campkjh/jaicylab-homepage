@@ -283,6 +283,59 @@ export default function ScheduleCalendar({
     setMonths(prev => prev.map(m => loaded.find(l => l.ym === m.ym) ?? m))
   }, [])
 
+  /**
+   * 앱(iOS 어드민)이나 다른 팀원이 바꾼 일정·식단을 새로고침 없이 따라간다.
+   * 보이는 달과 앞뒤 달만 20초마다(탭이 보일 때만) + 탭으로 돌아오면 바로 다시 받는다.
+   * 다이얼로그가 열려 있으면(편집 중) 건너뛰고, 바뀐 달만 갈아끼워 스크롤·선택이 흔들리지 않게 한다.
+   */
+  const dialogOpenRef = useRef(false)
+  dialogOpenRef.current = dialog !== null
+  const visibleYmRef = useRef(visibleYm)
+  visibleYmRef.current = visibleYm
+  useEffect(() => {
+    let busy = false
+    const shift = (ym: string, d: number) => {
+      const [y, m] = ym.split('-').map(Number)
+      const t = new Date(y, m - 1 + d, 1)
+      return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`
+    }
+    const sync = async () => {
+      if (busy || document.visibilityState !== 'visible' || dialogOpenRef.current) return
+      const center = visibleYmRef.current
+      const near = new Set([shift(center, -1), center, shift(center, 1)])
+      const wanted = monthsRef.current.map(m => m.ym).filter(ym => near.has(ym))
+      if (!wanted.length) return
+      busy = true
+      try {
+        const loaded = await Promise.all(wanted.map(ym => loadScheduleMonth(ym)))
+        if (dialogOpenRef.current) return
+        setMonths(prev => {
+          let changed = false
+          const next = prev.map(m => {
+            const l = loaded.find(x => x.ym === m.ym)
+            if (!l || JSON.stringify(l) === JSON.stringify(m)) return m
+            changed = true
+            return l
+          })
+          return changed ? next : prev
+        })
+      } catch {
+        // 세션 만료·네트워크 끊김은 다음 차례에 다시
+      } finally {
+        busy = false
+      }
+    }
+    const onVisible = () => { if (document.visibilityState === 'visible') void sync() }
+    const timer = window.setInterval(sync, 20000)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [])
+
   const onTimelinesChanged = useCallback((list: Timeline[]) => setTimelines(list), [])
 
   /** 칩을 다른 날짜에 떨어뜨리면 옮긴다. 식단은 같은 때가 이미 있으면 서로 맞바꾼다. */
