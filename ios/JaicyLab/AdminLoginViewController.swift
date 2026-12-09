@@ -135,11 +135,11 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         bioButton.accessibilityLabel = "\(BiometricLogin.name)로 로그인"
         bioButton.addTarget(self, action: #selector(bioTapped), for: .touchUpInside)
 
-        appleButton.configuration = Self.squareConfig(background: .black, foreground: .white,
+        appleButton.configuration = Self.squareConfig(background: Palette.weak, foreground: Palette.strong,
                                                       image: UIImage(systemName: "apple.logo", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)))
         appleButton.accessibilityLabel = "Apple로 로그인"
         appleButton.addTarget(self, action: #selector(appleTapped), for: .touchUpInside)
-        kakaoButton.configuration = Self.squareConfig(background: Palette.kakao, foreground: UIColor(white: 0, alpha: 0.85), image: KakaoSymbol.image(size: 22))
+        kakaoButton.configuration = Self.squareConfig(background: Palette.weak, foreground: Palette.strong, image: KakaoSymbol.image(size: 21))
         kakaoButton.accessibilityLabel = "카카오로 로그인"
         kakaoButton.addTarget(self, action: #selector(kakaoTapped), for: .touchUpInside)
 
@@ -254,17 +254,11 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
     private static let lastIdKey = "JaicyLabAdminLastId"
     private var squareWidths: [NSLayoutConstraint] = []
 
-    /// 생체 인증이 있으면 [생체 로그인(남는 폭) | Apple 48 | 카카오 48], 없으면 [Apple | 카카오] 반씩 + 글(원라인: 생체가 없으면 QR 이 한 줄을 다 씀)
+    /// 원라인 .ol-login__alt 한 줄 = [생체 로그인(남는 폭) | Apple 48 | 카카오 48] — 모두 약한 회색 단추(#F2F4F6 · r17 · 48)
     private func layoutAltRow() {
-        let bio = BiometricLogin.isAvailable
-        bioButton.isHidden = !bio
-        squareWidths.forEach { $0.isActive = bio }
-        altRow.distribution = bio ? .fill : .fillEqually
-        let font = UIFont.systemFont(ofSize: 17, weight: OLFont.w560)
-        appleButton.configuration?.attributedTitle = bio ? nil : AttributedString("Apple", attributes: AttributeContainer([.font: font]))
-        kakaoButton.configuration?.attributedTitle = bio ? nil : AttributedString("카카오", attributes: AttributeContainer([.font: font]))
-        appleButton.configuration?.imagePadding = 6
-        kakaoButton.configuration?.imagePadding = 6
+        bioButton.isHidden = false
+        squareWidths.forEach { $0.isActive = true }
+        altRow.distribution = .fill
     }
 
     private static func squareConfig(background: UIColor, foreground: UIColor, image: UIImage?) -> UIButton.Configuration {
@@ -454,6 +448,11 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
     // MARK: 생체 로그인
 
     @objc private func bioTapped() {
+        guard BiometricLogin.isAvailable else {
+            OLPopup.alert("\(BiometricLogin.name)를 쓸 수 없어요",
+                          message: "설정 › \(BiometricLogin.name) 및 암호에서 등록한 뒤 다시 시도해 주세요.", from: self)
+            return
+        }
         guard BiometricLogin.isEnabled else {
             OLPopup.alert("\(BiometricLogin.name)로 로그인",
                           message: "아이디·비밀번호로 한 번 로그인하면 다음부터 \(BiometricLogin.name)로 바로 로그인할 수 있어요.", from: self)
@@ -979,7 +978,8 @@ extension AdminLoginViewController {
     static func makeGlassBack() -> UIButton {
         var config: UIButton.Configuration
         if #available(iOS 26.0, *) {
-            config = .glass()
+            // 맑은 유리(.clearGlass) — 흰 막 없이 뒤 영상이 그대로 비친다(원라인 머리 통유리와 같은 결)
+            config = .clearGlass()
         } else {
             config = .plain()
             config.background.visualEffect = UIBlurEffect(style: .systemUltraThinMaterialLight)

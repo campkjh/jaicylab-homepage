@@ -7,6 +7,7 @@ import { adminNames } from './auth'
 // 팀 어드민 iOS 푸시(APNs 직접). 앱이 로그인 뒤 기기 토큰을 /api/admin/push/register 로 올리고,
 // 새 식단·새 견적서·팀원 가입 신청 때 여기서 보낸다.
 // 환경변수: APNS_KEY_ID · APNS_PRIVATE_KEY(.p8 본문, 줄바꿈은 \n 으로 넣어도 됨) · APNS_TEAM_ID(기본 M575VS828L) · APNS_TOPIC(기본 com.jaicylab.app)
+// 개발 빌드(sandbox 토큰)는 APNS_SANDBOX_KEY_ID · APNS_SANDBOX_PRIVATE_KEY 로 서명(없으면 위 키로). Apple 은 앱 전용(topic) 키를 환경별로 따로 만든다.
 // 키가 없으면 조용히 건너뛴다(로그만).
 
 export type PushEnv = 'production' | 'sandbox'
@@ -47,19 +48,21 @@ export async function unregisterDevice(token: string): Promise<void> {
 
 type Device = { token: string; name: string; env: PushEnv }
 
-let jwtCache: { at: number; value: string } | null = null
-function providerToken(): string | null {
-  const keyId = process.env.APNS_KEY_ID
-  const raw = process.env.APNS_PRIVATE_KEY
+const jwtCache: Partial<Record<PushEnv, { at: number; value: string }>> = {}
+function providerToken(env: PushEnv): string | null {
+  const sandbox = env === 'sandbox' && process.env.APNS_SANDBOX_KEY_ID && process.env.APNS_SANDBOX_PRIVATE_KEY
+  const keyId = sandbox ? process.env.APNS_SANDBOX_KEY_ID : process.env.APNS_KEY_ID
+  const raw = sandbox ? process.env.APNS_SANDBOX_PRIVATE_KEY : process.env.APNS_PRIVATE_KEY
   if (!keyId || !raw) return null
-  if (jwtCache && Date.now() - jwtCache.at < 45 * 60_000) return jwtCache.value
+  const cached = jwtCache[env]
+  if (cached && Date.now() - cached.at < 45 * 60_000) return cached.value
   const teamId = process.env.APNS_TEAM_ID || 'M575VS828L'
   const enc = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
   const head = `${enc({ alg: 'ES256', kid: keyId })}.${enc({ iss: teamId, iat: Math.floor(Date.now() / 1000) })}`
   const key = crypto.createPrivateKey(raw.replace(/\\n/g, '\n').trim())
   const sig = crypto.sign('sha256', Buffer.from(head), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')
-  jwtCache = { at: Date.now(), value: `${head}.${sig}` }
-  return jwtCache.value
+  jwtCache[env] = { at: Date.now(), value: `${head}.${sig}` }
+  return jwtCache[env]!.value
 }
 
 function sendBatch(env: PushEnv, devices: Device[], payload: object, jwt: string): Promise<string[]> {
@@ -114,8 +117,7 @@ function sendBatch(env: PushEnv, devices: Device[], payload: object, jwt: string
 /** names 에게(없으면 모두) 알림. exclude = 보낸 사람 등 빼기. path = 누르면 앱에서 열 어드민 경로. */
 export async function notifyTeam(input: { title: string; body: string; path?: string; names?: string[]; exclude?: string[] }): Promise<void> {
   try {
-    const jwt = providerToken()
-    if (!jwt) {
+    if (!providerToken('production') && !providerToken('sandbox')) {
       console.warn('[push] APNS 키가 없어 보내지 않음:', input.title)
       return
     }
@@ -130,7 +132,9 @@ export async function notifyTeam(input: { title: string; body: string; path?: st
     }
     const dead: string[] = []
     for (const env of ['production', 'sandbox'] as const) {
-      dead.push(...(await sendBatch(env, devices.filter(d => d.env === env), payload, jwt)))
+      const jwt = providerToken(env)
+      const list = devices.filter(d => d.env === env)
+      if (jwt && list.length) dead.push(...(await sendBatch(env, list, payload, jwt)))
     }
     for (const token of dead) await unregisterDevice(token)
   } catch (err) {
