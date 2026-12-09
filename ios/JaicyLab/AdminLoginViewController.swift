@@ -135,11 +135,14 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         bioButton.accessibilityLabel = "\(BiometricLogin.name)로 로그인"
         bioButton.addTarget(self, action: #selector(bioTapped), for: .touchUpInside)
 
-        appleButton.configuration = Self.squareConfig(background: Palette.weak, foreground: Palette.strong,
+        // Apple·카카오 아이콘 = 생체 로그인과 같은 회색(weakText, 사장 261209)
+        appleButton.configuration = Self.squareConfig(background: Palette.weak, foreground: Palette.weakText,
                                                       image: UIImage(systemName: "apple.logo", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)))
         appleButton.accessibilityLabel = "Apple로 로그인"
         appleButton.addTarget(self, action: #selector(appleTapped), for: .touchUpInside)
-        kakaoButton.configuration = Self.squareConfig(background: Palette.weak, foreground: Palette.strong, image: KakaoSymbol.image(size: 21))
+        // 카카오 = 흑백아이콘 말풍선(사장 지정 261209, '문의하기'와 같은 그림)
+        kakaoButton.configuration = Self.squareConfig(background: Palette.weak, foreground: Palette.weakText,
+                                                      image: UIImage(named: "LoginChat")?.withRenderingMode(.alwaysTemplate).resized(to: 22))
         kakaoButton.accessibilityLabel = "카카오로 로그인"
         kakaoButton.addTarget(self, action: #selector(kakaoTapped), for: .touchUpInside)
 
@@ -752,7 +755,8 @@ final class OLField: UIView {
         self.secure = secure
         super.init(frame: .zero)
         backgroundColor = .white
-        layer.cornerRadius = 17
+        // 입력칸 = 로그인 단추와 같은 높이 52 · 모서리 16(사장 261209)
+        layer.cornerRadius = 16
         layer.cornerCurve = .continuous
         ring.fillColor = UIColor.clear.cgColor
         ring.strokeColor = AdminLoginViewController.Palette.ring.cgColor
@@ -795,7 +799,7 @@ final class OLField: UIView {
             addSubview($0)
         }
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 48),
+            heightAnchor.constraint(equalToConstant: 52),
             textField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             textField.trailingAnchor.constraint(equalTo: secure ? eye.leadingAnchor : trailingAnchor, constant: secure ? 0 : -16),
             textField.topAnchor.constraint(equalTo: topAnchor, constant: 2),
@@ -823,7 +827,7 @@ final class OLField: UIView {
     }
 
     private func ringPath(width: CGFloat) -> CGPath {
-        UIBezierPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2), cornerRadius: 17 - width / 2).cgPath
+        UIBezierPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2), cornerRadius: 16 - width / 2).cgPath
     }
 
     @objc private func focus() { textField.becomeFirstResponder() }
@@ -1031,26 +1035,6 @@ extension UIImage {
         return r.image { _ in draw(in: CGRect(x: 0, y: 0, width: side, height: side)) }.withRenderingMode(renderingMode)
     }
 }
-
-/// 카카오 로그인 기호(말풍선) — 카카오 디자인 가이드: 노랑 #FEE500 바탕 위 검정 85% 말풍선
-enum KakaoSymbol {
-    static func image(size: CGFloat) -> UIImage {
-        let r = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
-        return r.image { _ in
-            let w = size, h = size
-            let bubble = UIBezierPath(ovalIn: CGRect(x: 0, y: h * 0.08, width: w, height: h * 0.74))
-            let tail = UIBezierPath()
-            tail.move(to: CGPoint(x: w * 0.27, y: h * 0.68))
-            tail.addLine(to: CGPoint(x: w * 0.21, y: h * 0.94))
-            tail.addLine(to: CGPoint(x: w * 0.45, y: h * 0.76))
-            tail.close()
-            bubble.append(tail)
-            UIColor.black.setFill()
-            bubble.fill()
-        }.withRenderingMode(.alwaysTemplate)
-    }
-}
-
 
 /// 가운데가 파랗고 양 끝이 사라지는 2pt 줄(환영 화면)
 private final class GradientLine: UIView {
