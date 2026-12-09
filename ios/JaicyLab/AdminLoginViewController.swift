@@ -177,9 +177,9 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
 
         let form = UIStackView(arrangedSubviews: [idField, pwField, errorRow, submit, altRow, links])
         form.axis = .vertical
-        form.setCustomSpacing(12, after: idField)
-        form.setCustomSpacing(16, after: pwField)
-        form.setCustomSpacing(16, after: errorRow)
+        form.setCustomSpacing(10, after: idField)
+        form.setCustomSpacing(12, after: pwField)
+        form.setCustomSpacing(12, after: errorRow)
         form.setCustomSpacing(8, after: submit)
         form.setCustomSpacing(14, after: altRow)
         self.form = form
@@ -191,7 +191,7 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
 
         let fill = content.heightAnchor.constraint(equalTo: view.heightAnchor)
         fill.priority = .defaultLow
-        let formWidth = form.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -48)
+        let formWidth = form.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -32)   // 좌우 16(사장 '마진 너무 넓음' 261209)
         formWidth.priority = .defaultHigh
         let heroHeight = hero.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.42)
         heroHeight.priority = .required - 1
@@ -221,13 +221,13 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
 
             // 왼쪽 위: 유리 뒤로 단추 → 그 옆에 jaicy 로고
             back.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            back.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            back.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
             logo.centerYAnchor.constraint(equalTo: back.centerYAnchor),
             logo.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 12),
             logo.heightAnchor.constraint(equalToConstant: 22),
             logo.widthAnchor.constraint(equalToConstant: 86),
 
-            form.topAnchor.constraint(equalTo: hero.bottomAnchor, constant: 24),
+            form.topAnchor.constraint(equalTo: hero.bottomAnchor, constant: 20),
             form.centerXAnchor.constraint(equalTo: content.centerXAnchor),
             form.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
             formWidth,
@@ -410,7 +410,7 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
 
     private func setError(_ message: String?) {
         errorLabel.text = message
-        form.setCustomSpacing(message == nil ? 16 : 12, after: pwField)
+        form.setCustomSpacing(message == nil ? 12 : 10, after: pwField)
         UIView.animate(withDuration: 0.2) {
             self.errorRow.isHidden = message == nil
             self.errorRow.alpha = message == nil ? 0 : 1

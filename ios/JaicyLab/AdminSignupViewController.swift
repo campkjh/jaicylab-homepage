@@ -91,11 +91,11 @@ final class AdminSignupViewController: UIViewController, UITextFieldDelegate, UI
         stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(stack)
 
-        let width = stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -48)
+        let width = stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -32)
         width.priority = .defaultHigh
         NSLayoutConstraint.activate([
             back.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            back.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            back.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             scroll.topAnchor.constraint(equalTo: back.bottomAnchor, constant: 8),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
