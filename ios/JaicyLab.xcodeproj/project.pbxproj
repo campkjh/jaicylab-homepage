@@ -23,6 +23,12 @@
 		A10000000000000000000017 /* AdminLoginViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000017 /* AdminLoginViewController.swift */; };
 		A10000000000000000000020 /* AdminSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000020 /* AdminSession.swift */; };
 		A10000000000000000000021 /* OnelinePopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000021 /* OnelinePopup.swift */; };
+		A10000000000000000000100 /* AdminKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000100 /* AdminKit.swift */; };
+		A10000000000000000000101 /* AdminScheduleViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000101 /* AdminScheduleViewController.swift */; };
+		A10000000000000000000102 /* AdminBoardsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000102 /* AdminBoardsViewController.swift */; };
+		A10000000000000000000103 /* AdminMoreViewControllers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000103 /* AdminMoreViewControllers.swift */; };
+		A10000000000000000000104 /* AdminScheduleEditors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000104 /* AdminScheduleEditors.swift */; };
+		A10000000000000000000105 /* AdminMemoViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000105 /* AdminMemoViewController.swift */; };
 		A10000000000000000000022 /* AdminPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000022 /* AdminPush.swift */; };
 		A10000000000000000000023 /* AdminSignupViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000023 /* AdminSignupViewController.swift */; };
 /* End PBXBuildFile section */
@@ -44,6 +50,12 @@
 		A20000000000000000000017 /* AdminLoginViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminLoginViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000020 /* AdminSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminSession.swift; sourceTree = "<group>"; };
 		A20000000000000000000021 /* OnelinePopup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnelinePopup.swift; sourceTree = "<group>"; };
+		A20000000000000000000100 /* AdminKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminKit.swift; sourceTree = "<group>"; };
+		A20000000000000000000101 /* AdminScheduleViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminScheduleViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000102 /* AdminBoardsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminBoardsViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000103 /* AdminMoreViewControllers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminMoreViewControllers.swift; sourceTree = "<group>"; };
+		A20000000000000000000104 /* AdminScheduleEditors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminScheduleEditors.swift; sourceTree = "<group>"; };
+		A20000000000000000000105 /* AdminMemoViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminMemoViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000022 /* AdminPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPush.swift; sourceTree = "<group>"; };
 		A20000000000000000000023 /* AdminSignupViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminSignupViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000018 /* AdminLoginHero.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = AdminLoginHero.mp4; sourceTree = "<group>"; };
@@ -85,6 +97,12 @@
 				A20000000000000000000017 /* AdminLoginViewController.swift */,
 				A20000000000000000000020 /* AdminSession.swift */,
 				A20000000000000000000021 /* OnelinePopup.swift */,
+				A20000000000000000000100 /* AdminKit.swift */,
+				A20000000000000000000101 /* AdminScheduleViewController.swift */,
+				A20000000000000000000102 /* AdminBoardsViewController.swift */,
+				A20000000000000000000103 /* AdminMoreViewControllers.swift */,
+				A20000000000000000000104 /* AdminScheduleEditors.swift */,
+				A20000000000000000000105 /* AdminMemoViewController.swift */,
 				A20000000000000000000022 /* AdminPush.swift */,
 				A20000000000000000000023 /* AdminSignupViewController.swift */,
 				A20000000000000000000018 /* AdminLoginHero.mp4 */,
@@ -189,6 +207,12 @@
 				A10000000000000000000017 /* AdminLoginViewController.swift in Sources */,
 				A10000000000000000000020 /* AdminSession.swift in Sources */,
 				A10000000000000000000021 /* OnelinePopup.swift in Sources */,
+				A10000000000000000000100 /* AdminKit.swift in Sources */,
+				A10000000000000000000101 /* AdminScheduleViewController.swift in Sources */,
+				A10000000000000000000102 /* AdminBoardsViewController.swift in Sources */,
+				A10000000000000000000103 /* AdminMoreViewControllers.swift in Sources */,
+				A10000000000000000000104 /* AdminScheduleEditors.swift in Sources */,
+				A10000000000000000000105 /* AdminMemoViewController.swift in Sources */,
 				A10000000000000000000022 /* AdminPush.swift in Sources */,
 				A10000000000000000000023 /* AdminSignupViewController.swift in Sources */,
 			);

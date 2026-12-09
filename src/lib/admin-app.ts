@@ -137,7 +137,7 @@ export async function handleAdminApp(ctx: Ctx): Promise<unknown> {
   switch (head) {
     case 'schedule':
       if (method === 'GET' && a === 'month') return scheduleMonth(ctx)
-      if (method === 'GET' && a === 'meta') return scheduleMeta()
+      if (method === 'GET' && a === 'meta') return scheduleMeta(ctx.admin)
       break
     case 'events':
       return events(ctx, a, b)
@@ -183,7 +183,7 @@ async function scheduleMonth({ query }: Ctx) {
   return { month: await buildMonth(year, month), today: todayIso() }
 }
 
-async function scheduleMeta() {
+async function scheduleMeta(admin: string) {
   const [categories, statuses, list] = await Promise.all([
     sql`SELECT id, name, color, position FROM event_categories ORDER BY position, id`,
     sql`SELECT id, key, label, color, is_done, position FROM timeline_statuses ORDER BY position, id`,
@@ -194,6 +194,7 @@ async function scheduleMeta() {
     statuses: statuses as TimelineStatusDef[],
     timelines: list,
     admins: adminNames(),
+    me: admin,
     today: todayIso(),
   }
 }
@@ -505,7 +506,8 @@ async function accounts({ method, body }: Ctx, a?: string) {
 async function phrases({ admin, method, body }: Ctx, a?: string) {
   if (method === 'GET' && !a) {
     const rows = (await sql`
-      SELECT id, label, body, created_by, to_char(created_at, 'YYYY-MM-DD') AS created_at
+      SELECT id, label, body, created_by, to_char(created_at, 'YYYY-MM-DD') AS created_at,
+             to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS') AS created_iso
       FROM quick_phrases ORDER BY id DESC
     `) as QuickPhrase[]
     return { phrases: rows }

@@ -1,36 +1,169 @@
 import UIKit
 import WebKit
 
-/// 팀 어드민 탭바. 홈 = 캘린더(스케줄). 앞 4개는 어드민 웹(앱 표시 html.jl-admin-app — 웹의 모바일 상단 바·옆 메뉴를 숨긴다),
-/// 마이페이지는 네이티브.
+/// 팀 어드민 탭바(전부 네이티브). 홈 = 캘린더. 홈·계정·메모·견적함·마이페이지.
+/// 데이터는 /api/admin/app/**(웹 어드민과 같은 DB·같은 규칙)라 앱에서 바꾸면 웹에, 웹에서 바꾸면 앱에(진입·당겨서·20초마다) 보인다.
+/// 아이콘 = 흑백아이콘(토스 mono) 템플릿 이미지(Adm*).
 final class AdminTabBarController: GlassTabBarController {
-    private static let webSpecs: [(path: String, title: String, icon: String)] = [
-        ("/admin/schedule", "캘린더", "TabAdminCalendar"),
-        ("/admin/clients", "계정", "TabAdminAccount"),
-        ("/admin/phrases", "메모", "TabAdminMemo"),
-        ("/admin/quotes", "견적함", "TabAdminQuote"),
-    ]
+    private enum Tab: Int { case calendar, accounts, memo, quotes, my }
 
-    private(set) var webTabs: [WebTabViewController] = []
+    private let calendar = AdminScheduleViewController()
+    private let clients = AdminClientsViewController()
+    private let phrases = AdminMemoViewController()
+    private let quotes = AdminQuotesViewController()
+    private let my = AdminMyViewController()
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        webTabs = Self.webSpecs.map { WebTabViewController(path: $0.path, title: $0.title, kind: .adminTab) }
-        var specs: [(UIViewController, String, String)] = zip(webTabs, Self.webSpecs).map { ($0, $1.title, $1.icon) }
-        specs.append((AdminMyViewController(), "마이페이지", "TabMy"))
-        makeTabs(specs)
+        makeTabs([
+            (calendar, "홈", "AdmTabCalendar"),
+            (clients, "계정", "AdmTabAccount"),
+            (phrases, "메모", "AdmTabMemo"),
+            (quotes, "견적함", "AdmTabQuote"),
+            (my, "마이페이지", "AdmTabMy"),
+        ])
+        view.backgroundColor = AdmTheme.canvas
+        tabBar.tintColor = AdmTheme.ink
+        tabBar.unselectedItemTintColor = AdmTheme.inkMuted
+        NotificationCenter.default.addObserver(self, selector: #selector(followSystemStyle), name: UIApplication.didBecomeActiveNotification, object: nil)
+        // 마이페이지 탭 = 등록된 프로필 사진(사장 261209) — 처음 열 때 바로 받아 둔다
+        Task { [weak self] in
+            guard let info = try? await AdminSession.me(), let url = AdmAPI.imageURL(info.avatarUrl),
+                  let photo = await AdmImageCache.load(url) else { return }
+            self?.setProfilePhoto(photo)
+        }
     }
 
-    /// 바깥에서 들어온 어드민 링크를 알맞은 탭에서 연다(탭에 없는 화면은 지금 탭 위에 밀어 넣는다).
+    // MARK: 마이페이지 탭 아이콘 = 프로필 사진(없으면 사람 아이콘)
+
+    private var profilePhoto: UIImage?
+
+    /// 마이페이지가 프로필을 다시 받을 때도 부른다(사진을 바꾸면 탭도 바뀜)
+    func setProfilePhoto(_ photo: UIImage?) {
+        profilePhoto = photo
+        applyProfileTab()
+    }
+
+    private func applyProfileTab() {
+        guard let item = viewControllers?[Tab.my.rawValue].tabBarItem else { return }
+        guard let photo = profilePhoto else {
+            item.image = UIImage(named: "AdmTabMyLine") ?? UIImage(named: "AdmTabMy")
+            item.selectedImage = UIImage(named: "AdmTabMy")
+            return
+        }
+        let traits = overrideUserInterfaceStyle == .unspecified ? traitCollection : UITraitCollection(userInterfaceStyle: overrideUserInterfaceStyle)
+        item.image = Self.avatarIcon(photo, ring: nil)
+        item.selectedImage = Self.avatarIcon(photo, ring: AdmTheme.ink.resolvedColor(with: traits))
+    }
+
+    /// 28pt 동그란 사진. 고른 탭 = 바깥 1.6pt 고리 + 1.4pt 틈(인스타식), 안 고른 탭 = 사진만.
+    private static func avatarIcon(_ photo: UIImage, ring: UIColor?) -> UIImage {
+        let side: CGFloat = 28
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            let outer = CGRect(x: 0, y: 0, width: side, height: side)
+            var photoRect = outer.insetBy(dx: 1, dy: 1)
+            if let ring {
+                ring.setStroke()
+                let path = UIBezierPath(ovalIn: outer.insetBy(dx: 0.8, dy: 0.8))
+                path.lineWidth = 1.6
+                path.stroke()
+                photoRect = outer.insetBy(dx: 3, dy: 3)
+            }
+            UIBezierPath(ovalIn: photoRect).addClip()
+            let w = photo.size.width, h = photo.size.height
+            let scale = max(photoRect.width / max(w, 1), photoRect.height / max(h, 1))
+            let draw = CGSize(width: w * scale, height: h * scale)
+            photo.draw(in: CGRect(x: photoRect.midX - draw.width / 2, y: photoRect.midY - draw.height / 2, width: draw.width, height: draw.height))
+        }.withRenderingMode(.alwaysOriginal)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        followSystemStyle()
+    }
+
+    private var observingScene = false
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        followSystemStyle()
+        // 창은 고객 화면 때문에 다크로 고정돼 있어(SceneDelegate) 어드민은 장면(시스템) 설정을 직접 따라간다
+        if #available(iOS 17.0, *), !observingScene, let scene = view.window?.windowScene {
+            observingScene = true
+            scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _: UITraitCollection) in
+                self?.followSystemStyle()
+            }
+        }
+    }
+
+    /// 다크/라이트 = 시스템 설정(어드민 전 화면 · 팝업 포함)
+    @objc private func followSystemStyle() {
+        let system = view.window?.windowScene?.traitCollection.userInterfaceStyle ?? UIScreen.main.traitCollection.userInterfaceStyle
+        let style: UIUserInterfaceStyle = system == .light ? .light : .dark
+        guard overrideUserInterfaceStyle != style else { return }
+        overrideUserInterfaceStyle = style
+        updateTabBarTone()
+        applyProfileTab()   // 고리 색 = 라이트/다크 ink
+    }
+
+    override func updateTabBarTone() {
+        if let web = selectedTop as? WebTabViewController {
+            tabBar.overrideUserInterfaceStyle = web.pageIsLight ? .light : .dark
+        } else {
+            tabBar.overrideUserInterfaceStyle = overrideUserInterfaceStyle == .light ? .light : .dark
+        }
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        if selectedTop is WebTabViewController { return super.preferredStatusBarStyle }
+        return overrideUserInterfaceStyle == .light ? .darkContent : .lightContent
+    }
+
+    override var childForStatusBarStyle: UIViewController? {
+        selectedTop is WebTabViewController ? super.childForStatusBarStyle : nil
+    }
+
+    private func nav(_ tab: Tab) -> UINavigationController? { viewControllers?[tab.rawValue] as? UINavigationController }
+
+    private func select(_ tab: Tab, push: UIViewController? = nil) {
+        let navigation = nav(tab)
+        navigation?.popToRootViewController(animated: false)
+        selectedIndex = tab.rawValue
+        updateTabBarTone()
+        if let push { navigation?.pushViewController(push, animated: false) }
+    }
+
+    /// 바깥(푸시·링크)에서 들어온 어드민 경로를 알맞은 네이티브 화면으로 연다. 네이티브에 없는 화면은 웹으로.
     func open(_ url: URL) {
         loadViewIfNeeded()
-        let path = url.path
-        if let index = Self.webSpecs.firstIndex(where: { path == $0.path || path.hasPrefix($0.path + "/") }) {
-            (viewControllers?[index] as? UINavigationController)?.popToRootViewController(animated: false)
-            selectedIndex = index
-            updateTabBarTone()
-            webTabs[index].load(url)
-        } else {
+        let path = url.path.count > 1 && url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
+        let parts = path.split(separator: "/").map(String.init)  // ["admin", ...]
+        let second = parts.count > 1 ? parts[1] : ""
+        let third = parts.count > 2 ? parts[2] : nil
+        switch second {
+        case "": select(.my, push: AdminDashboardViewController())
+        case "schedule":
+            if third == "event", parts.count > 3, let id = Int(parts[3]) {
+                select(.calendar, push: AdminEventViewController(eventId: id))
+            } else {
+                select(.calendar)
+            }
+        case "clients": select(.accounts)
+        case "phrases": select(.memo)
+        case "quotes": select(.quotes)
+        case "projects":
+            if let third, let id = Int(third) { select(.my, push: AdminProjectDetailViewController(projectId: id)) } else { select(.my, push: AdminProjectsViewController()) }
+        case "contracts":
+            if third == nil {
+                select(.my, push: AdminContractsViewController())
+            } else {
+                let page = WebTabViewController(path: path, title: "계약서", kind: .adminTab)
+                page.load(url)
+                select(.my, push: page)
+            }
+        case "settings": select(.my, push: AdminSettingsViewController())
+        default:
             let page = WebTabViewController(path: path, title: nil, kind: .adminTab)
             page.load(url)
             (selectedViewController as? UINavigationController)?.pushViewController(page, animated: true)
@@ -38,11 +171,11 @@ final class AdminTabBarController: GlassTabBarController {
     }
 }
 
-/// 어드민 마이페이지(네이티브): 내 정보 / 어드민 메뉴(대시보드·프로젝트·계약서·설정) / 고객 화면 보기 / 로그아웃.
-final class AdminMyViewController: UITableViewController, Reselectable {
+/// 어드민 마이페이지(네이티브): 내 정보 / 어드민 메뉴(대시보드·프로젝트·계약서·설정 — 전부 네이티브) / Face ID / 고객 화면 보기 / 로그아웃.
+final class AdminMyViewController: AdmTableController {
     private enum Row {
         case profile
-        case link(String, String, () -> Void)
+        case link(String, String, String?, () -> Void)  // 이름, 아이콘, 오른쪽 글, 동작
         case biometric
         case signOut
     }
@@ -50,67 +183,34 @@ final class AdminMyViewController: UITableViewController, Reselectable {
     private var sections: [(title: String?, footer: String?, rows: [Row])] = []
     private var me: AdminSession.Me?
     private var avatar: UIImage?
-    private var loading = false
+    private var pendingMembers = 0
 
     init() {
-        super.init(style: .insetGrouped)
-        title = "마이페이지"
+        super.init(title: "마이페이지")
         navigationItem.largeTitleDisplayMode = .always
+        refreshInterval = 30
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
-
     override func viewDidLoad() {
         super.viewDidLoad()
         navigationController?.navigationBar.prefersLargeTitles = true
-        tableView.backgroundColor = Site.background
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
-        refreshControl = UIRefreshControl()
-        refreshControl?.addTarget(self, action: #selector(pulled), for: .valueChanged)
         rebuild()
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        navigationController?.navigationBar.overrideUserInterfaceStyle = .dark
-        if me == nil { load() }
-    }
-
-    func reselect() {
-        tableView.setContentOffset(CGPoint(x: 0, y: -tableView.adjustedContentInset.top), animated: true)
-    }
-
-    @objc private func pulled() { load() }
-
-    private func load() {
-        guard !loading else { return }
-        loading = true
-        Task {
-            defer {
-                loading = false
-                refreshControl?.endRefreshing()
-            }
-            do {
-                let info = try await AdminSession.me()
-                me = info
-                rebuild()
-                await loadAvatar(info.avatarUrl)
-            } catch let error as APIError where error.status == 401 {
-                // 로그인이 풀렸다 → 고객 화면의 어드민 로그인으로
-                sceneDelegate?.exitAdmin(openLogin: true)
-            } catch {}
+    override func reload() async throws {
+        let info = try await AdminSession.me()
+        me = info
+        // 팀원 승인 대기 수(메인 API — 없거나 실패하면 0)
+        if let members = try? await AdmAPI.call("GET", "/api/admin/members"), members["canApprove"].bool {
+            pendingMembers = members["members"].array.filter { $0["status"].str == "pending" }.count
+        } else {
+            pendingMembers = 0
         }
-    }
-
-    private func loadAvatar(_ string: String?) async {
-        guard let string, !string.isEmpty,
-              let url = URL(string: string, relativeTo: Site.origin)?.absoluteURL,
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let image = UIImage(data: data) else { return }
-        avatar = image
+        if let url = AdmAPI.imageURL(info.avatarUrl) { avatar = await AdmImageCache.load(url) } else { avatar = nil }
+        (tabBarController as? AdminTabBarController)?.setProfilePhoto(avatar)
         rebuild()
     }
 
@@ -118,10 +218,10 @@ final class AdminMyViewController: UITableViewController, Reselectable {
         sections = [
             (nil, nil, [.profile]),
             ("어드민", nil, [
-                .link("대시보드", "square.grid.2x2", { [weak self] in self?.pushAdmin("/admin", title: "대시보드") }),
-                .link("프로젝트", "folder", { [weak self] in self?.pushAdmin("/admin/projects", title: "프로젝트") }),
-                .link("계약서", "signature", { [weak self] in self?.pushAdmin("/admin/contracts", title: "계약서") }),
-                .link("설정", "gearshape", { [weak self] in self?.pushAdmin("/admin/settings", title: "설정") }),
+                .link("대시보드", "AdmDashboard", nil, { [weak self] in self?.push(AdminDashboardViewController()) }),
+                .link("프로젝트", "AdmProject", nil, { [weak self] in self?.push(AdminProjectsViewController()) }),
+                .link("계약서", "AdmContract", nil, { [weak self] in self?.push(AdminContractsViewController()) }),
+                .link("설정", "AdmSetting", pendingMembers > 0 ? "승인 대기 \(pendingMembers)" : nil, { [weak self] in self?.push(AdminSettingsViewController()) }),
             ]),
         ]
         if BiometricLogin.isAvailable {
@@ -129,7 +229,7 @@ final class AdminMyViewController: UITableViewController, Reselectable {
         }
         sections += [
             (nil, "제이씨랩 홈페이지 화면(고객용 탭)으로 돌아가요. 팀 로그인은 그대로 남아요.", [
-                .link("고객 화면 보기", "arrow.left.arrow.right", { [weak self] in self?.sceneDelegate?.exitAdmin(openLogin: false) }),
+                .link("고객 화면 보기", "AdmSwitch", nil, { [weak self] in self?.sceneDelegate?.exitAdmin(openLogin: false) }),
             ]),
             (nil, versionText, [.signOut]),
         ]
@@ -142,52 +242,52 @@ final class AdminMyViewController: UITableViewController, Reselectable {
         return "제이씨랩 \(v) (\(b))"
     }
 
-    private func pushAdmin(_ path: String, title: String) {
-        navigationController?.pushViewController(WebTabViewController(path: path, title: title, kind: .adminTab), animated: true)
+    private func push(_ vc: UIViewController) {
+        navigationController?.pushViewController(vc, animated: true)
     }
 
     @objc private func biometricSwitched(_ toggle: UISwitch) {
         guard toggle.isOn else {
             BiometricLogin.turnOff()
+            OLToast.show("\(BiometricLogin.name) 로그인을 껐어요", kind: .info)
             return
         }
-        // 켜려면 비밀번호를 한 번 확인해 그대로 보관한다
-        let alert = UIAlertController(title: "\(BiometricLogin.name)로 로그인", message: "확인을 위해 비밀번호를 한 번 입력해 주세요.", preferredStyle: .alert)
-        alert.addTextField { field in
-            field.isSecureTextEntry = true
-            field.textContentType = .password
-            field.placeholder = "비밀번호"
-        }
-        alert.addAction(UIAlertAction(title: "취소", style: .cancel) { _ in toggle.setOn(false, animated: true) })
-        alert.addAction(UIAlertAction(title: "켜기", style: .default) { [weak self, weak alert] _ in
-            let password = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
-            Task {
+        // 켜려면 아이디·비밀번호를 한 번 확인해 그대로 보관한다(원라인식 아이디 로그인)
+        OLPopup.prompt("\(BiometricLogin.name)로 로그인", message: "확인을 위해 아이디와 비밀번호를 한 번 입력해 주세요.", fields: [
+            OLPopup.Field("아이디", contentType: .username),
+            OLPopup.Field("비밀번호", secure: true, contentType: .password),
+        ], confirm: "켜기", cancel: "취소", from: self, onCancel: {
+            toggle.setOn(false, animated: true)
+        }) { [weak self] values in
+            let id = values.first?.trimmingCharacters(in: .whitespaces) ?? ""
+            let password = values.count > 1 ? values[1].trimmingCharacters(in: .whitespaces) : ""
+            Task { @MainActor in
                 do {
-                    guard !password.isEmpty else { throw APIError.http(400, "비밀번호를 입력해 주세요.") }
-                    _ = try await AdminSession.login(password: password)
-                    if !BiometricLogin.save(password) { throw APIError.http(0, "\(BiometricLogin.name)를 켜지 못했어요. 기기 암호가 설정돼 있는지 확인해 주세요.") }
+                    guard !id.isEmpty, !password.isEmpty else { throw APIError.http(400, "아이디와 비밀번호를 입력해 주세요.") }
+                    _ = try await AdminSession.login(id: id, password: password)
+                    if !BiometricLogin.save(id: id, password: password) {
+                        throw APIError.http(0, "\(BiometricLogin.name)를 켜지 못했어요. 기기 암호가 설정돼 있는지 확인해 주세요.")
+                    }
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    OLToast.show("\(BiometricLogin.name) 로그인을 켰어요", kind: .success)
+                } catch let pending as AdminSession.PendingApproval {
+                    toggle.setOn(false, animated: true)
+                    OLPopup.alert("승인을 기다리고 있어요", message: pending.localizedDescription, from: self)
                 } catch {
                     toggle.setOn(false, animated: true)
-                    let fail = UIAlertController(title: "켜지 못했어요", message: error.localizedDescription, preferredStyle: .alert)
-                    fail.addAction(UIAlertAction(title: "확인", style: .default))
-                    self?.present(fail, animated: true)
+                    OLPopup.alert("켜지 못했어요", message: error.localizedDescription, from: self)
                 }
             }
-        })
-        present(alert, animated: true)
+        }
     }
 
     private func confirmSignOut() {
-        let sheet = UIAlertController(title: "로그아웃할까요?", message: "팀 어드민에서 로그아웃하고 고객 화면으로 돌아가요.", preferredStyle: .alert)
-        sheet.addAction(UIAlertAction(title: "취소", style: .cancel))
-        sheet.addAction(UIAlertAction(title: "로그아웃", style: .destructive) { [weak self] _ in
-            Task {
+        OLPopup.confirm("로그아웃할까요?", message: "팀 어드민에서 로그아웃하고 고객 화면으로 돌아가요.", confirm: "로그아웃", cancel: "취소", destructive: true, from: self, onCancel: nil) { [weak self] in
+            Task { @MainActor in
                 await AdminSession.signOut()
                 self?.sceneDelegate?.exitAdmin(openLogin: false)
             }
-        })
-        present(sheet, animated: true)
+        }
     }
 
     // MARK: 표
@@ -198,42 +298,53 @@ final class AdminMyViewController: UITableViewController, Reselectable {
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { sections[section].footer }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
-        cell.accessoryType = .none
-        cell.accessoryView = nil
-        cell.selectionStyle = .default
+        let cell = themed(tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath))
         var content: UIListContentConfiguration
         switch sections[indexPath.section].rows[indexPath.row] {
         case .profile:
             content = UIListContentConfiguration.subtitleCell()
             content.text = me.map { "\($0.name)님" } ?? "팀원"
-            content.textProperties.font = .systemFont(ofSize: 20, weight: .bold)
+            content.textProperties.font = AdmType.title
+            content.textProperties.color = AdmTheme.ink
             content.secondaryText = [me?.position, "제이씨랩 팀 어드민"].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
-            content.secondaryTextProperties.color = .secondaryLabel
+            content.secondaryTextProperties.color = AdmTheme.inkMuted
             if let avatar {
                 content.image = avatar
                 content.imageProperties.maximumSize = CGSize(width: 48, height: 48)
                 content.imageProperties.reservedLayoutSize = CGSize(width: 48, height: 48)
                 content.imageProperties.cornerRadius = 24
             } else {
-                content.image = UIImage(systemName: "person.crop.circle.fill")
-                content.imageProperties.tintColor = Site.brand
-                content.imageProperties.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 40)
+                content.image = AdmTheme.icon("AdmUser")
+                content.imageProperties.tintColor = AdmTheme.brand
+                content.imageProperties.maximumSize = CGSize(width: 36, height: 36)
+                content.imageProperties.reservedLayoutSize = CGSize(width: 48, height: 48)
             }
             content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 14, leading: 0, bottom: 14, trailing: 0)
-            cell.selectionStyle = .none
-        case .link(let title, let icon, _):
-            content = UIListContentConfiguration.cell()
+            cell.accessoryView = AdmTheme.chevron()
+        case .link(let title, let icon, let detail, _):
+            content = UIListContentConfiguration.valueCell()
             content.text = title
-            content.image = UIImage(systemName: icon)
-            content.imageProperties.tintColor = .label
-            cell.accessoryType = .disclosureIndicator
+            content.textProperties.color = AdmTheme.ink
+            content.textProperties.font = AdmType.headline
+            content.secondaryText = detail
+            content.secondaryTextProperties.color = AdmTheme.tone("amber").text
+            content.secondaryTextProperties.font = AdmType.chip
+            content.image = AdmTheme.icon(icon)
+            content.imageProperties.tintColor = AdmTheme.inkSoft
+            content.imageProperties.maximumSize = CGSize(width: AdmMetric.icon, height: AdmMetric.icon)
+            content.imageProperties.reservedLayoutSize = CGSize(width: 24, height: 24)
+            cell.accessoryView = AdmTheme.chevron()
         case .biometric:
             content = UIListContentConfiguration.cell()
             content.text = "\(BiometricLogin.name)로 로그인"
-            content.image = UIImage(systemName: BiometricLogin.symbol)
-            content.imageProperties.tintColor = .label
+            content.textProperties.color = AdmTheme.ink
+            content.textProperties.font = AdmType.headline
+            content.image = AdmTheme.icon("AdmFaceID")
+            content.imageProperties.tintColor = AdmTheme.inkSoft
+            content.imageProperties.maximumSize = CGSize(width: AdmMetric.icon, height: AdmMetric.icon)
+            content.imageProperties.reservedLayoutSize = CGSize(width: 24, height: 24)
             let toggle = UISwitch()
+            toggle.onTintColor = AdmTheme.brand
             toggle.isOn = BiometricLogin.isEnabled
             toggle.addTarget(self, action: #selector(biometricSwitched(_:)), for: .valueChanged)
             cell.accessoryView = toggle
@@ -241,7 +352,12 @@ final class AdminMyViewController: UITableViewController, Reselectable {
         case .signOut:
             content = UIListContentConfiguration.cell()
             content.text = "로그아웃"
-            content.textProperties.color = .systemRed
+            content.textProperties.color = AdmTheme.danger
+            content.textProperties.font = AdmType.headline
+            content.image = AdmTheme.icon("AdmExit")
+            content.imageProperties.tintColor = AdmTheme.danger
+            content.imageProperties.maximumSize = CGSize(width: AdmMetric.icon, height: AdmMetric.icon)
+            content.imageProperties.reservedLayoutSize = CGSize(width: 24, height: 24)
         }
         cell.contentConfiguration = content
         return cell
@@ -250,9 +366,10 @@ final class AdminMyViewController: UITableViewController, Reselectable {
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         switch sections[indexPath.section].rows[indexPath.row] {
-        case .link(_, _, let action): action()
+        case .profile: push(AdminSettingsViewController())
+        case .link(_, _, _, let action): action()
         case .signOut: confirmSignOut()
-        case .profile, .biometric: break
+        case .biometric: break
         }
     }
 }
