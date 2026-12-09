@@ -215,6 +215,8 @@ enum AdmCal {
     static let compactGap: CGFloat = 24
 
     static var bg: UIColor { AdmThemes.page }   // 테마 page 물(기본 = 흰색)
+    /// 테마 그림 위 옅은 막 — 라이트 = 흰 물, 다크 = 검은 물(숫자·막대가 읽히게)
+    static let veil = UIColor { $0.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.55) : UIColor.white.withAlphaComponent(0.45) }
     static let line = AdmTheme.dyn(0x1A2440, 0xF0F1F3)
     static let sheet = AdmTheme.dyn(0x131B30, 0xFFFFFF)
     static let sheetLine = AdmTheme.dyn(0x1F2A45, 0xEEF0F2)
@@ -355,6 +357,8 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     private let dow = UIStackView()
     private let dowLine = UIView()
     private let pager = AdmCalPager()
+    private let backdrop = UIImageView()
+    private let backdropVeil = UIView()
     private let sheet = AdmDaySheetView()
     private let todayButton = UIButton(type: .system)
     private let addButton = UIButton(type: .system)
@@ -400,6 +404,14 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         view.clipsToBounds = true
         navigationItem.title = ""
 
+        // 배경 = 테마 그림(맞춤 설정 › 테마 카드와 같은 그림) + 글씨가 읽히는 옅은 막
+        backdrop.image = UIImage(named: "Theme-\(AdmThemes.current.id)")
+        backdrop.contentMode = .scaleAspectFill
+        backdrop.clipsToBounds = true
+        backdropVeil.backgroundColor = AdmCal.veil
+        view.addSubview(backdrop)
+        view.addSubview(backdropVeil)
+
         // 머리 왼쪽 = 달 알약(누르면 달 고르기) · 오른쪽 = 접기/펴기 · 타임라인
         var pill = UIButton.Configuration.plain()
         pill.image = AdmTheme.icon("AdmArrowDown")
@@ -426,7 +438,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
             l.textColor = i == 0 ? AdmCal.sun : AdmTheme.inkMuted
             dow.addArrangedSubview(l)
         }
-        dow.backgroundColor = AdmCal.bg
+        dow.backgroundColor = backdrop.image == nil ? AdmCal.bg : .clear
         dowLine.backgroundColor = AdmCal.line
         view.addSubview(pager)
         view.addSubview(dow)
@@ -543,6 +555,8 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let w = view.bounds.width
+        backdrop.frame = view.bounds
+        backdropVeil.frame = view.bounds
         dow.frame = CGRect(x: 0, y: safeTop, width: w, height: AdmCal.dowH)
         dowLine.frame = CGRect(x: 0, y: safeTop + AdmCal.dowH, width: w, height: 1 / max(1, view.traitCollection.displayScale))
         pager.frame = CGRect(x: 0, y: gridTop, width: w, height: gridH)
@@ -799,9 +813,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         case .event(let e):
             AdminEventComposer.present(eventId: e.id, date: e.date, from: self) { [weak self] in self?.changed() }
         case .meal(let m):
-            let form = AdminMealViewController(meal: m)
-            form.onChange = { [weak self] in self?.changed() }
-            navigationController?.pushViewController(form, animated: true)
+            AdminMealComposer.present(meal: m, from: self) { [weak self] in self?.changed() }
         case .task(let t):
             navigationController?.pushViewController(AdminProjectDetailViewController(projectId: t.projectId), animated: true)
         }
@@ -1021,9 +1033,8 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
                 AdminEventComposer.present(eventId: nil, date: date, from: self) { [weak self] in self?.changed() }
             },
             OLPopup.MenuItem("식단 추가", symbol: "fork.knife") { [weak self] in
-                let form = AdminMealViewController(meal: AdmMeal(date: date, slot: "lunch"))
-                form.onChange = { [weak self] in self?.changed() }
-                self?.navigationController?.pushViewController(form, animated: true)
+                guard let self else { return }
+                AdminMealComposer.present(meal: AdmMeal(date: date, slot: "lunch"), from: self) { [weak self] in self?.changed() }
             },
             OLPopup.MenuItem("타임라인", symbol: "list.bullet") { [weak self] in self?.openTimelines() },
         ], cancel: "취소", from: self)
