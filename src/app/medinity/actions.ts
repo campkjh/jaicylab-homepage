@@ -1,6 +1,8 @@
 'use server'
 
 import { Resend } from 'resend'
+import { after } from 'next/server'
+import { notifyNewQuote } from '@/lib/push'
 import { sql, ensureSchema } from '@/lib/db'
 import { requireAdmin } from '@/lib/session'
 import type { MedinityDevInfo } from '@/lib/types'
@@ -78,7 +80,7 @@ function computeLines(choiceIds: string[], steppers: Record<string, number>): { 
 export async function submitMedinityQuote(
   input: MedinityQuoteInput,
 ): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
-  await requireAdmin() // 내부 제작 도구 — 로그인 필수
+  const admin = await requireAdmin() // 내부 제작 도구 — 로그인 필수
   await ensureSchema()
 
   const title = (input.title ?? '').trim()
@@ -98,6 +100,8 @@ export async function submitMedinityQuote(
     RETURNING id
   `) as { id: number }[]
   const id = rows[0].id
+  // 팀 앱 푸시(올린 사람 빼고) — 응답 뒤에 보낸다
+  after(() => notifyNewQuote({ title: title || `견적 요청 #${id}`, total }, admin))
 
   // 이메일 발송 (키가 없으면 저장만 하고 넘어간다 — 로컬 개발 편의)
   try {

@@ -1,5 +1,7 @@
 import { ensureSchema, sql, type EventCategory, type TimelineStatusDef, type AccountCategory } from '@/lib/db'
-import { requireAdmin, isOwnerAdmin, isScreenViewer } from '@/lib/session'
+import { requireAdmin, isOwnerAdmin, isScreenViewer, isRestrictedAdmin } from '@/lib/session'
+import { canApproveMembers, listTeamMembers } from '@/lib/team-members'
+import MembersApproval from '@/components/admin/MembersApproval'
 import { PageContainer, PageHeader, SectionTitle } from '@/components/admin/ui'
 import CategoryEditor from '@/components/admin/CategoryEditor'
 import TimelineStatusEditor from '@/components/admin/TimelineStatusEditor'
@@ -37,6 +39,9 @@ export default async function SettingsPage() {
     (acctUsageRows as { category: string; count: number }[]).map(r => [r.category, r.count]),
   )
   const profile = (profileRows as { avatar_url: string | null; position: string | null }[])[0]
+  const approver = canApproveMembers(admin, isRestrictedAdmin)
+  const members = approver ? await listTeamMembers() : []
+  const pendingCount = members.filter(m => m.status === 'pending').length
 
   // 직원 접속로그 — 대표만 본다. 날짜 구분은 KST 기준(자정 넘긴 접속은 시작한 날로).
   const owner = isOwnerAdmin(admin)
@@ -114,6 +119,17 @@ export default async function SettingsPage() {
         <SectionTitle>프로필</SectionTitle>
         <AvatarUploader name={admin} initialUrl={profile?.avatar_url ?? null} initialPosition={profile?.position ?? null} />
       </section>
+
+      {approver && (
+        <section id="members" className="mb-10 scroll-mt-20">
+          <SectionTitle count={pendingCount || undefined}>팀원 승인</SectionTitle>
+          <MembersApproval members={members} />
+          <p className="mt-3 text-xs text-ink-muted">
+            앱에서 아이디·비밀번호 또는 Apple·카카오로 가입 신청한 팀원입니다. <b>승인</b>해야 팀 어드민에 들어올 수 있고,
+            승인을 취소하거나 삭제하면 그 사람은 바로 로그아웃됩니다.
+          </p>
+        </section>
+      )}
 
       <section className="mb-10">
         <SectionTitle count={categories.length}>일정 카테고리</SectionTitle>

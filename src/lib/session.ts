@@ -1,12 +1,22 @@
 import 'server-only'
+import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { SESSION_COOKIE, verifySession } from './auth'
+import { SESSION_COOKIE, adminNames, verifySession } from './auth'
+import { isApprovedMemberName } from './team-members'
+
+/** 세션 이름이 지금도 들어올 수 있나 — ADMIN_USERS 이름이거나, 설정 › 팀원 승인에서 승인된 팀원(거두면 바로 막힘). 요청마다 한 번만 본다. */
+const nameAllowed = cache(async (name: string): Promise<boolean> => {
+  if (adminNames().includes(name)) return true
+  return isApprovedMemberName(name)
+})
 
 /** 로그인한 관리자 이름. 비로그인이면 null. */
 export async function currentAdmin(): Promise<string | null> {
   const jar = await cookies()
-  return verifySession(jar.get(SESSION_COOKIE)?.value)
+  const name = await verifySession(jar.get(SESSION_COOKIE)?.value)
+  if (!name) return null
+  return (await nameAllowed(name)) ? name : null
 }
 
 /** 모든 server action / 관리자 페이지 진입점에서 호출한다. 미들웨어만 믿지 않는다. */

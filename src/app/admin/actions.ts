@@ -1,6 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
+import { notifyNewMeal } from '@/lib/push'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { sql, ensureSchema } from '@/lib/db'
@@ -916,6 +918,8 @@ export async function createMeal(fd: FormData): Promise<void> {
     VALUES (${date}, ${slotOf(fd)}, ${title}, ${nullable(fd, 'memo')},
             ${nullable(fd, 'image_url')}, ${kcal || null}, ${admin})
   `
+  // 팀 앱 푸시 '새 식단'(올린 사람 빼고) — 응답 뒤에 보낸다
+  after(() => notifyNewMeal({ meal_date: date, slot: slotOf(fd), title }, admin))
   revalidatePath('/admin/schedule')
 }
 
