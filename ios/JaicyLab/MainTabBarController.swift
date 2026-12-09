@@ -51,45 +51,29 @@ enum Site {
     }
 }
 
-/// 하단 네이티브 탭바. 탭마다 네이티브 글래스 머리(GlassNavigationController)를 두고,
-/// 홈·자가견적·문의는 웹, 정부지원·마이는 네이티브 화면이다.
-final class MainTabBarController: UITabBarController, UITabBarControllerDelegate {
-    enum TabIndex: Int { case home, estimate, gov, contact, my }
-
-    private(set) var webTabs: [WebTabViewController] = []
-    private let gov = GovListViewController()
-    private let my = MyViewController()
-
+/// 하단 네이티브 탭바 공통(고객용·팀 어드민용). 탭마다 네이티브 글래스 머리(GlassNavigationController)를 두고,
+/// 고른 탭의 웹 페이지가 밝으면 탭바도 밝은 유리로 맞춘다.
+class GlassTabBarController: UITabBarController, UITabBarControllerDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
         view.backgroundColor = Site.background
+        tabBar.tintColor = .label
+        tabBar.unselectedItemTintColor = .secondaryLabel
+        tabBar.overrideUserInterfaceStyle = .dark
+    }
 
-        let home = WebTabViewController(path: "/", title: "홈", kind: .home)
-        let estimate = WebTabViewController(path: "/estimate", title: "자가견적", kind: .tab)
-        let contact = WebTabViewController(path: "/#contact", title: "문의", kind: .tab)
-        webTabs = [home, estimate, contact]
-
-        // 흑백아이콘 세트(토스 mono) — 템플릿 이미지라 탭바 색을 따른다
-        let specs: [(UIViewController, String, String)] = [
-            (home, "홈", "TabHome"),
-            (estimate, "자가견적", "TabEstimate"),
-            (gov, "정부지원", "TabGov"),
-            (contact, "문의", "TabContact"),
-            (my, "마이", "TabMy"),
-        ]
+    /// 탭 하나 = 글래스 머리 + 첫 화면. 아이콘은 흑백아이콘 세트(토스 mono) 템플릿 이미지.
+    func makeTabs(_ specs: [(UIViewController, String, String)]) {
         viewControllers = specs.enumerated().map { index, spec in
             let nav = GlassNavigationController(rootViewController: spec.0)
             nav.tabBarItem = UITabBarItem(title: spec.1, image: UIImage(named: spec.2), selectedImage: nil)
             nav.tabBarItem.tag = index
             return nav
         }
-        tabBar.tintColor = .label
-        tabBar.unselectedItemTintColor = .secondaryLabel
-        tabBar.overrideUserInterfaceStyle = .dark
     }
 
-    private var selectedTop: UIViewController? { (selectedViewController as? UINavigationController)?.topViewController }
+    var selectedTop: UIViewController? { (selectedViewController as? UINavigationController)?.topViewController }
 
     /// 고른 탭의 페이지가 밝으면 탭바도 밝은 유리로
     func pageToneChanged(in tab: WebTabViewController) {
@@ -97,7 +81,7 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         updateTabBarTone()
     }
 
-    private func updateTabBarTone() {
+    func updateTabBarTone() {
         let light = (selectedTop as? WebTabViewController)?.pageIsLight ?? false
         tabBar.overrideUserInterfaceStyle = light ? .light : .dark
         setNeedsStatusBarAppearanceUpdate()
@@ -107,9 +91,52 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         updateTabBarTone()
     }
 
+    // 이미 고른 탭을 다시 누르면: 쌓인 화면이 있으면 시스템이 맨 앞으로 되돌리고, 없으면 맨 위로/첫 화면으로
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+        if viewController === selectedViewController, let nav = viewController as? UINavigationController, nav.viewControllers.count == 1 {
+            (nav.topViewController as? Reselectable)?.reselect()
+        }
+        return true
+    }
+}
+
+/// 고객용 탭바. 홈·자가견적·문의는 웹, 정부지원·마이는 네이티브 화면이다.
+final class MainTabBarController: GlassTabBarController {
+    enum TabIndex: Int { case home, estimate, gov, contact, my }
+
+    private(set) var webTabs: [WebTabViewController] = []
+    private let gov = GovListViewController()
+    private let my = MyViewController()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let home = WebTabViewController(path: "/", title: "홈", kind: .home)
+        let estimate = WebTabViewController(path: "/estimate", title: "자가견적", kind: .tab)
+        let contact = WebTabViewController(path: "/#contact", title: "문의", kind: .tab)
+        webTabs = [home, estimate, contact]
+        makeTabs([
+            (home, "홈", "TabHome"),
+            (estimate, "자가견적", "TabEstimate"),
+            (gov, "정부지원", "TabGov"),
+            (contact, "문의", "TabContact"),
+            (my, "마이", "TabMy"),
+        ])
+    }
+
     func select(_ tab: TabIndex) {
         selectedIndex = tab.rawValue
         updateTabBarTone()
+    }
+
+    /// 마이 탭을 첫 화면으로 되돌리고, 필요하면 팀 어드민 로그인 화면을 다시 띄운다.
+    func showMy(openAdminLogin: Bool) {
+        loadViewIfNeeded()
+        let nav = viewControllers?[TabIndex.my.rawValue] as? UINavigationController
+        nav?.popToRootViewController(animated: false)
+        select(.my)
+        if openAdminLogin {
+            nav?.pushViewController(WebTabViewController(path: "/admin", title: "팀 어드민", kind: .admin), animated: false)
+        }
     }
 
     /// 바깥에서 들어온 jaicylab.com 링크(또는 웹 안의 /gov·/my 링크)를 알맞은 탭에서 연다.
@@ -132,14 +159,6 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
     /// 언어를 바꾸면 웹 탭을 모두 새 언어 첫 화면으로
     func reloadWebTabsForLocale() {
         webTabs.forEach { $0.loadRoot() }
-    }
-
-    // 이미 고른 탭을 다시 누르면: 쌓인 화면이 있으면 시스템이 맨 앞으로 되돌리고, 없으면 맨 위로/첫 화면으로
-    func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
-        if viewController === selectedViewController, let nav = viewController as? UINavigationController, nav.viewControllers.count == 1 {
-            (nav.topViewController as? Reselectable)?.reselect()
-        }
-        return true
     }
 }
 

@@ -415,7 +415,7 @@ export default function ScheduleCalendar({
 
   return (
     // 아래 3rem 은 산 장식(AutumnMountain) 자리
-    <div className="flex h-[calc(100dvh-11rem)] gap-2 lg:h-[calc(100dvh-6.5rem)]">
+    <div className="admin-schedule-frame flex h-[calc(100dvh-11rem)] gap-2 lg:h-[calc(100dvh-6.5rem)]">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -565,11 +565,11 @@ function Modal({ children, onClose, wide }: { children: React.ReactNode; onClose
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-3 sm:p-6"
+      className="admin-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-3 sm:p-6"
       onClick={e => e.target === e.currentTarget && onClose()}
     >
       <div
-        className={`animate-fade-up max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-20px_rgba(15,15,15,0.35)] ${
+        className={`admin-dialog animate-fade-up max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-20px_rgba(15,15,15,0.35)] ${
           wide ? 'max-w-[720px]' : 'max-w-[440px] p-5'
         }`}
       >

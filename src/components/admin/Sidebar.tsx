@@ -56,7 +56,7 @@ export default function Sidebar({
   return (
     <>
       {/* 모바일 상단 바 */}
-      <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-3 lg:hidden">
+      <header className="admin-mobile-bar fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-3 lg:hidden">
         <button
           onClick={() => setOpen(true)}
           aria-label="메뉴 열기"
@@ -86,7 +86,7 @@ export default function Sidebar({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[240px] shrink-0 flex-col border-r border-line bg-canvas px-3 py-4 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:w-[228px] lg:translate-x-0 ${
+        className={`admin-sidebar fixed inset-y-0 left-0 z-50 flex h-dvh w-[240px] shrink-0 flex-col border-r border-line bg-canvas px-3 py-4 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:w-[228px] lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

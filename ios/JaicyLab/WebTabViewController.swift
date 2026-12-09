@@ -9,12 +9,14 @@ final class WebTabViewController: UIViewController, Reselectable {
         case home    // 탭 첫 화면 + 로고 제목 + 언어 메뉴
         case tab     // 탭 첫 화면
         case pushed  // 마이 등에서 밀어 넣은 사이트 화면
-        case admin   // 팀 어드민 — 앱 표시(jl-app) 없이 머리 아래에서 일반 모바일 웹으로
+        case admin   // 마이 › 팀원 어드민(로그인) — 앱 표시(jl-app) 없이 머리 아래에서 일반 모바일 웹으로
+        case adminTab // 어드민 탭바 화면 — 앱 표시 html.jl-admin-app(웹의 모바일 상단 바·옆 메뉴 숨김)
     }
 
     private let path: String
     private let kind: Kind
-    private var rootURL: URL { Site.url(path, localized: kind != .admin) }
+    private var isAdmin: Bool { kind == .admin || kind == .adminTab }
+    private var rootURL: URL { Site.url(path, localized: !isAdmin) }
     private var pendingURL: URL?
     private var failedURL: URL?
     private var webView: WKWebView!
@@ -30,12 +32,13 @@ final class WebTabViewController: UIViewController, Reselectable {
     private(set) var pageIsLight = false {
         didSet {
             guard oldValue != pageIsLight else { return }
-            (tabBarController as? MainTabBarController)?.pageToneChanged(in: self)
+            (tabBarController as? GlassTabBarController)?.pageToneChanged(in: self)
         }
     }
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
 
     private var backObservation: NSKeyValueObservation?
+    private var urlObservation: NSKeyValueObservation?
 
     init(path: String, title: String?, kind: Kind) {
         self.path = path
@@ -107,14 +110,19 @@ final class WebTabViewController: UIViewController, Reselectable {
             forMainFrameOnly: true
         )
         config.userContentController.addUserScript(printShim)
-        // 앱 표시(html.jl-app): 웹은 이 표시가 있을 때만 상태바·탭바 높이(--jl-sat/--jl-sab, pushSafeArea)만큼 비켜 간다.
+        // 앱 표시(html.jl-app / 어드민 탭은 html.jl-admin-app): 웹은 이 표시가 있을 때만
+        // 상태바·탭바 높이(--jl-sat/--jl-sab, pushSafeArea)만큼 비켜 간다.
+        let shimMode = kind == .admin ? "none" : kind == .adminTab ? "admin" : "app"
         let appShim = WKUserScript(
             source: #"""
             (function () {
               var root = document.documentElement;
-              if (location.pathname.indexOf('/admin') === 0) return;
+              var mode = '__JL_MODE__';
+              if (mode === 'none') return;
+              if (mode === 'app' && location.pathname.indexOf('/admin') === 0) return;
+              var cls = mode === 'admin' ? 'jl-admin-app' : 'jl-app';
               function apply() {
-                if (root && !root.classList.contains('jl-app')) root.classList.add('jl-app');
+                if (root && !root.classList.contains(cls)) root.classList.add(cls);
               }
               apply();
               new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['class'] });
@@ -153,7 +161,7 @@ final class WebTabViewController: UIViewController, Reselectable {
               document.addEventListener('DOMContentLoaded', soon);
               new MutationObserver(soon).observe(document, { childList: true, subtree: true });
             })();
-            """#,
+            """#.replacingOccurrences(of: "__JL_MODE__", with: shimMode),
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         )
@@ -221,10 +229,29 @@ final class WebTabViewController: UIViewController, Reselectable {
         backObservation = webView.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.updateNavigationItems() }
         }
+        if isAdmin {
+            // 웹 안 이동(로그인 뒤 router 이동 등 pushState 포함)마다 어드민 로그인 상태를 본다
+            urlObservation = webView.observe(\.url, options: [.new]) { [weak self] _, _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.checkAdminRoute() }
+            }
+        }
         updateNavigationItems()
 
         webView.load(URLRequest(url: pendingURL ?? rootURL))
         pendingURL = nil
+    }
+
+    /// 마이 › 팀원 어드민에서 로그인이 끝나 어드민 화면에 들어오면 어드민 탭바로,
+    /// 어드민 탭에서 로그인 화면으로 밀려나면(로그인 풀림) 고객 화면의 어드민 로그인으로.
+    private func checkAdminRoute() {
+        guard isAdmin, let webView, !webView.isLoading, view.window != nil,
+              let url = webView.url, Site.isSite(url) else { return }
+        let path = url.path
+        if kind == .admin, path.hasPrefix("/admin"), path != "/admin/login" {
+            sceneDelegate?.enterAdmin()
+        } else if kind == .adminTab, path == "/admin/login" {
+            sceneDelegate?.exitAdmin(openLogin: true)
+        }
     }
 
     private static func isLight(_ rgb: [Double]) -> Bool {
@@ -484,7 +511,7 @@ extension WebTabViewController: WKNavigationDelegate {
             if Site.isSite(url) {
                 // 정부지원·마이는 네이티브 탭으로
                 let bare = Site.barePath(url)
-                if kind != .admin, bare.hasPrefix("/gov") || bare == "/my" || bare.hasPrefix("/my/"),
+                if !isAdmin, bare.hasPrefix("/gov") || bare == "/my" || bare.hasPrefix("/my/"),
                    let tabs = tabBarController as? MainTabBarController {
                     tabs.open(url)
                     return decisionHandler(.cancel)
@@ -531,6 +558,7 @@ extension WebTabViewController: WKNavigationDelegate {
         failedURL = nil
         placeholder.isHidden = true
         scrollToFragment()
+        checkAdminRoute()
         #if DEBUG
         // 개발용: … -JaicyLabDebugJS "<js>" 로 첫 탭에서 시험 스크립트 실행
         if let js = UserDefaults.standard.string(forKey: "JaicyLabDebugJS"), tabBarController?.selectedViewController === navigationController, navigationController?.topViewController === self {

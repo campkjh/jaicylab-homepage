@@ -2133,7 +2133,7 @@ export default function AutumnMountain({ admin }: { admin: string }) {
   const halfClip = mode === 'dig' || mode === 'cooloff' ? { clipPath: 'inset(0 0 42% 0)' } : undefined
 
   return (
-    <div ref={sceneRef} aria-hidden data-no-capture="1" className="pointer-events-none fixed right-0 bottom-0 left-0 z-[5] select-none lg:left-[228px]">
+    <div ref={sceneRef} aria-hidden data-no-capture="1" className="admin-scene pointer-events-none fixed right-0 bottom-0 left-0 z-[5] select-none lg:left-[228px]">
       {/* 반짝이는 별 + 별똥별 — 눈보다 뒤쪽 하늘 레이어 */}
       <StarField />
       {/* 내리는 눈 — 화면 전체 레이어 */}

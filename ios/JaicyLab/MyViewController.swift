@@ -105,10 +105,7 @@ final class MyViewController: UITableViewController, Reselectable {
             .link("개인정보처리방침", "hand.raised", { [weak self] in self?.pushWeb("/privacy", title: "개인정보처리방침") }),
         ]))
         out.append(Section(title: "팀원", footer: "제이씨랩 팀원 전용 어드민이에요. 팀 계정으로 로그인해요.", rows: [
-            .link("팀원 어드민", "person.badge.key", { [weak self] in
-                let admin = WebTabViewController(path: "/admin", title: "팀 어드민", kind: .admin)
-                self?.navigationController?.pushViewController(admin, animated: true)
-            }),
+            .link("팀원 어드민", "person.badge.key", { [weak self] in self?.openAdmin() }),
         ]))
         if auth.isLoggedIn {
             out.append(Section(title: nil, footer: versionText, rows: [.signOut, .delete]))
@@ -127,6 +124,21 @@ final class MyViewController: UITableViewController, Reselectable {
     }
 
     private var tabs: MainTabBarController? { tabBarController as? MainTabBarController }
+
+    /// 이미 팀 계정으로 로그인돼 있으면 바로 어드민 탭바로, 아니면 어드민 로그인 화면을 띄운다
+    /// (로그인이 끝나면 WebTabViewController 가 어드민 탭바로 바꾼다).
+    private func openAdmin() {
+        guard !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            if (try? await AdminSession.me()) != nil {
+                sceneDelegate?.enterAdmin()
+            } else {
+                navigationController?.pushViewController(WebTabViewController(path: "/admin", title: "팀 어드민", kind: .admin), animated: true)
+            }
+        }
+    }
 
     private func pushWeb(_ path: String, title: String) {
         navigationController?.pushViewController(WebTabViewController(path: path, title: title, kind: .pushed), animated: true)

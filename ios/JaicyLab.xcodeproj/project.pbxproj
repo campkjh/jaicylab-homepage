@@ -17,6 +17,7 @@
 		A10000000000000000000013 /* AuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* AuthManager.swift */; };
 		A10000000000000000000014 /* GovListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* GovListViewController.swift */; };
 		A10000000000000000000015 /* MyViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* MyViewController.swift */; };
+		A10000000000000000000016 /* AdminTabBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000016 /* AdminTabBarController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -32,6 +33,7 @@
 		A20000000000000000000013 /* AuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthManager.swift; sourceTree = "<group>"; };
 		A20000000000000000000014 /* GovListViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GovListViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000015 /* MyViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000016 /* AdminTabBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminTabBarController.swift; sourceTree = "<group>"; };
 		A20000000000000000000099 /* JaicyLab.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JaicyLab.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -65,6 +67,7 @@
 				A20000000000000000000013 /* AuthManager.swift */,
 				A20000000000000000000014 /* GovListViewController.swift */,
 				A20000000000000000000015 /* MyViewController.swift */,
+				A20000000000000000000016 /* AdminTabBarController.swift */,
 				A20000000000000000000099 /* JaicyLab.entitlements */,
 				A20000000000000000000004 /* Assets.xcassets */,
 				A20000000000000000000005 /* PrivacyInfo.xcprivacy */,
@@ -159,6 +162,7 @@
 				A10000000000000000000013 /* AuthManager.swift in Sources */,
 				A10000000000000000000014 /* GovListViewController.swift in Sources */,
 				A10000000000000000000015 /* MyViewController.swift in Sources */,
+				A10000000000000000000016 /* AdminTabBarController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

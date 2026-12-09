@@ -318,3 +318,26 @@ body {
   .break-page { break-before: page; page-break-before: always; }
   .break-avoid { break-inside: avoid; page-break-inside: avoid; }
 }
+
+/* 제이씨랩 iOS 앱의 팀 어드민 모드(html.jl-admin-app — 앱이 붙인다).
+   앱에는 네이티브 글래스 머리와 어드민 탭바(캘린더·계정·메모·견적함·마이페이지)가 있으므로
+   웹의 모바일 상단 바·옆 메뉴는 숨기고, 상태바+머리(--jl-sat)·탭바(--jl-sab) 높이만큼 비켜 간다. */
+html.jl-admin-app .admin-mobile-bar,
+html.jl-admin-app .admin-sidebar { display: none; }
+/* 아래 탭바 자리는 앱이 웹뷰 스크롤 여백(contentInset)으로 준다 → 웹은 산 장식 자리(4rem)만 */
+html.jl-admin-app .admin-main {
+  padding-top: calc(12px + var(--jl-sat, 0px));
+  padding-bottom: 4rem;
+}
+/* 스케줄 달력: 위 머리·아래 산 장식·탭바를 뺀 높이(본문이 스크롤되지 않게) */
+html.jl-admin-app .admin-schedule-frame { height: calc(100dvh - var(--jl-sat, 0px) - var(--jl-sab, 0px) - 12px - 4rem); }
+/* 산 장식은 떠 있는 탭바 위에 앉힌다 */
+html.jl-admin-app .admin-scene { left: 0; bottom: var(--jl-sab, 0px); }
+/* 알림(sonner, 아래 가운데)은 탭바 위로 */
+html.jl-admin-app [data-sonner-toaster][data-y-position='bottom'] { bottom: calc(16px + var(--jl-sab, 0px)) !important; }
+/* 일정 창(가운데 뜨는 대화상자)은 앱의 머리·탭바 사이에 */
+html.jl-admin-app .admin-overlay {
+  padding-top: calc(12px + var(--jl-sat, 0px));
+  padding-bottom: calc(12px + var(--jl-sab, 0px));
+}
+html.jl-admin-app .admin-dialog { max-height: 100%; }
