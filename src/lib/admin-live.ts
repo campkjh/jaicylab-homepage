@@ -23,7 +23,7 @@ export function ensureLiveTriggers(): Promise<void> {
         at    timestamptz NOT NULL DEFAULT now()
       )`)
       const existing = (await sql.query(
-        `SELECT c.relname AS name, EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgname = 'admin_rev_bump') AS has
+        `SELECT c.relname AS name, EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgname = 'admin_rev_row') AS has
            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
           WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname = ANY($1)`,
         [LIVE_TABLES as unknown as string[]],
@@ -40,8 +40,9 @@ export function ensureLiveTriggers(): Promise<void> {
           RETURN NULL;
         END $$`)
       for (const table of missing) {
-        // 표 이름은 위 고정 목록에서만 온다
-        await sql.query(`CREATE OR REPLACE TRIGGER admin_rev_bump AFTER INSERT OR UPDATE OR DELETE ON "${table}" FOR EACH STATEMENT EXECUTE FUNCTION admin_rev_bump()`)
+        // 표 이름은 위 고정 목록에서만 온다. 줄 단위 = 실제로 바뀐 줄이 있을 때만(시작 때 'ON CONFLICT DO NOTHING' 씨앗 넣기는 안 올림)
+        await sql.query(`DROP TRIGGER IF EXISTS admin_rev_bump ON "${table}"`)
+        await sql.query(`CREATE OR REPLACE TRIGGER admin_rev_row AFTER INSERT OR UPDATE OR DELETE ON "${table}" FOR EACH ROW EXECUTE FUNCTION admin_rev_bump()`)
       }
     })().catch(err => {
       ready = null
