@@ -15,6 +15,7 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         nav.modalPresentationStyle = .fullScreen
         var top = presenter
         while let next = top.presentedViewController { top = next }
+        top.duoFit(nav)   // 듀오 두 칸이면 그 칸 안에서만
         top.present(nav, animated: true)
     }
 

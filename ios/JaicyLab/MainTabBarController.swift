@@ -78,6 +78,29 @@ class GlassTabBarController: UITabBarController, UITabBarControllerDelegate {
 
     var selectedTop: UIViewController? { (selectedViewController as? UINavigationController)?.topViewController }
 
+    /// 아이폰 듀오 두 칸일 때 왼쪽 칸은 탭 막대를 숨긴다 — 막대는 오른쪽 칸 세로 막대 하나만(사장 261221 '우측 네비만').
+    var duoHidesBar = false {
+        didSet {
+            guard duoHidesBar != oldValue else { return }
+            // 다시 보일 때, 밀어 넣은 화면(막대 숨김) 위면 그대로 둔다 — 돌아가면 시스템이 보이게 한다
+            if !duoHidesBar, (selectedViewController as? UINavigationController)?.topViewController?.hidesBottomBarWhenPushed == true { return }
+            applyDuoBar()
+        }
+    }
+
+    private func applyDuoBar() {
+        if #available(iOS 18.0, *) {
+            if isTabBarHidden != duoHidesBar { setTabBarHidden(duoHidesBar, animated: false) }
+        } else if tabBar.isHidden != duoHidesBar {
+            tabBar.isHidden = duoHidesBar
+        }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if duoHidesBar { applyDuoBar() }   // 밀어 넣은 화면에서 돌아오면 시스템이 막대를 다시 보이게 해서 또 숨긴다
+    }
+
     /// 고른 탭의 페이지가 밝으면 탭바도 밝은 유리로
     func pageToneChanged(in tab: WebTabViewController) {
         guard tab === selectedTop else { return }

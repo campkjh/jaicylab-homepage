@@ -682,21 +682,21 @@ export default function AboutPage() {
             <p className="mb-4 text-[12px] font-bold tracking-wide text-white/30">{c.heroKicker}</p>
           </Reveal>
           <Reveal delay={200}>
-            <h1 className="text-[44px] font-bold leading-[1.1] tracking-tight md:text-[72px]">
+            <h1 className="break-keep text-[clamp(30px,9.6vw,44px)] font-bold leading-[1.1] tracking-tight md:text-[72px]">
               <span className="bg-gradient-to-r from-white to-white/60 bg-clip-text text-transparent">{c.heroTitle1}</span><br />
               <span className="bg-gradient-to-r from-[#2979FF] to-[#82b1ff] bg-clip-text text-transparent">{c.heroTitle2}</span>
             </h1>
           </Reveal>
           <Reveal delay={400}>
-            <p className="mx-auto mt-6 max-w-[520px] text-[15px] leading-relaxed text-white/40">
+            <p className="mx-auto mt-6 max-w-[520px] break-keep text-[15px] leading-relaxed text-white/40">
               {c.heroDesc1}<br />
               {c.heroDesc2}
             </p>
           </Reveal>
           <Reveal delay={600}>
             <div className="mt-10 flex justify-center gap-3">
-              <button onClick={() => scrollTo('contact')} className="bg-white px-8 py-3.5 text-[15px] font-bold text-black transition-all hover:bg-white/90 active:scale-95">{c.heroCta1}</button>
-              <button onClick={() => scrollTo('services')} className="border border-white/15 px-8 py-3.5 text-[15px] font-bold text-white/60 transition-all hover:bg-white/5 hover:text-white">{c.heroCta2}</button>
+              <button onClick={() => scrollTo('contact')} className="whitespace-nowrap bg-white px-5 py-3.5 text-[15px] font-bold text-black transition-all min-[400px]:px-8 hover:bg-white/90 active:scale-95">{c.heroCta1}</button>
+              <button onClick={() => scrollTo('services')} className="whitespace-nowrap border border-white/15 px-5 py-3.5 text-[15px] font-bold text-white/60 transition-all min-[400px]:px-8 hover:bg-white/5 hover:text-white">{c.heroCta2}</button>
             </div>
           </Reveal>
         </div>

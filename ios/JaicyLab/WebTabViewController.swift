@@ -199,10 +199,14 @@ final class WebTabViewController: UIViewController, Reselectable {
         view.addSubview(errorView)
 
         let safe = view.safeAreaLayoutGuide
+        let webLeading = webView.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+        let webTrailing = webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        self.webLeading = webLeading
+        self.webTrailing = webTrailing
         NSLayoutConstraint.activate([
             webView.topAnchor.constraint(equalTo: view.topAnchor),
-            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webLeading,
+            webTrailing,
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             placeholder.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -326,9 +330,15 @@ final class WebTabViewController: UIViewController, Reselectable {
         updateInsets()
     }
 
+    /// 웹뷰 좌우 — 옆 안전 여백만큼 비킨다(아이폰 듀오: 화면 오른쪽 끝의 상태줄 띠 옆으로 탭 막대·머리 단추가 세로로 옮겨 가 웹을 가리던 것)
+    private var webLeading: NSLayoutConstraint?
+    private var webTrailing: NSLayoutConstraint?
+
     private func updateInsets() {
         guard let webView else { return }
         let safe = view.safeAreaInsets
+        if let l = webLeading, l.constant != safe.left { l.constant = safe.left }
+        if let t = webTrailing, t.constant != -safe.right { t.constant = -safe.right }
         let scroll = webView.scrollView
         if scroll.contentInset.bottom != safe.bottom { scroll.contentInset.bottom = safe.bottom }
         scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: safe.top, left: 0, bottom: safe.bottom, right: 0)

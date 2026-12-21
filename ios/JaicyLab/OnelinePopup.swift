@@ -103,11 +103,13 @@ enum OLPopup {
         if controller.overrideUserInterfaceStyle == .unspecified {
             controller.overrideUserInterfaceStyle = host.traitCollection.userInterfaceStyle == .light ? .light : .dark
         }
+        host.duoFit(controller)   // 듀오 두 칸이면 그 칸 안에서만
         host.present(controller, animated: !(controller is OLCardController))
     }
 
     static func topViewController() -> UIViewController? {
         var top = keyWindow()?.rootViewController
+        if let duo = top as? DuoRootViewController { top = duo.popupHost }   // 듀오 두 칸이면 마지막에 손댄 칸
         while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
         return top
     }
@@ -238,8 +240,9 @@ final class OLCardController: UIViewController, UITextFieldDelegate, UIGestureRe
         centered.priority = .defaultHigh
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            // 좌우 = 안전 여백 안(아이폰 듀오: 화면 오른쪽 끝 세로 탭 막대·상태줄 띠에 카드가 가리지 않게)
+            scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
             content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
             content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
