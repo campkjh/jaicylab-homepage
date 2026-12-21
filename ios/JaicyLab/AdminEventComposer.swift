@@ -13,10 +13,13 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         composer.onChange = onChange
         let nav = UINavigationController(rootViewController: composer)
         nav.modalPresentationStyle = .fullScreen
-        var top = presenter
-        while let next = top.presentedViewController { top = next }
-        top.duoFit(nav)   // 듀오 두 칸이면 그 칸 안에서만
-        top.present(nav, animated: true)
+        presenter.duoPresent(nav)   // 듀오 펼친 화면이면 오른쪽 상세 칸에(주 화면에서 열 때)
+    }
+
+    /// 듀오 상세 칸 안에 열린 글쓰기면 닫기 = 칸 닫기
+    override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
+        if duoCloseIfDetail(animated: flag) { completion?(); return }
+        super.dismiss(animated: flag, completion: completion)
     }
 
     var onChange: (() -> Void)?
@@ -83,11 +86,11 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         setupBar()
         NSLayoutConstraint.activate([
             textView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            textView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            textView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            textView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            textView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             textView.bottomAnchor.constraint(equalTo: bar.topAnchor),
-            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             bar.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
             bar.heightAnchor.constraint(equalToConstant: 60),
         ])
@@ -890,11 +893,11 @@ final class AdmPickerSheet: UIViewController {
         })
         NSLayoutConstraint.activate([
             picker.topAnchor.constraint(equalTo: view.topAnchor, constant: mode == .date ? 22 : 28),
-            picker.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            picker.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            picker.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            picker.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             row.topAnchor.constraint(greaterThanOrEqualTo: picker.bottomAnchor, constant: 8),
-            row.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            row.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            row.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            row.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
             row.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
             row.heightAnchor.constraint(equalToConstant: 50),
         ])

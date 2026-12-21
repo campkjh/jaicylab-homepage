@@ -191,7 +191,7 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
 
         let fill = content.heightAnchor.constraint(equalTo: view.heightAnchor)
         fill.priority = .defaultLow
-        let formWidth = form.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -32)   // 좌우 16(사장 '마진 너무 넓음' 261209)
+        let formWidth = form.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -32)   // 좌우 16(사장 '마진 너무 넓음' 261209)
         formWidth.priority = .defaultHigh
         let heroHeight = hero.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.42)
         heroHeight.priority = .required - 1
@@ -221,19 +221,19 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
 
             // 왼쪽 위: 유리 뒤로 단추 → 그 옆에 jaicy 로고
             back.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            back.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            back.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             logo.centerYAnchor.constraint(equalTo: back.centerYAnchor),
             logo.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 12),
             logo.heightAnchor.constraint(equalToConstant: 22),
             logo.widthAnchor.constraint(equalToConstant: 86),
 
             form.topAnchor.constraint(equalTo: hero.bottomAnchor, constant: 20),
-            form.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            form.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             form.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
             formWidth,
 
             mini.topAnchor.constraint(greaterThanOrEqualTo: form.bottomAnchor, constant: 24),
-            mini.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            mini.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             miniBottom,
         ])
 

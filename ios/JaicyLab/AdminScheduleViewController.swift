@@ -388,6 +388,8 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     }
     private var drag: Drag?
     private var edgeTimer: Timer?
+    /// 듀오 펼친 화면: 오른쪽 상세 칸에 연 그날 목록
+    private weak var dayDetail: AdminDayViewController?
 
     init() {
         super.init(nibName: nil, bundle: nil)
@@ -566,17 +568,26 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     private var compactH: CGFloat { CGFloat(rows) * AdmCal.rowCompact + AdmCal.compactGap }
     private var travel: CGFloat { max(80, gridH - compactH) }
 
+    /// 달력 칸·단추를 놓는 가로 범위 = 안전 영역 안(듀오: 오른쪽 세로 막대 띠 · 상세 칸이 열리면 접는 선 왼쪽까지). 바탕 그림은 끝까지.
+    private var contentX: CGFloat { view.safeAreaInsets.left }
+    private var contentW: CGFloat { max(0, view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right) }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let w = view.bounds.width
+        let x = contentX, w = contentW
         backdrop.frame = view.bounds
         backdropVeil.frame = view.bounds
-        dow.frame = CGRect(x: 0, y: safeTop, width: w, height: AdmCal.dowH)
-        dowLine.frame = CGRect(x: 0, y: safeTop + AdmCal.dowH, width: w, height: 1 / max(1, view.traitCollection.displayScale))
-        pager.frame = CGRect(x: 0, y: gridTop, width: w, height: gridH)
+        dow.frame = CGRect(x: x, y: safeTop, width: w, height: AdmCal.dowH)
+        dowLine.frame = CGRect(x: x, y: safeTop + AdmCal.dowH, width: w, height: 1 / max(1, view.traitCollection.displayScale))
+        pager.frame = CGRect(x: x, y: gridTop, width: w, height: gridH)
         let tw = max(64, todayButton.intrinsicContentSize.width)
-        todayButton.frame = CGRect(x: (w - tw) / 2, y: view.bounds.height - safeBottom - 24 - AdmMetric.smallH, width: tw, height: AdmMetric.smallH)
-        addButton.frame = CGRect(x: w - AdmMetric.side - AdmMetric.buttonH, y: view.bounds.height - safeBottom - 16 - AdmMetric.buttonH, width: AdmMetric.buttonH, height: AdmMetric.buttonH)
+        todayButton.frame = CGRect(x: x + (w - tw) / 2, y: view.bounds.height - safeBottom - 24 - AdmMetric.smallH, width: tw, height: AdmMetric.smallH)
+        addButton.frame = CGRect(x: x + w - AdmMetric.side - AdmMetric.buttonH, y: view.bounds.height - safeBottom - 16 - AdmMetric.buttonH, width: AdmMetric.buttonH, height: AdmMetric.buttonH)
         layoutSheet()
         sheet.table.contentInset.bottom = safeBottom + 84
         sheet.table.verticalScrollIndicatorInsets.bottom = safeBottom + 20
@@ -694,6 +705,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         updateHead()
         view.setNeedsLayout()
         if sheetOn { reloadSheet(animated: false) }
+        dayDetail?.reload(animated: false)
     }
 
     private func firstOrToday(_ ym: String) -> String { today.hasPrefix(ym) ? today : ym + "-01" }
@@ -713,7 +725,24 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         let changed = d != selected
         selected = d
         if ym != month { setMonth(ym, slide: true) } else { pager.setSelected(d) }
+        if duoOpen { showDay(); return }   // 듀오 펼친 화면: 달은 그대로, 그날 목록은 오른쪽 칸에(사장 261221)
         if !compact { animTo(1) } else if changed { reloadSheet(animated: true) }
+    }
+
+    /// 듀오를 펼친 화면의 주 화면(달력이 접는 선 왼쪽/전체)
+    private var duoOpen: Bool {
+        guard let duo = duoRoot else { return false }
+        return duo.isOpen && duo.isInMain(self)
+    }
+
+    /// 고른 날 목록을 오른쪽 상세 칸에(이미 열려 있으면 날짜만 바꿈)
+    private func showDay() {
+        if let day = dayDetail, duoRoot?.isInDetail(day) == true {
+            day.show(date: selected)
+            return
+        }
+        let day = AdminDayViewController(owner: self, date: selected)
+        if duoRoot?.showDetail(day) == true { dayDetail = day }
     }
 
     private func swipeMonth(_ dir: Int) {
@@ -728,9 +757,18 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         selected = today
         if month != String(today.prefix(7)) { setMonth(String(today.prefix(7)), slide: true) } else { pager.setSelected(today) }
         if sheetOn { reloadSheet(animated: true) }
+        if let day = dayDetail, duoRoot?.isInDetail(day) == true { day.show(date: today) }
     }
 
     @objc private func toggleFold() {
+        if duoOpen, !compact {   // 펼친 듀오: '그날 일정 보기' = 오른쪽 칸
+            if !selected.hasPrefix(month) {
+                selected = firstOrToday(month)
+                pager.setSelected(selected)
+            }
+            showDay()
+            return
+        }
         if compact { animTo(0) } else {
             if !selected.hasPrefix(month) {
                 selected = firstOrToday(month)
@@ -789,16 +827,21 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         return json["month"]["cells"].array.map(AdmDay.init)
     }
 
-    private func changed() {
+    fileprivate func changed() {
         cache[month] = nil
         refresh(silent: true)
     }
 
     // MARK: 날 시트
 
+    /// 그날 일정·식단·할 일(날 시트 · 듀오 오른쪽 칸 공용)
+    fileprivate func items(on date: String) -> [AdmCalItem] {
+        let source = days(month).first { $0.date == date } ?? days(String(date.prefix(7))).first { $0.date == date }
+        return source?.calItems ?? []
+    }
+
     private func reloadSheet(animated: Bool) {
-        let source = days(month).first { $0.date == selected } ?? days(String(selected.prefix(7))).first { $0.date == selected }
-        dayItems = source?.calItems ?? []
+        dayItems = items(on: selected)
         sheet.setDate(title: AdmCal.dayTitle(selected), sub: selected == today ? "오늘" : nil, empty: dayItems.isEmpty, animated: animated)
         sheet.table.reloadData()
         if animated {
@@ -810,51 +853,64 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { dayItems.count }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let it = dayItems[indexPath.row]
+        dayCell(tableView, indexPath, dayItems[indexPath.row], host: self)
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        openItem(dayItems[indexPath.row], from: self)
+    }
+
+    func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        swipeActions(dayItems[indexPath.row], host: self)
+    }
+
+    // 날 줄 그리기·누름·밀기 — host = 줄이 있는 화면(날 시트면 달력, 듀오 오른쪽 칸이면 그날 목록). 팝업·글쓰기는 host 에서 뜬다.
+
+    fileprivate func dayCell(_ tableView: UITableView, _ indexPath: IndexPath, _ it: AdmCalItem, host: UIViewController) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: AdmEvRowCell.id, for: indexPath) as! AdmEvRowCell
         cell.configure(it)
         if case .task(let t) = it.kind {
-            cell.onCheck = { [weak self] in
+            cell.onCheck = { [weak self, weak host] in
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                self?.admRun(t.done ? nil : "할 일을 마쳤어요", { try await AdmAPI.call("POST", "tasks/\(t.id)/toggle") }, then: { self?.changed() })
+                host?.admRun(t.done ? nil : "할 일을 마쳤어요", { try await AdmAPI.call("POST", "tasks/\(t.id)/toggle") }, then: { self?.changed() })
             }
         }
         return cell
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-        switch dayItems[indexPath.row].kind {
+    fileprivate func openItem(_ it: AdmCalItem, from host: UIViewController) {
+        switch it.kind {
         case .holiday: break
         case .event(let e):
-            AdminEventComposer.present(eventId: e.id, date: e.date, from: self) { [weak self] in self?.changed() }
+            AdminEventComposer.present(eventId: e.id, date: e.date, from: host) { [weak self] in self?.changed() }
         case .meal(let m):
-            AdminMealComposer.present(meal: m, from: self) { [weak self] in self?.changed() }
+            AdminMealComposer.present(meal: m, from: host) { [weak self] in self?.changed() }
         case .task(let t):
-            navigationController?.pushViewController(AdminProjectDetailViewController(projectId: t.projectId), animated: true)
+            host.navigationController?.pushViewController(AdminProjectDetailViewController(projectId: t.projectId), animated: true)
         }
     }
 
-    func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        switch dayItems[indexPath.row].kind {
+    fileprivate func swipeActions(_ it: AdmCalItem, host: UIViewController) -> UISwipeActionsConfiguration? {
+        switch it.kind {
         case .event(let e):
-            let delete = UIContextualAction(style: .destructive, title: "삭제") { [weak self] _, _, done in
+            let delete = UIContextualAction(style: .destructive, title: "삭제") { [weak self, weak host] _, _, done in
                 done(false)
-                self?.admConfirmDelete("일정을 지울까요?", message: e.title) {
-                    self?.admRun("지웠어요", { try await AdmAPI.call("DELETE", "events/\(e.id)") }, then: { self?.changed() })
+                host?.admConfirmDelete("일정을 지울까요?", message: e.title) {
+                    host?.admRun("지웠어요", { try await AdmAPI.call("DELETE", "events/\(e.id)") }, then: { self?.changed() })
                 }
             }
-            let move = UIContextualAction(style: .normal, title: "옮기기") { [weak self] _, _, done in
+            let move = UIContextualAction(style: .normal, title: "옮기기") { [weak self, weak host] _, _, done in
                 done(true)
-                self?.moveEvent(e)
+                if let host { self?.moveEvent(e, from: host) }
             }
             move.backgroundColor = AdmCal.bar("blue")
             return UISwipeActionsConfiguration(actions: [delete, move])
         case .meal(let m):
-            let delete = UIContextualAction(style: .destructive, title: "삭제") { [weak self] _, _, done in
+            let delete = UIContextualAction(style: .destructive, title: "삭제") { [weak self, weak host] _, _, done in
                 done(false)
-                self?.admConfirmDelete("식단을 지울까요?", message: m.title) {
-                    self?.admRun("지웠어요", { try await AdmAPI.call("DELETE", "meals/\(m.id)") }, then: { self?.changed() })
+                host?.admConfirmDelete("식단을 지울까요?", message: m.title) {
+                    host?.admRun("지웠어요", { try await AdmAPI.call("DELETE", "meals/\(m.id)") }, then: { self?.changed() })
                 }
             }
             return UISwipeActionsConfiguration(actions: [delete])
@@ -864,8 +920,8 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     }
 
     /// 다른 날로 옮기기(웹 달력 끌어 놓기와 같은 moveEvent)
-    private func moveEvent(_ e: AdmEvent) {
-        OLPopup.prompt("다른 날로 옮기기", message: "날짜를 YYYY-MM-DD 로 적어 주세요.", fields: [OLPopup.Field("예: \(e.date)", text: e.date, keyboard: .numbersAndPunctuation)], confirm: "옮기기", cancel: "취소", from: self, onCancel: nil) { [weak self] values in
+    private func moveEvent(_ e: AdmEvent, from host: UIViewController) {
+        OLPopup.prompt("다른 날로 옮기기", message: "날짜를 YYYY-MM-DD 로 적어 주세요.", fields: [OLPopup.Field("예: \(e.date)", text: e.date, keyboard: .numbersAndPunctuation)], confirm: "옮기기", cancel: "취소", from: host, onCancel: nil) { [weak self] values in
             let target = values.first?.trimmingCharacters(in: .whitespaces) ?? ""
             guard target.count == 10, AdmTheme.dayFormatter.date(from: target) != nil else {
                 OLToast.show("날짜 모양이 올바르지 않아요.", kind: .warning)
@@ -908,7 +964,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
             case .event, .meal: break
             default: return
             }
-            let width = max(64, view.bounds.width / 7 - 6)
+            let width = max(64, contentW / 7 - 6)
             beginDrag(item, from: selected, frame: CGRect(x: p.x - width / 2, y: p.y - 8, width: width, height: 16), at: p)
         case .changed: moveDrag(to: p)
         case .ended: endDrag(drop: true)
@@ -948,7 +1004,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
             if target != nil { UISelectionFeedbackGenerator().selectionChanged() }
         }
         // 좌우 끝에 0.6초 머무르면 이전/다음 달
-        let edge = point.x < 28 ? -1 : point.x > view.bounds.width - 28 ? 1 : 0
+        let edge = point.x < contentX + 28 ? -1 : point.x > contentX + contentW - 28 ? 1 : 0
         if edge != d.edge {
             d.edge = edge
             d.edgeSince = CACurrentMediaTime()
@@ -1039,21 +1095,104 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
 
     // MARK: 추가
 
-    private var newDate: String { compact ? selected : firstOrToday(month) }
+    private var newDate: String { compact || dayDetail != nil ? selected : firstOrToday(month) }
 
-    private func addTapped() {
-        let date = newDate
+    /// + — host 는 메뉴·글쓰기를 띄울 화면(달력 또는 듀오 오른쪽 칸 그날 목록). 펼친 듀오에서 달력이 열면 글쓰기는 오른쪽 칸에.
+    fileprivate func addTapped(date given: String? = nil, from given2: UIViewController? = nil) {
+        let date = given ?? newDate
+        let host = given2 ?? self
         OLPopup.menu(AdmTheme.dayLabel(date), message: nil, items: [
-            OLPopup.MenuItem("일정 추가", symbol: "calendar.badge.plus") { [weak self] in
-                guard let self else { return }
-                AdminEventComposer.present(eventId: nil, date: date, from: self) { [weak self] in self?.changed() }
+            OLPopup.MenuItem("일정 추가", symbol: "calendar.badge.plus") { [weak self, weak host] in
+                guard let host else { return }
+                AdminEventComposer.present(eventId: nil, date: date, from: host) { [weak self] in self?.changed() }
             },
-            OLPopup.MenuItem("식단 추가", symbol: "fork.knife") { [weak self] in
-                guard let self else { return }
-                AdminMealComposer.present(meal: AdmMeal(date: date, slot: "lunch"), from: self) { [weak self] in self?.changed() }
+            OLPopup.MenuItem("식단 추가", symbol: "fork.knife") { [weak self, weak host] in
+                guard let host else { return }
+                AdminMealComposer.present(meal: AdmMeal(date: date, slot: "lunch"), from: host) { [weak self] in self?.changed() }
             },
             OLPopup.MenuItem("타임라인", symbol: "list.bullet") { [weak self] in self?.openTimelines() },
-        ], cancel: "취소", from: self)
+        ], cancel: "취소", from: host)
+    }
+}
+
+// MARK: - 듀오 펼친 화면: 그날 목록(오른쪽 상세 칸)
+
+/// 듀오를 펼친 화면에서 달력 날짜를 누르면 오른쪽 상세 칸에 뜨는 그날 목록(사장 261221) — 접힌 화면의 날 시트와 같은 줄·같은 동작
+/// (누르면 글쓰기, 밀면 삭제·옮기기, 할 일 체크). 데이터는 달력이 갖고 있어 달력이 새로 받으면 이 목록도 다시 그린다.
+final class AdminDayViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    private weak var owner: AdminScheduleViewController?
+    private(set) var date: String
+    private var items: [AdmCalItem] = []
+    private let sheet = AdmDaySheetView()
+
+    init(owner: AdminScheduleViewController, date: String) {
+        self.owner = owner
+        self.date = date
+        super.init(nibName: nil, bundle: nil)
+        navigationItem.largeTitleDisplayMode = .never
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = AdmCal.sheet
+        sheet.showsHandle = false
+        sheet.layer.shadowOpacity = 0
+        sheet.table.dataSource = self
+        sheet.table.delegate = self
+        sheet.onAdd = { [weak self] in self?.add() }
+        view.addSubview(sheet)
+        navigationItem.rightBarButtonItem = AdmTheme.iconButton("AdmPlus", label: "일정·식단 추가", target: self, action: #selector(add))
+        reload(animated: false)
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()   // 머리(유리 막대) 높이가 늦게 잡혀도 제목이 그 밑으로
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let top = view.safeAreaInsets.top
+        sheet.frame = CGRect(x: 0, y: top, width: view.bounds.width, height: max(0, view.bounds.height - top))
+        sheet.table.contentInset.bottom = view.safeAreaInsets.bottom + 24
+    }
+
+    func show(date: String) {
+        guard date != self.date else { return }
+        self.date = date
+        reload(animated: true)
+    }
+
+    func reload(animated: Bool) {
+        guard isViewLoaded, let owner else { return }
+        items = owner.items(on: date)
+        sheet.setDate(title: AdmCal.dayTitle(date), sub: date == AdmTheme.todayISO() ? "오늘" : nil, empty: items.isEmpty, animated: animated)
+        sheet.table.reloadData()
+        if animated {
+            sheet.table.setContentOffset(CGPoint(x: 0, y: -sheet.table.adjustedContentInset.top), animated: false)
+            sheet.riseVisibleRows()
+        }
+    }
+
+    @objc private func add() { owner?.addTapped(date: date, from: self) }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { items.count }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        guard let owner else { return UITableViewCell() }
+        return owner.dayCell(tableView, indexPath, items[indexPath.row], host: self)
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        owner?.openItem(items[indexPath.row], from: self)
+    }
+
+    func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        owner?.swipeActions(items[indexPath.row], host: self)
     }
 }
 
@@ -1464,6 +1603,8 @@ final class AdmDaySheetView: UIView {
     let handleZone = UIView()
     let table = UITableView(frame: .zero, style: .plain)
     var onAdd: (() -> Void)?
+    /// 듀오 오른쪽 칸(그날 목록)에서는 끌 손잡이를 감춘다
+    var showsHandle = true { didSet { handle.isHidden = !showsHandle } }
     private let handle = UIView()
     private let titleLabel = UILabel()
     private let subLabel = UILabel()
@@ -1528,19 +1669,26 @@ final class AdmDaySheetView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = bounds.width
+        // 바탕은 끝까지, 손잡이·제목·빈 안내는 안전 영역 안(듀오 세로 막대 띠를 피함 — 목록 줄은 표가 알아서 들임)
+        let cx = safeAreaInsets.left, cw = max(0, w - safeAreaInsets.left - safeAreaInsets.right)
         handleZone.frame = CGRect(x: 0, y: 0, width: w, height: 66)
-        handle.frame = CGRect(x: (w - 36) / 2, y: 8, width: 36, height: 4)
+        handle.frame = CGRect(x: cx + (cw - 36) / 2, y: 8, width: 36, height: 4)
         titleLabel.sizeToFit()
-        titleLabel.frame.origin = CGPoint(x: AdmMetric.side, y: 24)
+        titleLabel.frame.origin = CGPoint(x: cx + AdmMetric.side, y: 24)
         subLabel.sizeToFit()
         subLabel.frame.origin = CGPoint(x: titleLabel.frame.maxX + 8, y: titleLabel.frame.maxY - subLabel.bounds.height - 1)
         line.frame = CGRect(x: 0, y: 65, width: w, height: 1)
         table.frame = CGRect(x: 0, y: 66, width: w, height: max(0, bounds.height - 66))
         let size = empty.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        empty.frame = CGRect(x: (w - size.width) / 2, y: 66 + 34, width: size.width, height: size.height)
+        empty.frame = CGRect(x: cx + (cw - size.width) / 2, y: 66 + 34, width: size.width, height: size.height)
     }
 
     func setDate(title: String, sub: String?, empty isEmpty: Bool, animated: Bool) {

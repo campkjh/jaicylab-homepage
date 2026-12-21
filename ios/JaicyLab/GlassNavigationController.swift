@@ -6,9 +6,17 @@ final class GlassNavigationController: UINavigationController {
     override var childForStatusBarStyle: UIViewController? { topViewController }
 
     /// 탭바는 탭 첫 화면에서만 — 안으로 들어간(푸시된) 화면은 전부 탭바를 숨긴다(사장 261209).
+    /// 아이폰 듀오를 펼친 화면이면 주 화면에서 들어가는 화면은 오른쪽 상세 칸에 연다(사장 261221 "뭐 누르면 우측 화면이 펼쳐지게").
     override func pushViewController(_ viewController: UIViewController, animated: Bool) {
+        if !viewControllers.isEmpty, let duo = duoRoot, duo.isInMain(self), duo.showDetail(viewController) { return }
         if !viewControllers.isEmpty { viewController.hidesBottomBarWhenPushed = true }
         super.pushViewController(viewController, animated: animated)
+    }
+
+    /// 상세 칸 첫 화면에서 뒤로 = 칸 닫기
+    override func popViewController(animated: Bool) -> UIViewController? {
+        if viewControllers.count == 1, let duo = duoRoot, duo.closeDetail(containing: self, animated: animated) { return nil }
+        return super.popViewController(animated: animated)
     }
 
     override func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {

@@ -54,8 +54,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.backgroundColor = Site.background
         window.tintColor = .white
         AuthManager.shared.restore()
-        let admin = AppMode.isAdmin
-        window.rootViewController = DuoRootViewController(primary: admin ? AdminTabBarController() : customer(), makeSecondary: secondaryMaker(admin: admin))
+        window.rootViewController = DuoRootViewController(primary: AppMode.isAdmin ? AdminTabBarController() : customer())
         window.makeKeyAndVisible()
         self.window = window
         if let url = connectionOptions.urlContexts.first?.url ?? connectionOptions.userActivities.first?.webpageURL {
@@ -68,26 +67,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let url = userActivity.webpageURL { open(url) }
     }
 
-    /// 듀오 화면 틀(창 뿌리)과 그 왼쪽(원래) 탭 화면
+    /// 듀오 화면 틀(창 뿌리)과 그 주 화면(탭 화면)
     private var duo: DuoRootViewController? { window?.rootViewController as? DuoRootViewController }
     private var current: UIViewController? { duo?.primary }
-
-    /// 듀오 오른쪽 칸 — 같은 모드의 탭 화면 하나 더(어드민 = 견적함, 고객 = 문의로 시작)
-    private func secondaryMaker(admin: Bool) -> () -> UIViewController {
-        if admin {
-            return {
-                let tabs = AdminTabBarController()
-                tabs.open(Site.url("/admin/quotes", localized: false))
-                return tabs
-            }
-        }
-        return {
-            let tabs = MainTabBarController()
-            tabs.loadViewIfNeeded()
-            tabs.select(.contact)
-            return tabs
-        }
-    }
 
     private func customer() -> MainTabBarController {
         if let customerTabs { return customerTabs }
@@ -147,42 +129,42 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         swapRoot(tabs, admin: false)
     }
 
-    /// 모드 전환 — 듀오 화면 틀은 그대로 두고 두 칸의 탭 화면만 갈아끼운다
+    /// 모드 전환 — 듀오 화면 틀은 그대로 두고 주 화면(탭 화면)만 갈아끼운다
     private func swapRoot(_ controller: UIViewController, admin: Bool) {
         guard let window, let duo else { return }
-        let maker = secondaryMaker(admin: admin)
         UIView.transition(with: window, duration: 0.3, options: [.transitionCrossDissolve, .allowAnimatedContent]) {
-            duo.replace(primary: controller, makeSecondary: maker)
+            duo.replace(primary: controller)
         }
     }
 }
 
-// MARK: - 아이폰 듀오 두 칸(261221 사장 "듀오용으로" · 고른 판 = "두 칸: 각자 탭")
+// MARK: - 아이폰 듀오(261221 사장: "세로형 네비만" · "처음엔 전체 화면이었다가 뭐 누르면 우측 화면(작성·상세)이 펼쳐지게")
 //
-// 창의 맨 뿌리 화면. 평소(접은 바깥 화면 · 다른 아이폰)엔 원래 탭 화면 하나만 꽉 채운다.
-// 듀오를 펼친 안쪽 화면(iOS 27.1+ · 세로로 난 접는 선 = UIView.ReservedRegion .division)이면 접는 선 기준 두 칸.
-//  · 왼쪽 = 원래 탭 화면(primary) — 푸시 누름·링크·모드 전환은 이 칸이 받는다.
-//  · 오른쪽 = 같은 모드의 탭 화면 하나 더(어드민 = 견적함, 고객 = 문의로 시작).
-//  · 탭 막대는 오른쪽 칸 것 하나만(화면 오른쪽 끝 세로 막대) — 왼쪽 칸은 막대를 숨기고 보던 화면을 그대로 둔다(사장 '우측 네비만').
-//  · 칸마다 폰 너비(compact)라 웹·네이티브 화면이 폰 판 그대로 그려진다.
-//  · 접는 선 자리는 비워 둔다(단추·글이 접히는 곳에 걸치지 않게).
-//  · 글쓰기·팝업처럼 전체를 덮는 화면은 누른 칸 안에서만 뜬다(duoFit).
-// 오른쪽 칸은 처음 펼칠 때 만들고, 접으면 떼어 두기만 한다(다시 펼치면 보던 그대로).
+// 창의 맨 뿌리 화면. 주 화면(탭 화면) 하나가 늘 창 전체를 쓴다 — 듀오는 화면 오른쪽 끝 상태줄 띠에 시스템이 탭 막대를
+// 세로 막대로 세운다(접은 바깥 화면 · 펼친 안쪽 화면 모두). 화면 바탕은 끝까지 채우되 단추·글은 그 띠(안전 영역 밖)를 쓰지 않는다.
+// 펼친 안쪽 화면(iOS 27.1+ · 세로 접는 선 = UIView.ReservedRegion .division)에서 주 화면이 무언가 열면(글쓰기·상세·달력 날짜)
+// 접는 선 오른쪽 ~ 세로 띠 앞에 상세 칸이 밀려 나오고, 주 화면 내용은 접는 선 왼쪽으로 좁아진다(안전 영역을 더해서).
+// 상세 칸을 닫으면(✕ · 취소 · 저장 · 첫 화면에서 뒤로 · 다른 탭) 주 화면이 다시 전체로.
+// 접으면 상세 칸이 화면 전체를 덮어(밀어 넣은 화면처럼) 보던 것을 이어 보고, 다시 펴면 오른쪽으로 돌아간다.
+// 주 화면 · 상세 칸 모두 폰 너비(compact) 판으로 그린다. 다른 아이폰은 접는 선이 없어 원래와 똑같다.
 final class DuoRootViewController: UIViewController {
     private(set) var primary: UIViewController
-    private var primaryPane: DuoPaneViewController
-    private var secondaryPane: DuoPaneViewController?
-    private var makeSecondary: () -> UIViewController
-    /// 접는 선 자리 — 두 칸 사이 빈칸(왼쪽 칸 바탕색)
+    private var mainPane: DuoPaneViewController
+    private var detailPane: DuoPaneViewController?
+    /// 상세 칸 자리(잘라 보이기 — 밀려 나오고 들어가는 동안 세로 막대를 덮지 않게)
+    private let detailClip = UIView()
+    /// 접는 선 자리 — 상세 칸이 열렸을 때 두 칸 사이 빈칸(주 화면 바탕색)
     private let seam = UIView()
-    private(set) var isSplit = false
-    /// 마지막에 손댄 칸(그 칸에서 팝업을 띄운다)
+    /// 펼친 안쪽 화면(접는 선 있음)
+    private(set) var isOpen = false
+    private var fold: (left: CGFloat, right: CGFloat)?
+    /// 마지막에 손댄 곳(창 좌표 x) — 펼친 화면에서 팝업을 그쪽 반에 띄운다
+    private var lastTouchX: CGFloat = 0
     private weak var activePane: DuoPaneViewController?
 
-    init(primary: UIViewController, makeSecondary: @escaping () -> UIViewController) {
+    init(primary: UIViewController) {
         self.primary = primary
-        self.primaryPane = DuoPaneViewController(primary)
-        self.makeSecondary = makeSecondary
+        self.mainPane = DuoPaneViewController(primary)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -208,15 +190,21 @@ final class DuoRootViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = Site.background
         seam.isHidden = true
+        detailClip.clipsToBounds = true
+        detailClip.isHidden = true
         view.addSubview(seam)
-        attach(primaryPane)
+        view.addSubview(detailClip)
+        attach(mainPane, in: view, below: seam)
     }
 
-    private func attach(_ pane: DuoPaneViewController) {
+    private func attach(_ pane: DuoPaneViewController, in container: UIView, below: UIView?) {
         addChild(pane)
-        view.insertSubview(pane.view, belowSubview: seam)
+        if let below { container.insertSubview(pane.view, belowSubview: below) } else { container.addSubview(pane.view) }
         pane.didMove(toParent: self)
-        pane.onTouch = { [weak self, weak pane] in self?.activePane = pane }
+        pane.onTouch = { [weak self, weak pane] x in
+            self?.activePane = pane
+            self?.lastTouchX = x
+        }
     }
 
     private func detach(_ pane: DuoPaneViewController?) {
@@ -226,108 +214,221 @@ final class DuoRootViewController: UIViewController {
         pane.removeFromParent()
     }
 
-    /// 모드 전환(고객 ↔ 어드민 · 테마 바꿈) — 두 칸 다 새 화면으로
-    func replace(primary new: UIViewController, makeSecondary: @escaping () -> UIViewController) {
-        (primary as? GlassTabBarController)?.duoHidesBar = false   // 고객 탭은 남겨 두었다 다시 쓰니 막대를 되돌려 둔다
-        detach(primaryPane)
-        detach(secondaryPane)
-        secondaryPane = nil
+    /// 모드 전환(고객 ↔ 어드민 · 테마 바꿈) — 주 화면을 새 탭 화면으로(상세 칸은 닫음)
+    func replace(primary new: UIViewController) {
+        closeDetail(animated: false)
+        setMainInset(0, of: primary)
+        detach(mainPane)
         activePane = nil
         primary = new
-        primaryPane = DuoPaneViewController(new)
-        self.makeSecondary = makeSecondary
-        attach(primaryPane)
-        isSplit = false
+        mainPane = DuoPaneViewController(new)
+        attach(mainPane, in: view, below: seam)
+        mainPane.isSplit = isOpen
         view.setNeedsLayout()
         view.layoutIfNeeded()
         setNeedsStatusBarAppearanceUpdate()
     }
 
-    /// 팝업을 띄울 화면 — 두 칸이면 마지막에 손댄 칸, 아니면 창 전체
-    var popupHost: UIViewController { isSplit ? (activePane ?? primaryPane).presentingHost : self }
+    // MARK: 상세 칸
 
-    override var childForStatusBarStyle: UIViewController? { isSplit ? (secondaryPane ?? primaryPane) : primaryPane }   // 펼치면 상태줄이 오른쪽 칸 위
-    override var childForStatusBarHidden: UIViewController? { childForStatusBarStyle }
-    override var childForHomeIndicatorAutoHidden: UIViewController? { primaryPane }
+    /// 이 화면이 주 화면 칸 안(밀어 넣기·자식으로)인지 — 띄운 화면은 아님
+    func isInMain(_ vc: UIViewController) -> Bool { Self.chain(vc, contains: mainPane) }
+    /// 이 화면이 상세 칸 안(자식으로)인지
+    func isInDetail(_ vc: UIViewController) -> Bool { detailPane.map { Self.chain(vc, contains: $0) } ?? false }
+    var hasDetail: Bool { detailPane != nil }
 
-    private func layoutPanes() {
-        let b = view.bounds
-        // 화면 옆 상태줄 띠(아이폰 듀오: 오른쪽 끝 세로 띠)는 앱 화면이 쓰지 않는다 — 그 띠에 닿으면 시스템이 탭 막대·머리 단추를
-        // 띠로 옮겨 칸 안 단추(칩·달력 끝 줄 등) 위에 얹어 겹쳤다. 비워 두면 탭 막대는 칸 아래 막대로 선다. 보통 아이폰은 좌우 0 이라 그대로.
-        let safe = view.safeAreaInsets
-        let area = CGRect(x: safe.left, y: 0, width: max(0, b.width - safe.left - safe.right), height: b.height)
-        guard let fold = Self.foldSplit(in: view, area: area) else {
-            if isSplit { print("📱 [duo] 한 칸으로 \(Int(b.width))x\(Int(b.height))") }
-            setSplit(false)
-            if #available(iOS 17.0, *) { primaryPane.traitOverrides.remove(UITraitHorizontalSizeClass.self) }
-            primaryPane.view.frame = area
-            view.backgroundColor = primary.view.backgroundColor ?? Site.background
-            seam.isHidden = true
-            if let s = secondaryPane, s.view.superview != nil { s.view.removeFromSuperview() }
-            return
+    private static func chain(_ vc: UIViewController, contains pane: UIViewController) -> Bool {
+        var v: UIViewController? = vc
+        while let c = v {
+            if c === pane { return true }
+            v = c.parent
         }
-        if !isSplit { print("📱 [duo] 두 칸으로 \(Int(b.width))x\(Int(b.height)) 접는 선 \(Int(fold.left))~\(Int(fold.right))") }
-        let s = ensureSecondary()
-        if #available(iOS 17.0, *) {
-            primaryPane.traitOverrides.horizontalSizeClass = .compact
-            s.traitOverrides.horizontalSizeClass = .compact
-        }
-        if s.view.superview == nil { view.insertSubview(s.view, belowSubview: seam) }
-        primaryPane.view.frame = CGRect(x: area.minX, y: 0, width: fold.left - area.minX, height: b.height)
-        s.view.frame = CGRect(x: fold.right, y: 0, width: area.maxX - fold.right, height: b.height)
-        view.backgroundColor = s.content.view.backgroundColor ?? Site.background   // 오른쪽 띠 = 오른쪽 칸 바탕
-        seam.frame = CGRect(x: fold.left, y: 0, width: max(0, fold.right - fold.left), height: b.height)
-        seam.backgroundColor = primary.view.backgroundColor ?? Site.background
-        seam.isHidden = fold.right - fold.left < 0.5
-        setSplit(true)
+        return false
     }
 
-    private func setSplit(_ split: Bool) {
-        guard isSplit != split else { return }
-        isSplit = split
-        (primary as? GlassTabBarController)?.duoHidesBar = split   // 펼치면 왼쪽 칸 막대 숨김 — 오른쪽 세로 막대 하나만
-        primaryPane.isSplit = split
-        secondaryPane?.isSplit = split
+    /// 펼친 화면에서 주 화면이 연 화면(글쓰기·상세)을 오른쪽 상세 칸에. 접힌 화면이면 false(평소처럼 띄우기·밀어 넣기).
+    /// 내비 화면이 아니면 유리 머리를 씌우고 왼쪽에 ✕(닫기)를 단다. 이미 열린 상세 칸이면 내용만 바꿔 끼운다.
+    @discardableResult
+    func showDetail(_ vc: UIViewController) -> Bool {
+        guard isOpen, fold != nil else { return false }
+        let content: UIViewController
+        if vc is UINavigationController {
+            content = vc
+        } else {
+            let nav = GlassNavigationController(rootViewController: vc)
+            let item = vc.navigationItem
+            if item.leftBarButtonItem == nil, item.leftBarButtonItems?.isEmpty ?? true { item.leftBarButtonItem = Self.closeItem(for: nav) }
+            content = nav
+        }
+        let old = detailPane
+        let pane = DuoPaneViewController(content)
+        pane.isSplit = true
+        if #available(iOS 17.0, *) { pane.traitOverrides.horizontalSizeClass = .compact }
+        detailPane = pane
+        attach(pane, in: detailClip, below: nil)
+        activePane = pane
+        let slot = detailSlot()
+        detailClip.frame = slot
+        detailClip.isHidden = false
+        if let old {
+            // 바꿔 끼움 — 새 칸이 살짝 떠오르며 덮고 옛 칸은 뗀다
+            pane.view.frame = detailClip.bounds
+            pane.view.alpha = 0
+            UIView.animate(withDuration: 0.22, animations: { pane.view.alpha = 1 }, completion: { _ in self.detach(old) })
+        } else {
+            // 처음 열림 — 오른쪽에서 밀려 나오고 주 화면 내용은 왼쪽으로 좁아진다
+            pane.view.frame = detailClip.bounds.offsetBy(dx: slot.width, dy: 0)
+            pane.view.layoutIfNeeded()
+            UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.92, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+                pane.view.frame = self.detailClip.bounds
+                self.layoutPanes()
+                self.primary.view.layoutIfNeeded()
+            }
+        }
+        setNeedsStatusBarAppearanceUpdate()
+        return true
+    }
+
+    /// 상세 칸 왼쪽 위 ✕(칸 닫기)
+    static func closeItem(for nav: UINavigationController) -> UIBarButtonItem {
+        let close = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak nav] _ in
+            guard let nav else { return }
+            (OLPopup.keyWindow()?.rootViewController as? DuoRootViewController)?.closeDetail(containing: nav, animated: true)
+        })
+        close.accessibilityLabel = "닫기"
+        return close
+    }
+
+    /// 상세 칸을 닫고 주 화면을 다시 전체로
+    func closeDetail(animated: Bool) {
+        guard let pane = detailPane else { return }
+        detailPane = nil
+        if activePane === pane { activePane = mainPane }
+        pane.view.endEditing(true)
+        guard animated, isOpen else {
+            detach(pane)
+            detailClip.isHidden = true
+            layoutPanes()
+            setNeedsStatusBarAppearanceUpdate()
+            return
+        }
+        UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.beginFromCurrentState]) {
+            pane.view.frame = self.detailClip.bounds.offsetBy(dx: self.detailClip.bounds.width, dy: 0)
+            self.layoutPanes()
+            self.primary.view.layoutIfNeeded()
+        } completion: { _ in
+            self.detach(pane)
+            if self.detailPane == nil { self.detailClip.isHidden = true }
+        }
         setNeedsStatusBarAppearanceUpdate()
     }
 
-    private func ensureSecondary() -> DuoPaneViewController {
-        if let s = secondaryPane { return s }
-        let s = DuoPaneViewController(makeSecondary())
-        secondaryPane = s
-        attach(s)
-        return s
+    /// 이 화면이 상세 칸 안이면 칸을 닫고 true(글쓰기 취소·저장, 첫 화면에서 뒤로)
+    @discardableResult
+    func closeDetail(containing vc: UIViewController, animated: Bool) -> Bool {
+        guard isInDetail(vc) else { return false }
+        closeDetail(animated: animated)
+        return true
     }
 
-    /// 두 칸으로 나눌 자리(접는 선 왼쪽 끝 · 오른쪽 끝) — 아이폰이고, iOS 27.1+ 에서 세로로 난 접는 선이 있고, 양쪽이 폰 너비(320+)일 때만.
+    /// 상세 칸 자리 — 펼친 화면: 접는 선 오른쪽 ~ 세로 띠 앞 · 접힌 화면: 화면 전체(밀어 넣은 화면처럼)
+    private func detailSlot() -> CGRect {
+        let b = view.bounds
+        guard isOpen, let fold else { return b }
+        return CGRect(x: fold.right, y: 0, width: max(0, b.width - view.safeAreaInsets.right - fold.right), height: b.height)
+    }
+
+    // MARK: 팝업 · 상태줄
+
+    /// 팝업을 띄울 화면 — 마지막에 손댄 칸(그 칸 안에서 뜸)
+    var popupHost: UIViewController { (activePane ?? detailPane ?? mainPane).presentingHost }
+
+    /// 펼친 화면에서 주 화면이 띄우는 팝업을 접는 선 한쪽 반 안에 — 상세 칸이 열려 있으면 왼쪽, 아니면 마지막에 손댄 쪽
+    func popupInsets(for pane: DuoPaneViewController) -> UIEdgeInsets {
+        guard pane === mainPane, isOpen, let fold else { return .zero }
+        let b = view.bounds, s = view.safeAreaInsets
+        let left = detailPane != nil || lastTouchX < (fold.left + fold.right) / 2
+        return left ? UIEdgeInsets(top: 0, left: 0, bottom: 0, right: max(0, b.width - fold.left - s.right))
+                    : UIEdgeInsets(top: 0, left: max(0, fold.right - s.left), bottom: 0, right: 0)
+    }
+
+    private var statusOwner: UIViewController { (!isOpen && detailPane != nil) ? detailPane! : mainPane }
+    override var childForStatusBarStyle: UIViewController? { statusOwner }
+    override var childForStatusBarHidden: UIViewController? { statusOwner }
+    override var childForHomeIndicatorAutoHidden: UIViewController? { mainPane }
+
+    // MARK: 배치
+
+    private func layoutPanes() {
+        let b = view.bounds
+        mainPane.view.frame = b
+        let f = Self.foldSplit(in: view)
+        if (f != nil) != isOpen { print("📱 [duo] \(f != nil ? "펼침" : "접음") \(Int(b.width))x\(Int(b.height))") }
+        fold = f
+        if isOpen != (f != nil) {
+            isOpen = f != nil
+            mainPane.isSplit = isOpen
+            detailPane?.isSplit = isOpen
+            if #available(iOS 17.0, *) {
+                if isOpen { mainPane.traitOverrides.horizontalSizeClass = .compact } else { mainPane.traitOverrides.remove(UITraitHorizontalSizeClass.self) }
+            }
+            setNeedsStatusBarAppearanceUpdate()
+        }
+        if detailPane != nil {
+            let slot = detailSlot()
+            if detailClip.frame != slot { detailClip.frame = slot }
+            detailPane?.view.frame = detailClip.bounds
+        }
+        // 상세 칸이 열리면 주 화면 내용은 접는 선 왼쪽까지만(안전 영역을 더한다 — 바탕은 그대로 끝까지)
+        var inset: CGFloat = 0
+        if let f, detailPane != nil { inset = max(0, b.width - f.left - view.safeAreaInsets.right) }
+        setMainInset(inset, of: primary)
+        if let f, detailPane != nil, f.right - f.left > 0.5 {
+            seam.frame = CGRect(x: f.left, y: 0, width: f.right - f.left, height: b.height)
+            seam.backgroundColor = primary.view.backgroundColor ?? Site.background
+            seam.isHidden = false
+        } else {
+            seam.isHidden = true
+        }
+    }
+
+    /// 주 화면의 탭 화면마다 오른쪽 안전 영역을 더한다(탭 막대 자체는 건드리지 않음)
+    private func setMainInset(_ inset: CGFloat, of root: UIViewController) {
+        let targets = (root as? UITabBarController)?.viewControllers ?? [root]
+        for vc in targets where vc.additionalSafeAreaInsets.right != inset { vc.additionalSafeAreaInsets.right = inset }
+    }
+
+    /// 접는 선 자리(왼쪽 끝 · 오른쪽 끝) — 아이폰이고, iOS 27.1+ 에서 세로로 난 접는 선이 있고, 양쪽이 폰 너비(320+)일 때만.
     /// 접는 선 영역이 꺼져 있으면(펼쳐 평평하게 둔 때 등) 그 가운데를 칸 경계로 쓰고 틈은 두지 않는다. (원라인 앱 듀오와 같은 판정)
-    static func foldSplit(in view: UIView, area: CGRect) -> (left: CGFloat, right: CGFloat)? {
+    static func foldSplit(in view: UIView) -> (left: CGFloat, right: CGFloat)? {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
         guard #available(iOS 27.1, *) else { return nil }
         let b = view.bounds
         guard b.width >= 640, b.width > b.height else { return nil }
         let regions = view.reservedRegions(kind: .division, options: .includeInactive)
-        // 세로로 긴 접는 선(화면 높이의 절반 이상) — 가로로 눕힌 접는 선이면 두 칸으로 안 나눈다
+        // 세로로 긴 접는 선(화면 높이의 절반 이상) — 가로로 눕힌 접는 선이면 나누지 않는다
         let vertical = regions.filter { $0.frame.height >= b.height * 0.5 && $0.frame.width < b.width * 0.3 }
         guard let r = vertical.first(where: { $0.isActive }) ?? vertical.first else { return nil }
         var left = r.frame.minX, right = r.frame.maxX
         if !r.isActive { left = r.frame.midX; right = r.frame.midX }
         left = max(0, floor(left)); right = min(b.width, ceil(right))
-        guard left - area.minX >= 320, area.maxX - right >= 320 else { return nil }
+        guard left >= 320, b.width - view.safeAreaInsets.right - right >= 320 else { return nil }
         return (left, right)
     }
 }
 
-/// 듀오 칸 하나. 칸 안에서 띄우는 화면(글쓰기·팝업)이 이 칸만 덮도록, 안쪽 표시 기준(contextHost)을 하나 더 둔다.
+/// 듀오 칸 하나(주 화면 · 상세 칸). 칸 안에서 띄우는 화면(글쓰기·팝업)이 이 칸만 덮도록, 안쪽 표시 기준(contextHost)을 하나 더 둔다.
 /// UIKit 은 '이 칸에서 덮기(over current context)' 화면을 표시 기준 뷰의 부모 뷰에 붙인다 → 부모 = 이 칸 뷰라
-/// 띄운 화면도 칸과 함께 접히고(떼임) 펴지며(붙음) 칸 크기를 따라간다. (표시 기준을 칸 자체로 두면 틀 뷰에 붙어 접었다 펴면 칸 밑에 깔림)
+/// 띄운 화면도 칸과 함께 움직이고 칸 크기를 따라간다. (표시 기준을 칸 자체로 두면 틀 뷰에 붙어 칸 밑에 깔림)
 final class DuoPaneViewController: UIViewController {
     let content: UIViewController
     private let contextHost = ContextHost()
     /// 이 칸 안에서 무언가를 띄울 때의 기준 화면
     var presentingHost: UIViewController { contextHost }
+    /// 펼친 화면이면 덮는 화면을 칸 안에서 띄운다(duoFit)
     var isSplit = false
-    var onTouch: (() -> Void)?
+    /// 칸 안을 누름(창 좌표 x)
+    var onTouch: ((CGFloat) -> Void)?
 
     init(_ content: UIViewController) {
         self.content = content
@@ -339,7 +440,7 @@ final class DuoPaneViewController: UIViewController {
 
     override func loadView() {
         let v = TouchView()
-        v.onTouch = { [weak self] in self?.onTouch?() }
+        v.onTouch = { [weak self] x in self?.onTouch?(x) }
         view = v
     }
 
@@ -383,16 +484,19 @@ final class DuoPaneViewController: UIViewController {
 
     /// 칸 안을 누르면 '마지막에 손댄 칸'으로
     private final class TouchView: UIView {
-        var onTouch: (() -> Void)?
+        var onTouch: ((CGFloat) -> Void)?
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
             let hit = super.hitTest(point, with: event)
-            if hit != nil, event?.type == .touches { onTouch?() }
+            if hit != nil, event?.type == .touches { onTouch?(convert(point, to: nil).x) }
             return hit
         }
     }
 }
 
 extension UIViewController {
+    /// 창 뿌리 듀오 틀
+    var duoRoot: DuoRootViewController? { (viewIfLoaded?.window ?? OLPopup.keyWindow())?.rootViewController as? DuoRootViewController }
+
     /// 이 화면이 든 듀오 칸(칸 안에 띄운 화면이면 그 칸)
     var duoPane: DuoPaneViewController? {
         var v: UIViewController? = self
@@ -403,17 +507,41 @@ extension UIViewController {
         return nil
     }
 
-    /// 두 칸일 때 전체를 덮는 화면(글쓰기·팝업)을 이 칸 안에서만 띄우게 바꾼다. 띄우기 직전에 부른다.
+    /// 펼친 화면에서 덮는 화면(팝업 등)을 이 칸 안에서만 띄우게 바꾼다. 띄우기 직전에 부른다.
+    /// 주 화면에서 띄우는 팝업은 접는 선 한쪽 반 안에(가운데 접는 선에 걸치지 않게).
     func duoFit(_ presented: UIViewController) {
         guard let pane = duoPane, pane.isSplit else { return }
         // 칸 안에 띄운 화면 위에 또 띄우면 = 그 화면 안에서
         var root: UIViewController = self
         while let p = root.parent, !(root is DuoPaneViewController) { root = p }
         if root !== pane { root.definesPresentationContext = true }
-        // 칸 위에 덮기(over) — 아래 칸 화면을 떼지 않아 접었다 펴도 그대로. 시트(.pageSheet 등)·사파리는 시스템 판 그대로 둔다(사파리를 칸에 넣으면 위 막대가 비치고 닫기 단추 자리가 어긋남).
+        // 칸 위에 덮기(over) — 아래 칸 화면을 떼지 않는다. 시트(.pageSheet 등)·사파리는 시스템 판 그대로 둔다(사파리를 칸에 넣으면 위 막대가 비치고 닫기 단추 자리가 어긋남).
         switch presented.modalPresentationStyle {
-        case .fullScreen, .overFullScreen: presented.modalPresentationStyle = .overCurrentContext
+        case .fullScreen, .overFullScreen:
+            presented.modalPresentationStyle = .overCurrentContext
+            if root === pane, let insets = duoRoot?.popupInsets(for: pane), insets != .zero { presented.additionalSafeAreaInsets = insets }
         default: break
         }
+    }
+
+    /// 글쓰기·상세 띄우기 — 펼친 듀오에서 주 화면이 열면 오른쪽 상세 칸에, 그 밖은 평소처럼 맨 위 화면에서 띄움(상세 칸 안이면 그 칸 안에서).
+    func duoPresent(_ vc: UIViewController) {
+        if let duo = duoRoot, duo.isInMain(self), presentedViewController == nil, duo.showDetail(vc) { return }
+        var top: UIViewController = self
+        while let next = top.presentedViewController { top = next }
+        top.duoFit(vc)
+        top.present(vc, animated: true)
+    }
+
+    /// 듀오 상세 칸 첫 화면이면 왼쪽 위 ✕ — 왼쪽 단추를 스스로 고치는 화면(웹)이 비울 때 대신 넣는다
+    func duoCloseItem() -> UIBarButtonItem? {
+        guard let nav = navigationController, nav.viewControllers.first === self, let duo = duoRoot, duo.isInDetail(nav) else { return nil }
+        return DuoRootViewController.closeItem(for: nav)
+    }
+
+    /// 상세 칸 안의 글쓰기면 칸을 닫는다(dismiss 대신) — 닫았으면 true
+    func duoCloseIfDetail(animated: Bool) -> Bool {
+        guard presentedViewController == nil, let duo = duoRoot else { return false }
+        return duo.closeDetail(containing: self, animated: animated)
     }
 }

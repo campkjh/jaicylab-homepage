@@ -290,14 +290,14 @@ final class AdminLookSheet: UIViewController {
         indicatorX = indicator.centerXAnchor.constraint(equalTo: themeTab.centerXAnchor)
         NSLayoutConstraint.activate([
             title.topAnchor.constraint(equalTo: view.topAnchor, constant: 26),
-            title.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            title.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             tabs.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 14),
-            tabs.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            tabs.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tabs.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            tabs.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             tabs.heightAnchor.constraint(equalToConstant: 46),
             hairline.topAnchor.constraint(equalTo: tabs.bottomAnchor),
-            hairline.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hairline.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hairline.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            hairline.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             hairline.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
             indicator.bottomAnchor.constraint(equalTo: hairline.bottomAnchor),
             indicator.widthAnchor.constraint(equalToConstant: 64),
@@ -308,8 +308,8 @@ final class AdminLookSheet: UIViewController {
             scroll.alwaysBounceVertical = true
             NSLayoutConstraint.activate([
                 scroll.topAnchor.constraint(equalTo: hairline.bottomAnchor),
-                scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+                scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
                 scroll.bottomAnchor.constraint(equalTo: bottom.topAnchor),
             ])
         }
@@ -332,8 +332,8 @@ final class AdminLookSheet: UIViewController {
         applyButton.addAction(UIAction { [weak self] _ in self?.apply() }, for: .touchUpInside)
         bar.addSubview(applyButton)
         NSLayoutConstraint.activate([
-            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             bar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             line.topAnchor.constraint(equalTo: bar.topAnchor),
             line.leadingAnchor.constraint(equalTo: bar.leadingAnchor),

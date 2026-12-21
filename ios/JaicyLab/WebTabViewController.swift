@@ -298,8 +298,8 @@ final class WebTabViewController: UIViewController, Reselectable {
             let back = UIBarButtonItem(image: UIImage(systemName: "chevron.backward"), style: .plain, target: self, action: #selector(goBack))
             back.accessibilityLabel = "뒤로"
             navigationItem.leftBarButtonItem = back
-        } else {
-            navigationItem.leftBarButtonItem = nil
+        } else if navigationItem.leftBarButtonItem?.accessibilityLabel != "닫기" {
+            navigationItem.leftBarButtonItem = duoCloseItem()   // 듀오 상세 칸 첫 화면이면 ✕(칸 닫기)
         }
     }
 

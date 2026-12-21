@@ -748,13 +748,19 @@ final class AdmCardSegment: UIView {
         let extra = AdmMetric.cardRadius * 2
         let top: CGFloat = first ? 0 : -extra
         let bottom: CGFloat = last ? 0 : extra
-        card.frame = CGRect(x: AdmMetric.side, y: top, width: bounds.width - AdmMetric.side * 2, height: bounds.height - top + bottom)
+        let sl = safeAreaInsets.left, sr = safeAreaInsets.right   // 듀오 세로 막대 띠 · 상세 칸 자리를 피함
+        card.frame = CGRect(x: AdmMetric.side + sl, y: top, width: bounds.width - AdmMetric.side * 2 - sl - sr, height: bounds.height - top + bottom)
         let dark = traitCollection.userInterfaceStyle == .dark
         card.layer.borderWidth = dark ? 1 : 0
         card.layer.borderColor = AdmTheme.line.resolvedColor(with: traitCollection).cgColor
         let hair = 1 / max(1, traitCollection.displayScale)
         separator.isHidden = last
-        separator.frame = CGRect(x: AdmMetric.inset, y: bounds.height - hair, width: bounds.width - AdmMetric.inset * 2, height: hair)
+        separator.frame = CGRect(x: AdmMetric.inset + sl, y: bounds.height - hair, width: bounds.width - AdmMetric.inset * 2 - sl - sr, height: hair)
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
     }
 }
 
