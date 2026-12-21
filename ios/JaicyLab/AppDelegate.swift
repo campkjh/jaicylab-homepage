@@ -252,11 +252,16 @@ final class DuoRootViewController: UIViewController {
 
     private func layoutPanes() {
         let b = view.bounds
-        guard let fold = Self.foldSplit(in: view) else {
+        // 화면 옆 상태줄 띠(아이폰 듀오: 오른쪽 끝 세로 띠)는 앱 화면이 쓰지 않는다 — 그 띠에 닿으면 시스템이 탭 막대·머리 단추를
+        // 띠로 옮겨 칸 안 단추(칩·달력 끝 줄 등) 위에 얹어 겹쳤다. 비워 두면 탭 막대는 칸 아래 막대로 선다. 보통 아이폰은 좌우 0 이라 그대로.
+        let safe = view.safeAreaInsets
+        let area = CGRect(x: safe.left, y: 0, width: max(0, b.width - safe.left - safe.right), height: b.height)
+        guard let fold = Self.foldSplit(in: view, area: area) else {
             if isSplit { print("📱 [duo] 한 칸으로 \(Int(b.width))x\(Int(b.height))") }
             setSplit(false)
             if #available(iOS 17.0, *) { primaryPane.traitOverrides.remove(UITraitHorizontalSizeClass.self) }
-            primaryPane.view.frame = b
+            primaryPane.view.frame = area
+            view.backgroundColor = primary.view.backgroundColor ?? Site.background
             seam.isHidden = true
             if let s = secondaryPane, s.view.superview != nil { s.view.removeFromSuperview() }
             return
@@ -268,8 +273,9 @@ final class DuoRootViewController: UIViewController {
             s.traitOverrides.horizontalSizeClass = .compact
         }
         if s.view.superview == nil { view.insertSubview(s.view, belowSubview: seam) }
-        primaryPane.view.frame = CGRect(x: 0, y: 0, width: fold.left, height: b.height)
-        s.view.frame = CGRect(x: fold.right, y: 0, width: b.width - fold.right, height: b.height)
+        primaryPane.view.frame = CGRect(x: area.minX, y: 0, width: fold.left - area.minX, height: b.height)
+        s.view.frame = CGRect(x: fold.right, y: 0, width: area.maxX - fold.right, height: b.height)
+        view.backgroundColor = s.content.view.backgroundColor ?? Site.background   // 오른쪽 띠 = 오른쪽 칸 바탕
         seam.frame = CGRect(x: fold.left, y: 0, width: max(0, fold.right - fold.left), height: b.height)
         seam.backgroundColor = primary.view.backgroundColor ?? Site.background
         seam.isHidden = fold.right - fold.left < 0.5
@@ -295,7 +301,7 @@ final class DuoRootViewController: UIViewController {
 
     /// 두 칸으로 나눌 자리(접는 선 왼쪽 끝 · 오른쪽 끝) — 아이폰이고, iOS 27.1+ 에서 세로로 난 접는 선이 있고, 양쪽이 폰 너비(320+)일 때만.
     /// 접는 선 영역이 꺼져 있으면(펼쳐 평평하게 둔 때 등) 그 가운데를 칸 경계로 쓰고 틈은 두지 않는다. (원라인 앱 듀오와 같은 판정)
-    static func foldSplit(in view: UIView) -> (left: CGFloat, right: CGFloat)? {
+    static func foldSplit(in view: UIView, area: CGRect) -> (left: CGFloat, right: CGFloat)? {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
         guard #available(iOS 27.1, *) else { return nil }
         let b = view.bounds
@@ -307,7 +313,7 @@ final class DuoRootViewController: UIViewController {
         var left = r.frame.minX, right = r.frame.maxX
         if !r.isActive { left = r.frame.midX; right = r.frame.midX }
         left = max(0, floor(left)); right = min(b.width, ceil(right))
-        guard left >= 320, b.width - right >= 320 else { return nil }
+        guard left - area.minX >= 320, area.maxX - right >= 320 else { return nil }
         return (left, right)
     }
 }
