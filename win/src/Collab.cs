@@ -176,7 +176,7 @@ namespace JaicyDesk
             var when = U.Cols(0, U.Txt(j["updatedAt"].Text == null ? "" : When(j["updatedAt"].Str) + " 고침", 13, Look.W5, C.Muted), U.Space()).Hi(38);
             if (_edit)
             {
-                Tap save = null; Buttons(U.Btn("취소", () => { _edit = false; _body = null; System.Windows.Input.Keyboard.ClearFocus(); Draw(); }), save = U.Btn("저장", () => { save.Off(true); Send("PUT", P("handover"), Make.D("client", _client, "body", _body.Value), x => { _edit = false; _body = null; First = true; }, () => save.Off(false)); }));
+                Tap save = null; Buttons(U.Btn("취소", () => { _edit = false; _body = null; U.Blur(); Draw(); }), save = U.Btn("저장", () => { save.Off(true); Send("PUT", P("handover"), Make.D("client", _client, "body", _body.Value), x => { _edit = false; _body = null; First = true; }, () => save.Off(false)); }));
                 if (_body == null) { _body = new Field(text, "", true, 520); Main(new VBox(0, when, _body)); } // 쓰는 중에는 갈아 끼우지 않는다
                 return;
             }
@@ -184,8 +184,8 @@ namespace JaicyDesk
             {
                 var to = Files.SaveAs(name + " 인수인계.md", "마크다운|*.md"); if (to == null) return;
                 try { File.WriteAllText(to, text, new UTF8Encoding(false)); Shell.Now.Say("저장했어요"); } catch (Exception) { Shell.Now.Say("저장하지 못했어요.", true); }
-            }), _staff ? U.Btn("고치기", () => { _edit = true; _body = null; Draw(); _body.Box.Focus(); }) : null);
-            Main(new VBox(0, when, text.Length == 0 ? U.Empty("인수인계 글이 없어요") : Markdown.View(text)));
+            }), _staff ? U.Btn("고치기", () => { _edit = true; _body = null; Draw(); U.Later(.05, () => _body?.Box.Focus()); }) : null);
+            Main(new VBox(10, when, text.Length == 0 ? U.Empty("인수인계 글이 없어요") : Markdown.View(text)));
         }
 
         // ─────────── 상세

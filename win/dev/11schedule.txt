@@ -6,14 +6,16 @@ wait 1200
 shot 06-일정-상세
 key esc
 click 새 일정
-has 추가
-wait 700
+wait 900
 type 시험 일정
-shot 07-새-일정
-click 추가
+key enter
 has 시험 일정
-shot 08-일정-추가됨
+shot 07-새-일정
+key esc
+drag 시험 일정 -> 2026년 12월 22일 (화)
+shot 08-일정-끌어-옮김
 click 시험 일정
+has 2026년 12월 22일 (화)
 click 일정 삭제
 has 삭제
 shot 09-삭제-확인
@@ -23,7 +25,7 @@ click 식단
 wait 900
 shot 10-식단
 key esc
-click 휴가
+click 휴가@2
 wait 1500
 shot 11-휴가
 key esc
@@ -32,6 +34,10 @@ wait 900
 shot 12-다음-달
 click 오늘
 wait 600
+click 견적서 보내기
+wait 700
+shot 12-타임라인-고치기
+key esc
 wheel -120
 wait 900
 shot 13-휠로-넘김

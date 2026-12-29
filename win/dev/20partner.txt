@@ -19,7 +19,7 @@ shot 52-파트너-캘린더
 click 전달 회의
 wait 900
 shot 53-파트너-남의-일정
-no 저장
+no 일정 삭제
 key esc
 click 중간 점검
 has 저장

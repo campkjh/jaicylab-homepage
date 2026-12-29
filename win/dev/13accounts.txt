@@ -11,6 +11,14 @@ click 새 계정
 wait 900
 shot 24-새-계정
 key esc
+click 칸:아이디@2
+type newone
+click 칸:비밀번호@2
+type Sample-7
+click 추가
+has newone
+shot 24-계정-추가됨
+key esc
 click 연락처
 wait 1000
 shot 25-연락처

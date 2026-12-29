@@ -320,6 +320,8 @@ namespace JaicyDesk
         }
         public static void Later(double sec, Action f) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(sec) }; t.Tick += (s, e) => { t.Stop(); f(); }; t.Start(); }
         public static bool Has(string all, string q) => all.IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0;
+        /// <summary>글 칸에서 손을 뗀다 — 아무 데도 두지 않으면 창이 자판을 못 받으므로 바탕에 둔다</summary>
+        public static void Blur() { if (Shell.Now?.Rest is UIElement r && r.IsVisible) Keyboard.Focus(r); else Keyboard.ClearFocus(); }
         public static T Up<T>(DependencyObject d) where T : class
         {
             while (d != null && !(d is T)) d = d is Visual ? VisualTreeHelper.GetParent(d) ?? LogicalTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
@@ -466,7 +468,7 @@ namespace JaicyDesk
                 _wait.Stop(); _wait.Interval = TimeSpan.FromMilliseconds(multi ? 800 : 700); _wait.Start();
             };
             _wait.Tick += (s, e) => { if (Menus.Up == 0) Flush(); };
-            if (!multi) Box.KeyDown += (s, e) => { if (e.Key != Key.Enter) return; e.Handled = true; Flush(); if (Submit != null) Submit(); else if (Save != null) Keyboard.ClearFocus(); };
+            if (!multi) Box.KeyDown += (s, e) => { if (e.Key != Key.Enter) return; e.Handled = true; Flush(); if (Submit != null) Submit(); else if (Save != null) U.Blur(); };
             Unloaded += (s, e) => Flush();
         }
         string Clean => _number ? new string(Box.Text.Where(char.IsDigit).Take(12).ToArray()) : Box.Text.Trim();
@@ -672,9 +674,9 @@ namespace JaicyDesk
         {
             var face = new Border { CornerRadius = new CornerRadius(12), Margin = new Thickness(-8, 0, -8, 0), Background = fresh ? C.BrandSoft : C.None };
             var row = new Border { Height = height, Background = C.None, Child = U.Layers(face, U.Under(Line(cells))) };
-            if (key != null) _faces[key] = face;
+            if (key != null) _faces[key] = face; if (fresh) _marked.Add(face);
             row.MouseEnter += (s, e) => { if (_on != key || key == null) face.Background = C.Hover; };
-            row.MouseLeave += (s, e) => face.Background = _on == key && key != null ? C.On : C.None;
+            row.MouseLeave += (s, e) => face.Background = _on == key && key != null ? C.On : Rest(face);
             if (act != null) { row.Cursor = Cursors.Hand; row.MouseLeftButtonUp += (s, e) => { if (!e.Handled) act(); }; }
             if (menu != null) row.Menu(menu);
             Children.Add(row.Rise(_rows.Count - 2 < 17 && Fresh ? _rows.Count - 2 : 99));
@@ -682,6 +684,8 @@ namespace JaicyDesk
         }
         /// <summary>처음 뜨는 표인가(차례로 나타나는 움직임)</summary>
         public bool Fresh;
-        public void Select(string key) { _on = key; foreach (var f in _faces) f.Value.Background = f.Key == key ? C.On : C.None; }
+        readonly HashSet<Border> _marked = new HashSet<Border>();
+        Brush Rest(Border f) => _marked.Contains(f) ? C.BrandSoft : C.None;
+        public void Select(string key) { _on = key; foreach (var f in _faces) f.Value.Background = f.Key == key ? C.On : Rest(f.Value); }
     }
 }

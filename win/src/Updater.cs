@@ -122,7 +122,7 @@ namespace JaicyDesk
                         if (f.Length != r.Size || await Task.Run(() => Hash(f)) != r.Sha) why = bad;
                         else using (Process.Start(new ProcessStartInfo(file, "/SILENT /SUPPRESSMSGBOXES /NORESTART") { UseShellExecute = false, WorkingDirectory = dir })) { }
                     }
-                    if (why == null) { System.Windows.Input.Keyboard.ClearFocus(); U.Later(.4, () => Application.Current.Shutdown()); return; }
+                    if (why == null) { U.Blur(); U.Later(.4, () => Application.Current.Shutdown()); return; }
                 }
             }
             catch (Exception e) { Home.Log("업데이트 못 함 " + e.GetType().Name); why = e is IOException || e is UnauthorizedAccessException ? "새 버전을 저장하지 못했어요. 디스크 자리를 확인해 주세요." : lost; }

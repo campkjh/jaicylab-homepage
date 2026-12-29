@@ -5,13 +5,17 @@ shot 14-프로젝트
 click 수강 신청 앱
 wait 900
 shot 15-프로젝트-상세
+click 칸:할 일
+type 글자 확인
+key enter
+has 글자 확인
 key esc
 click 새 프로젝트
 wait 900
 shot 16-새-프로젝트
 key esc
 click 견적함
-has 가상 의원
+has 가상 의원 홈페이지
 shot 17-견적함
 click ~가상 의원
 wait 900
@@ -28,4 +32,15 @@ said 복사
 key esc
 click 새 문구
 wait 900
+click 칸:제목
+type 시험 문구
+click 칸:내용@2
+type 지어낸 내용
 shot 21-새-문구
+click 추가
+has 시험 문구
+click 카톡
+has 홍길동
+click 홍길동
+wait 900
+shot 21-카톡-정리

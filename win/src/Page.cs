@@ -225,7 +225,7 @@ namespace JaicyDesk
         public void Toggle(string key) { if (OpenKey == key) Shut(); else Open(key); }
         public void Open(string key)
         {
-            if (OpenKey != null) Keyboard.ClearFocus();
+            if (OpenKey != null) U.Blur();
             var was = OpenKey;
             OpenKey = key;
             _now = null; _latePane = false;
@@ -239,7 +239,7 @@ namespace JaicyDesk
         public void Shut()
         {
             if (OpenKey == null) return;
-            Keyboard.ClearFocus();
+            U.Blur();
             OpenKey = null; _now = null; _latePane = false;
             Picked(null);
             var a = U.To(0, .34, _pane.ActualWidth); a.Completed += (s, e) => { if (OpenKey == null) { _pane.Child = null; Fold(); } };

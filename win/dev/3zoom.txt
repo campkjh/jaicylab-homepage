@@ -1,8 +1,8 @@
-size 1250 700
+size 1250 680
 click 스케줄
-has 주간 회의
+has 김하나 휴가
 shot 70-150퍼센트-스케줄
-click 주간 회의
+click 3개 더
 wait 900
 shot 71-150퍼센트-상세
 key esc

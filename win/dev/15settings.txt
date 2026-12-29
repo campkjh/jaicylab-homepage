@@ -5,3 +5,20 @@ shot 29-설정
 click 업데이트 확인
 said 최신
 shot 30-업데이트-확인
+click 팀원 승인
+has 박세모
+shot 30-설정-팀원
+click 승인
+wait 700
+click 일정 카테고리
+wait 700
+shot 30-설정-카테고리
+click 타임라인 태그
+wait 700
+shot 30-설정-태그
+click 계정 종류
+wait 700
+shot 30-설정-계정-종류
+click 접속 기록
+wait 1200
+shot 30-설정-접속

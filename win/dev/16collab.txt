@@ -48,10 +48,10 @@ key esc
 click 인수인계
 has ~켜는 차례
 shot 40-협업-인수인계
-fake {OUT}\sample-handover.md
+fake {OUT}\sample
 click 파일 받기
 said 저장했어요
-file {OUT}\sample-handover.md
+file {OUT}\sample-가나다 스튜디오 인수인계.md
 fake
 click 고치기
 wait 900

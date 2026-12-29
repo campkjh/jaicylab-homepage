@@ -115,7 +115,7 @@ namespace JaicyDesk
                 _c = j["contract"]; foreach (var a in _calc.ToList()) a(); Head2(); Redraw(); Paper1();
             }
         }
-        void Settled(Action work) { System.Windows.Input.Keyboard.ClearFocus(); Dispatcher.BeginInvoke(new Action(async () => { await _chain; work(); }), System.Windows.Threading.DispatcherPriority.Background); }
+        void Settled(Action work) { U.Blur(); Dispatcher.BeginInvoke(new Action(async () => { await _chain; work(); }), System.Windows.Threading.DispatcherPriority.Background); }
 
         void Head2()
         {

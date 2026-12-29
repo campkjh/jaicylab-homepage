@@ -38,7 +38,8 @@ namespace JaicyDesk
         /// <summary>다른 화면에서 열어 달라고 한 것</summary>
         public int OpenProject; public string OpenDay; public bool OpenLeave;
 
-        readonly Grid _root = new Grid(), _host = new Grid(), _over = new Grid(), _toast = new Grid { IsHitTestVisible = true };
+        readonly Grid _root = new Grid { Focusable = true, FocusVisualStyle = null }, _host = new Grid(), _over = new Grid(), _toast = new Grid { IsHitTestVisible = true };
+        public UIElement Rest => _root;
         readonly Border _side = new Border();
         readonly DispatcherTimer _live = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         Tap _max;
@@ -63,14 +64,20 @@ namespace JaicyDesk
             void Edge() { _root.Margin = WindowState == WindowState.Maximized ? new Thickness(SystemParameters.WindowResizeBorderThickness.Left + 3) : new Thickness(0); ((Path)_max.Face.Child).Data = Geometry.Parse(WindowState == WindowState.Maximized ? "M2.5,0.5 L9.5,0.5 L9.5,7.5 M0.5,2.5 L7.5,2.5 L7.5,9.5 L0.5,9.5 Z" : "M0.5,0.5 L9.5,0.5 L9.5,9.5 L0.5,9.5 Z"); }
             StateChanged += (s, e) => Edge();
             Edge();
-            Closing += (s, e) => { Keyboard.ClearFocus(); var b = RestoreBounds; if (!b.IsEmpty) { Prefs.Set("width", b.Width); Prefs.Set("height", b.Height); } Prefs.Set("max", WindowState == WindowState.Maximized); };
+            Closing += (s, e) => { U.Blur(); var b = RestoreBounds; if (!b.IsEmpty) { Prefs.Set("width", b.Width); Prefs.Set("height", b.Height); } Prefs.Set("max", WindowState == WindowState.Maximized); };
             PreviewKeyDown += Keys;
-            PreviewMouseDown += (s, e) => { if (Up(e.OriginalSource) == null && (Keyboard.FocusedElement is TextBoxBase || Keyboard.FocusedElement is PasswordBox)) Dispatcher.BeginInvoke(new Action(() => { if (!(Mouse.DirectlyOver is DependencyObject d) || Up(d) == null) Keyboard.ClearFocus(); }), DispatcherPriority.Input); };
+            PreviewMouseDown += (s, e) =>
+            {
+                if (Up(e.OriginalSource) != null || !Typing) return;
+                // 단추를 눌렀으면 자판은 이미 그 단추로 갔다 — 거기서 또 빼앗으면 누른 것이 풀린다
+                Dispatcher.BeginInvoke(new Action(() => { if (Typing) U.Blur(); }), DispatcherPriority.Input);
+            };
             _live.Tick += async (s, e) => { _live.Stop(); await Pulse(); Pace(); };
             Activated += (s, e) => { if (Ready && _live.IsEnabled) Pace(1); };
             Loaded += async (s, e) => { if (Vault.Token == null) Login(); else { _host.Children.Clear(); _host.Children.Add(U.Loading()); await Enter(); } };
             Updater.Changed += () => { if (Ready) Side(); };
         }
+        static bool Typing => Keyboard.FocusedElement is TextBoxBase || Keyboard.FocusedElement is PasswordBox;
         /// <summary>누른 곳이 글 칸 안인가 — 비밀번호 칸은 TextBoxBase 가 아니라 따로 본다</summary>
         static System.Windows.Controls.Control Up(object o) => o is DependencyObject d ? (System.Windows.Controls.Control)U.Up<TextBoxBase>(d) ?? (System.Windows.Controls.Control)U.Up<Secret>(d)?.Box ?? U.Up<Field>(d)?.Box : null;
 
@@ -229,7 +236,7 @@ namespace JaicyDesk
         {
             var spot = Spots.FirstOrDefault(x => x.Id == id);
             if (spot == null || _body == null) return;
-            Keyboard.ClearFocus();
+            U.Blur();
             if (At == id && Page != null) { Page.Arrive(); return; }
             At = id;
             Prefs.Set("page", id);
@@ -239,7 +246,7 @@ namespace JaicyDesk
         /// <summary>같은 메뉴 안에서 판만 바꾼다(계약서 목록 ↔ 한 건)</summary>
         public void Swap(Page p)
         {
-            Keyboard.ClearFocus();
+            U.Blur();
             Page = p;
             _body.Children.Clear();
             _body.Children.Add(p);
@@ -256,7 +263,7 @@ namespace JaicyDesk
         /// <summary>창 안 팝업 — build 는 닫는 일을 받아 내용을 만든다</summary>
         public void Popup(double width, Func<Action, UIElement> build)
         {
-            Keyboard.ClearFocus();
+            U.Blur();
             Action close = () => { Drop(); Page?.Settle(); };
             _ask = close;
             var dim = new Border { Background = C.Dim };
