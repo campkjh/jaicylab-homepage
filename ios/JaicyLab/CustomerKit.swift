@@ -243,7 +243,7 @@ struct JLTextField: View {
         .textInputAutocapitalization(keyboard == .emailAddress ? .never : .sentences)
         .autocorrectionDisabled(keyboard == .emailAddress)
         .padding(.horizontal, 16)
-        .background(JL.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .jlInputGlass()
     }
 
     private var prompt: Text { Text(placeholder).foregroundColor(JL.faint) }
@@ -329,6 +329,16 @@ extension View {
     /// 넓은 화면(펼친 듀오·아이패드)에서도 글이 너무 길어지지 않게
     func jlColumn(_ max: CGFloat = 900) -> some View {
         padding(.horizontal, JL.side).frame(maxWidth: max).frame(maxWidth: .infinity)
+    }
+
+    /// 입력 칸 바탕 — 애플 시스템 유리(사장 261229 "인풋은 네이티브 리퀴드 글래스로"). iOS 25 이하는 옅은 채움
+    @ViewBuilder func jlInputGlass(_ radius: CGFloat = 14) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if #available(iOS 26.0, *) {
+            contentShape(shape).glassEffect(.regular.interactive(), in: shape)
+        } else {
+            background(JL.field, in: shape)
+        }
     }
 
     /// 아래에 붙는 유리 막대

@@ -64,6 +64,51 @@ enum AdmGlass {
     }
 }
 
+/// 목록 위 찾기 칸 — 시스템 검색 막대는 제목 아래에서 회색으로 칠해져서(유리가 아님) 유리 칸으로 직접 둔다
+final class AdmSearchBox: UIView, UITextFieldDelegate {
+    let field = UITextField()
+    private let onChange: (String) -> Void
+
+    init(_ placeholder: String, onChange: @escaping (String) -> Void) {
+        self.onChange = onChange
+        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: AdmMetric.inputH))
+        let icon = UIImageView(image: AdmTheme.icon("AdmSearch"))
+        icon.tintColor = AdmTheme.inkMuted
+        icon.contentMode = .scaleAspectFit
+        icon.setContentHuggingPriority(.required, for: .horizontal)
+        field.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [.foregroundColor: AdmTheme.inkMuted])
+        field.accessibilityLabel = placeholder
+        field.accessibilityTraits.insert(.searchField)
+        field.font = AdmType.body
+        field.textColor = AdmTheme.ink
+        field.returnKeyType = .search
+        field.enablesReturnKeyAutomatically = false
+        field.clearButtonMode = .whileEditing
+        field.autocorrectionType = .no
+        field.autocapitalizationType = .none
+        field.delegate = self
+        field.addAction(UIAction { [weak self] _ in self?.changed() }, for: .editingChanged)
+        let row = UIStackView(arrangedSubviews: [icon, field])
+        row.spacing = 8
+        row.alignment = .center
+        let box = AdmGlass.panel(radius: AdmMetric.inputR)
+        admPin(box)
+        box.contentView.admPin(row, UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 8))
+        NSLayoutConstraint.activate([
+            icon.widthAnchor.constraint(equalToConstant: 18),
+            icon.heightAnchor.constraint(equalToConstant: 18),
+            field.heightAnchor.constraint(equalTo: row.heightAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func changed() { onChange((field.text ?? "").trimmingCharacters(in: .whitespaces)) }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool { textField.resignFirstResponder() }
+}
+
 extension UIView {
     /// 네 변을 안쪽 여백만큼 띄워 붙인다
     func admPin(_ child: UIView, _ inset: UIEdgeInsets = .zero) {

@@ -179,7 +179,7 @@ struct EstimateView: View {
                 }
             }
             .padding(.horizontal, 16).frame(height: 50)
-            .background(JL.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .jlInputGlass()
             let q = model.query.trimmingCharacters(in: .whitespaces).lowercased()
             if q.isEmpty {
                 JLCard {
@@ -351,7 +351,7 @@ struct PackageListView: View {
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(JL.faint) }.accessibilityLabel(T.close) }
                 }
                 .padding(.horizontal, 16).frame(height: 50)
-                .background(JL.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .jlInputGlass()
                 .jlColumn()
                 if query.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -554,8 +554,8 @@ struct SummaryView: View {
                 if r.discount > 0 { Text("−").foregroundStyle(JL.text) }
                 TextField("", text: $discount, prompt: Text("0").foregroundColor(JL.faint))
                     .keyboardType(.numberPad).multilineTextAlignment(.trailing).font(.system(size: 15, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(JL.text).tint(JL.brand).padding(.horizontal, 12).frame(width: 130, height: 38)
-                    .background(JL.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .foregroundStyle(JL.text).tint(JL.brand).padding(.horizontal, 14).frame(width: 140, height: 44)
+                    .jlInputGlass()
                     .onChange(of: discount) { new in
                         let n = Double(new.filter(\.isNumber).prefix(12)) ?? 0
                         let shown = n > 0 ? Won.number(n) : ""

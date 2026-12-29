@@ -43,12 +43,6 @@ final class GovListViewController: UIViewController, Reselectable {
         view.backgroundColor = Site.background
         navigationController?.navigationBar.prefersLargeTitles = true
 
-        let search = UISearchController(searchResultsController: nil)
-        search.obscuresBackgroundDuringPresentation = false
-        search.searchBar.placeholder = "지원사업·기관 검색"
-        search.searchResultsUpdater = self
-        navigationItem.searchController = search
-        navigationItem.hidesSearchBarWhenScrolling = true
         updateSortItem()
 
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
@@ -58,7 +52,20 @@ final class GovListViewController: UIViewController, Reselectable {
         collectionView.alwaysBounceVertical = true
         collectionView.refreshControl = refresh
         refresh.addTarget(self, action: #selector(pulled), for: .valueChanged)
+        collectionView.keyboardDismissMode = .interactive
         view.addSubview(collectionView)
+
+        // 찾기 칸은 목록 맨 위에 붙어 같이 올라간다
+        let search = AdmSearchBox("지원사업·기관 검색") { [weak self] in self?.search($0) }
+        search.translatesAutoresizingMaskIntoConstraints = false
+        collectionView.contentInset.top = AdmMetric.inputH + 12
+        collectionView.addSubview(search)
+        NSLayoutConstraint.activate([
+            search.heightAnchor.constraint(equalToConstant: AdmMetric.inputH),
+            search.bottomAnchor.constraint(equalTo: collectionView.contentLayoutGuide.topAnchor, constant: -8),
+            search.leadingAnchor.constraint(equalTo: collectionView.frameLayoutGuide.leadingAnchor, constant: AdmMetric.side),
+            search.trailingAnchor.constraint(equalTo: collectionView.frameLayoutGuide.trailingAnchor, constant: -AdmMetric.side),
+        ])
 
         spinner.translatesAutoresizingMaskIntoConstraints = false
         spinner.hidesWhenStopped = true
@@ -296,11 +303,10 @@ extension GovListViewController: UICollectionViewDelegate {
     }
 }
 
-extension GovListViewController: UISearchResultsUpdating {
-    func updateSearchResults(for searchController: UISearchController) {
-        let text = (searchController.searchBar.text ?? "").trimmingCharacters(in: .whitespaces)
-        guard text != query else { return }
+private extension GovListViewController {
+    func search(_ text: String) {
         searchTimer?.invalidate()
+        guard text != query else { return }
         searchTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
             guard let self else { return }
             self.query = text

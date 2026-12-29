@@ -424,7 +424,7 @@ final class AdmTilesCell: UITableViewCell, AdmCardless {
 
 // MARK: - 첫 화면(탭)
 
-final class AdminWorkspaceViewController: AdmTableController, UISearchResultsUpdating, UITableViewDragDelegate {
+final class AdminWorkspaceViewController: AdmTableController, UITableViewDragDelegate {
     private enum Row {
         case all(AdmFolderKind, Int)
         case folder(AdmFolderKind, AdmWorkFolder, Int)
@@ -465,24 +465,26 @@ final class AdminWorkspaceViewController: AdmTableController, UISearchResultsUpd
         ]))
         add.accessibilityLabel = "새로 만들기"
         navigationItem.rightBarButtonItem = add
-        let search = UISearchController(searchResultsController: nil)
-        search.searchResultsUpdater = self
-        search.obscuresBackgroundDuringPresentation = false
-        search.searchBar.placeholder = "계약서 · 계정 검색"
-        search.searchBar.tintColor = AdmTheme.brand
-        navigationItem.searchController = search
-        navigationItem.hidesSearchBarWhenScrolling = false
-        if #available(iOS 16.0, *) { navigationItem.preferredSearchBarPlacement = .stacked }
+        let search = AdmSearchBox("계약서 · 계정 검색") { [weak self] text in
+            self?.query = text.lowercased()
+            self?.rebuild()
+        }
+        let head = UIView(frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: AdmMetric.inputH + 12))
+        head.autoresizingMask = .flexibleWidth
+        search.translatesAutoresizingMaskIntoConstraints = false
+        head.addSubview(search)
+        NSLayoutConstraint.activate([
+            search.topAnchor.constraint(equalTo: head.topAnchor, constant: 4),
+            search.heightAnchor.constraint(equalToConstant: AdmMetric.inputH),
+            search.leadingAnchor.constraint(equalTo: head.safeAreaLayoutGuide.leadingAnchor, constant: AdmMetric.side),
+            search.trailingAnchor.constraint(equalTo: head.safeAreaLayoutGuide.trailingAnchor, constant: -AdmMetric.side),
+        ])
+        tableView.tableHeaderView = head
         rebuild()
     }
 
     override func reload() async throws {
         work = try await AdmWork.load()
-        rebuild()
-    }
-
-    func updateSearchResults(for searchController: UISearchController) {
-        query = searchController.searchBar.text?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
         rebuild()
     }
 
