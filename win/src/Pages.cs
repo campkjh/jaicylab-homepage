@@ -181,7 +181,7 @@ namespace JaicyDesk
                 Send("PATCH", "projects/" + p.Id, Make.D("name", made["name"].Str, "client_id", made["client_id"].Int, "status", made["status"].Str, "progress", made["progress"].Int, "description", made["description"].Str, "start_date", made["start_date"].Str, "due_date", made["due_date"].Str));
             }
             string due = null;
-            Tap put = null; var task = new Field("", "할 일");
+            Tap put = null; var task = new Field("", "할 일").Quick();
             void AddTask() { var t = task.Value; if (t.Length == 0) return; task.Value = ""; Send("POST", $"projects/{p.Id}/tasks", Make.D("title", t, "due_date", due ?? "")); }
             put = U.Btn("추가", AddTask, 44).Off(true); task.On(x => put.Off(x.Length == 0)).Enter(AddTask);
             var tasks = p["tasks"].Arr; var lines = new VBox();
@@ -193,7 +193,7 @@ namespace JaicyDesk
                 row.Background = C.None; row.MouseEnter += (s, e) => bin.Opacity = 1; row.MouseLeave += (s, e) => bin.Opacity = 0;
                 lines.Children.Add(row);
             }
-            Tap save = null; var note = new Field("", "메모", true, 64);
+            Tap save = null; var note = new Field("", "메모", true, 64).Quick();
             void AddNote() { var t = note.Value.Trim(); if (t.Length == 0) return; note.Value = ""; Send("POST", $"projects/{p.Id}/notes", Make.D("body", t)); }
             save = U.Btn("추가", AddNote).Right(); save.Visibility = Visibility.Collapsed; note.On(x => save.Visibility = x.Trim().Length > 0 ? Visibility.Visible : Visibility.Collapsed);
             note.Box.PreviewKeyDown += (s, e) => { if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; AddNote(); } };
@@ -431,7 +431,7 @@ namespace JaicyDesk
 
         FrameworkElement Tags(string path, string key, List<J> rows, bool colors, bool done = false)
         {
-            Tap add = null; var name = new Field("", "이름");
+            Tap add = null; var name = new Field("", "이름").Quick();
             void Add() { var n = name.Value; if (n.Length == 0) return; name.Value = ""; Send("POST", path, Make.D(key, n, "color", Tone.Choices[rows.Count % Tone.Choices.Length].key)); }
             add = U.Btn("추가", Add, 44).Off(true); name.On(x => add.Off(x.Length == 0)).Enter(Add);
             var v = new VBox(0, U.Cols(8, name.W(280), add, U.Space()).At(0, 6, 0, 14));

@@ -10,7 +10,6 @@ key esc
 click 새 계정
 wait 900
 shot 24-새-계정
-key esc
 click 칸:아이디
 type newone
 click 칸:비밀번호

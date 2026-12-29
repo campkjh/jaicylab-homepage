@@ -135,16 +135,38 @@ namespace JaicyDesk
 
         static bool Held(FrameworkElement host) =>
             Menus.Up > 0 || (host.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed) || Mouse.Captured is FrameworkElement c && c.IsDescendantOf(host)
-            || Keyboard.FocusedElement is TextBoxBase t && !t.IsReadOnly && t.IsDescendantOf(host);
+            || Keyboard.FocusedElement is TextBoxBase t && !t.IsReadOnly && t.IsDescendantOf(host) && !(t is TextBox b && b.Uid == Field.QuickMark && b.Text.Length == 0);
+        string _drawnTab;
+        /// <summary>다시 그려도 '넣기' 칸(할 일 · 메모 · 이름)에 치던 글과 커서는 새 칸으로 옮긴다</summary>
+        void Keep(FrameworkElement host, bool same, Action draw)
+        {
+            var old = same ? Quick(host).Where(b => b.Text.Length > 0 || b.IsKeyboardFocused).Select(b => (name: AutomationProperties.GetName(b), text: b.Text, on: b.IsKeyboardFocused)).ToList() : null;
+            draw();
+            if (old == null || old.Count == 0) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                foreach (var o in old)
+                {
+                    var now = Quick(host).FirstOrDefault(b => AutomationProperties.GetName(b) == o.name); if (now == null) continue;
+                    if (now.Text.Length == 0 && o.text.Length > 0) { now.Text = o.text; now.CaretIndex = o.text.Length; }
+                    if (o.on && !(Keyboard.FocusedElement is TextBoxBase)) now.Focus();
+                }
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+        static IEnumerable<TextBox> Quick(DependencyObject d)
+        {
+            for (int i = 0, n = VisualTreeHelper.GetChildrenCount(d); i < n; i++) { var c = VisualTreeHelper.GetChild(d, i); if (c is TextBox b) { if (b.Uid == Field.QuickMark) yield return b; } else foreach (var x in Quick(c)) yield return x; }
+        }
+        void DrawKept() { _lateMain = false; Keep(MainHost, _drawnTab == Tab, Draw); _drawnTab = Tab; }
         /// <summary>다시 그리기 — 치고 있거나 메뉴가 떠 있는 쪽은 끝난 다음에</summary>
         public void Redraw()
         {
-            if (Held(MainHost)) _lateMain = true; else { _lateMain = false; Draw(); }
+            if (Held(MainHost)) _lateMain = true; else DrawKept();
             if (OpenKey != null) { if (Held(_pane)) _latePane = true; else Repane(); }
         }
         public void Settle()
         {
-            if (_lateMain && !Held(MainHost)) { _lateMain = false; Draw(); }
+            if (_lateMain && !Held(MainHost)) DrawKept();
             if (_latePane && OpenKey != null && !Held(_pane)) Repane();
         }
 
@@ -254,7 +276,7 @@ namespace JaicyDesk
             if (p == null) { if (!First) Shut(); else _pane.Child = U.Loading(160); return; }
             p.Width = Wide(OpenKey) - 1; p.HorizontalAlignment = HorizontalAlignment.Left;
             p.State.Tag = p.State.Text;
-            _now = p; _pane.Child = p;
+            Keep(_pane, _now != null, () => { _now = p; _pane.Child = p; });
             if (at > 0) p.Scroll.ScrollToVerticalOffset(at);
             State();
         }

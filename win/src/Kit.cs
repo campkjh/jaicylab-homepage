@@ -428,6 +428,10 @@ namespace JaicyDesk
         string _saved;
         readonly DispatcherTimer _wait = new DispatcherTimer();
 
+        public const string QuickMark = "quick";
+        /// <summary>넣고 비우는 칸 — 비어 있으면 커서가 있어도 화면을 다시 그린다</summary>
+        public Field Quick() { Box.Uid = QuickMark; return this; }
+
         public Field(string text = "", string hint = "", bool multi = false, double height = 44, bool bare = false, bool mono = false, bool right = false, bool number = false, double size = 14, FontWeight? weight = null, string icon = null)
         {
             _number = number;

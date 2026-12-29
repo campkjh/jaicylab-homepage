@@ -9,6 +9,15 @@ click 칸:할 일@2
 type 글자 확인
 key enter
 has 글자 확인
+type 이어서 쓰기
+key enter
+has 이어서 쓰기
+click 칸:메모@2
+type 쓰다 만 글
+click 완료@1
+has 완료 취소
+has 쓰다 만 글
+shot 15-프로젝트-할-일
 key esc
 click 새 프로젝트
 wait 900
