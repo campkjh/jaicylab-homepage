@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 제이씨랩 윈도우 프로그램 — WPF(.NET Framework 4.8 = 윈도우 10·11 에 이미 있음). 빌드는 GitHub Actions(.github/workflows/windows.yml) -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>JaicyLab</AssemblyName>
+    <RootNamespace>JaicyDesk</RootNamespace>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/version.txt').Trim())</Version>
+    <AssemblyTitle>제이씨랩</AssemblyTitle>
+    <Product>제이씨랩</Product>
+    <Company>제이씨랩</Company>
+    <Copyright>© 2026 제이씨랩</Copyright>
+    <NeutralLanguage>ko-KR</NeutralLanguage>
+    <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <StartupObject>JaicyDesk.Program</StartupObject>
+    <NoWarn>$(NoWarn);CS4014;CS1998</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Printing" />
+    <Reference Include="ReachFramework" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Resource Include="Assets\*.png" />
+    <Resource Include="Fonts\*.otf" />
+    <Resource Include="app.ico" />
+    <!-- 시험 통로는 배포판에 들어가지 않는다 -->
+    <Compile Remove="src\Debug\**" Condition="'$(Configuration)' != 'Debug'" />
+    <Compile Remove="dev\**" />
+  </ItemGroup>
+</Project>
