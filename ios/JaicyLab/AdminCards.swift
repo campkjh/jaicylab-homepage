@@ -234,11 +234,11 @@ extension AdmWorkActions {
                 OLPopup.MenuItem(f.name) { [weak host] in if let host { newContact(folder: f, from: host) } }
             }, cancel: "취소", from: host)
         }
-        OLPopup.prompt("새 연락처", message: folder.name, fields: [
-            OLPopup.Field("이름"), OLPopup.Field("직함"), OLPopup.Field("전화번호", keyboard: .phonePad), OLPopup.Field("이메일", keyboard: .emailAddress),
+        OLPopup.prompt("새 연락처", message: nil, fields: [
+            OLPopup.Field("이름"), OLPopup.Field("직함"), OLPopup.Field("전화번호", keyboard: .phonePad),
         ], confirm: "추가", cancel: "취소", from: host, onCancel: nil) { [weak host] v in
-            let body = Dictionary(uniqueKeysWithValues: zip(["name", "role", "phone", "email"], v.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }))
-            guard ["name", "phone", "email"].contains(where: { !(body[$0] ?? "").isEmpty }) else { return }
+            let body = Dictionary(uniqueKeysWithValues: zip(["name", "role", "phone"], v.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }))
+            guard ["name", "phone"].contains(where: { !(body[$0] ?? "").isEmpty }) else { return }
             host?.admRun("추가했어요", { try await AdmAPI.call("POST", "clients/\(folder.id)/contacts", body: body) }, then: { AdmWork.changed() })
         }
     }
