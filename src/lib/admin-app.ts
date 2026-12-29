@@ -599,6 +599,23 @@ async function contacts({ method, body }: Ctx, a?: string) {
   throw new ApiError(404, '없는 주소예요.')
 }
 
+type Had = { id: number; client_id: number; category: string; url: string | null; memo: string | null; password_enc: string | null }
+const host = (url: string | null) => (url ?? '').toLowerCase().replace(/^\w+:\/\/(www\.)?/, '').replace(/\/+$/, '')
+const wordsOf = (t: string | null) => new Set((t ?? '').toLowerCase().split(/[\s·,()/]+/).filter(w => w.length > 1))
+
+/** 아이디가 같고 비밀번호가 빈 줄 중 이 계정의 자리. 주소·종류·메모가 비슷한 쪽으로, 어느 쪽인지 모르면 없음 */
+function blankFor(x: { category: string; url: string; memo: string }, folder: number, had: Had[]): Had | undefined {
+  const mine = wordsOf(x.memo)
+  const ranked = had
+    .filter(r => !r.password_enc && !(x.url && r.url && host(x.url) !== host(r.url)))
+    .map(r => {
+      const same = [...wordsOf(r.memo)].filter(w => [...mine].some(v => v.includes(w) || w.includes(v)) || host(x.url).includes(w)).length
+      return { r, score: (x.url && r.url ? 6 : x.url || r.url ? -1 : 0) + same * 2 + (r.category === x.category ? 1 : 0) + (r.client_id === folder ? 1 : 0) }
+    })
+    .sort((a, b) => b.score - a.score)
+  return ranked.length > 1 && ranked[0].score === ranked[1].score ? undefined : ranked[0]?.r
+}
+
 /** AI 칸: 대충 적은 글·사진 → 나눠서 바로 넣는다. 넣은 줄 번호를 돌려줘 화면이 되돌릴 수 있다. */
 /** 같이 보낸 사진(여섯 장까지) */
 const imagesOf = (body: Body): Image[] =>
@@ -656,10 +673,11 @@ async function sortIn(body: Body) {
   }
   for (const x of items.slice(0, 50)) {
     const to = byName.get(x.folder) ?? 0
-    const had = x.username
-      ? ((await sql`SELECT id, client_id, category, password_enc FROM client_accounts WHERE lower(username) = ${x.username.toLowerCase()} ORDER BY (client_id = ${to}) DESC, id`) as { id: number; client_id: number; category: string; password_enc: string | null }[])
-      : []
-    const blank = had.find(r => !r.password_enc && r.category === x.category) ?? had.find(r => !r.password_enc)
+    const had = (await sql`
+      SELECT id, client_id, category, url, memo, password_enc FROM client_accounts
+      WHERE lower(username) = ${x.username.toLowerCase() || null} OR (username IS NULL AND ${x.username} = '' AND url = ${x.url || null}) ORDER BY id
+    `) as Had[]
+    const blank = blankFor(x, to, had)
     if (blank && x.password) {
       await sql`UPDATE client_accounts SET password_enc = ${encrypt(x.password)} WHERE id = ${blank.id}`
       filled.push({ id: blank.id, client_id: blank.client_id, folder: folders.find(f => f.id === blank.client_id)?.name ?? x.folder })

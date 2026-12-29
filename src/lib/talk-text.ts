@@ -64,7 +64,9 @@ export function readTalk(raw: string, file = '', limit = 150_000): Talk {
     const text = raw.trim()
     return { room: room ?? roomOfFile(file), from: null, to: null, total: 0, read: 0, text: text.length > limit ? `(앞부분 생략)\n${text.slice(-limit)}` : text }
   }
-  const size = said.map(x => Math.min(x.text.length, 600) + x.who.length + 3)
+  // 다 들어가면 그대로, 넘치면 긴 말부터 600자에서 끊는다
+  const cap = said.reduce((a, x) => a + x.text.length + x.who.length + 3, 0) > limit ? 600 : Infinity
+  const size = said.map(x => Math.min(x.text.length, cap) + x.who.length + 3)
   let head = 0, tail = said.length, left = limit
   if (size.reduce((a, b) => a + b, 0) > limit) {
     for (let room = limit * 0.12; head < said.length && room - size[head] > 0; head++) { room -= size[head]; left -= size[head] }
@@ -76,7 +78,7 @@ export function readTalk(raw: string, file = '', limit = 150_000): Talk {
     if (i >= head && i < tail) return
     if (i === tail && tail > head) out.push('(중간 생략)')
     if (x.day !== day) { day = x.day; out.push(`## ${day}`) }
-    out.push(`${x.who}: ${x.text.slice(0, 600)}`)
+    out.push(`${x.who}: ${x.text.slice(0, cap)}`)
   })
   const days = said.map(x => x.day).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
   return { room: room ?? roomOfFile(file), from: days[0] ?? null, to: days[days.length - 1] ?? null, total: said.length, read: said.length - Math.max(0, tail - head), text: out.join('\n') }
