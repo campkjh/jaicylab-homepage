@@ -86,7 +86,7 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt$${salt.toString('base64url')}$${key.toString('base64url')}`
 }
 
-async function verifyPassword(password: string, stored: string | null): Promise<boolean> {
+export async function verifyPassword(password: string, stored: string | null): Promise<boolean> {
   if (!stored) return false
   const [kind, saltB64, keyB64] = stored.split('$')
   if (kind !== 'scrypt' || !saltB64 || !keyB64) return false

@@ -35,6 +35,7 @@ const NAV: { label: string; items: { href: string; label: string; icon: string; 
     items: [
       { href: '/admin/schedule', label: '스케줄', icon: 'schedule', tint: '#E3F2FF' },
       { href: '/admin/projects', label: '프로젝트', icon: 'projects', tint: '#FFF4D9' },
+      { href: '/admin/collab', label: '협업', icon: 'collab', tint: '#E6F7EC' },
     ],
   },
   {
@@ -54,7 +55,7 @@ const NAV: { label: string; items: { href: string; label: string; icon: string; 
   },
 ]
 
-function Nav({ pathname }: { pathname: string }) {
+function Nav({ pathname, collab }: { pathname: string; collab: boolean }) {
   const wrap = useRef<HTMLElement>(null)
   const active = NAV.flatMap(s => s.items).find(i => (i.href === '/admin' ? pathname === i.href : pathname.startsWith(i.href)))?.href
   const [pill, setPill] = useState<number | null>(null)
@@ -75,7 +76,7 @@ function Nav({ pathname }: { pathname: string }) {
       {NAV.map(section => (
         <div key={section.label} className="ad-nav-sec">
           {section.label && <p className="ad-nav-label">{section.label}</p>}
-          {section.items.map(i => (
+          {section.items.filter(i => collab || i.icon !== 'collab').map(i => (
             <Link key={i.href} href={i.href} className={`ad-nav-item ${i.href === active ? 'on' : ''}`} aria-current={i.href === active ? 'page' : undefined}>
               <i style={{ background: i.tint }}>
                 <img src={`/images/admin-menu/${i.icon}.svg`} alt="" width={18} height={18} />
@@ -89,7 +90,7 @@ function Nav({ pathname }: { pathname: string }) {
   )
 }
 
-export default function Sidebar({ admin, myAvatar, myPosition }: { admin: string; myAvatar: string | null; myPosition: string | null }) {
+export default function Sidebar({ admin, collab, myAvatar, myPosition }: { admin: string; collab: boolean; myAvatar: string | null; myPosition: string | null }) {
   const pathname = usePathname()
   const { users } = usePresence()
   const others = users.filter(u => u.name !== admin)
@@ -127,7 +128,7 @@ export default function Sidebar({ admin, myAvatar, myPosition }: { admin: string
         </div>
 
         <div className="ad-side-scroll">
-          <Nav pathname={pathname} />
+          <Nav pathname={pathname} collab={collab} />
         </div>
 
         <div className="ad-side-foot">

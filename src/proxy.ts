@@ -13,6 +13,11 @@ export default async function middleware(req: NextRequest) {
     return NextResponse.next()
   }
 
+  // 협업 화면(전달용 계정)도 한국어 하나뿐이다. 로그인 확인은 화면과 API 가 한다.
+  if (pathname === '/partner' || pathname.startsWith('/partner/')) {
+    return NextResponse.next()
+  }
+
   // 관리자 영역은 로케일 라우팅을 타지 않는다.
   if (pathname.startsWith('/admin')) {
     const token = req.cookies.get(SESSION_COOKIE)?.value
