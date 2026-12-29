@@ -9,11 +9,11 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* AppDelegate.swift */; };
 		A10000000000000000000002 /* MainTabBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* MainTabBarController.swift */; };
-		A10000000000000000000003 /* WebTabViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* WebTabViewController.swift */; };
 		A10000000000000000000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* Assets.xcassets */; };
 		A10000000000000000000108 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000108 /* Fonts */; };
 		A10000000000000000000005 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* PrivacyInfo.xcprivacy */; };
 		A10000000000000000000018 /* AdminLoginHero.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000018 /* AdminLoginHero.mp4 */; };
+		A10000000000000000000121 /* Content in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000121 /* Content */; };
 		A10000000000000000000019 /* AdminLoginPoster.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000019 /* AdminLoginPoster.jpg */; };
 		A10000000000000000000011 /* GlassNavigationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* GlassNavigationController.swift */; };
 		A10000000000000000000012 /* API.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* API.swift */; };
@@ -32,6 +32,16 @@
 		A10000000000000000000105 /* AdminMemoViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000105 /* AdminMemoViewController.swift */; };
 		A10000000000000000000106 /* AdminThemes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000106 /* AdminThemes.swift */; };
 		A10000000000000000000107 /* AdminEventComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000107 /* AdminEventComposer.swift */; };
+		A10000000000000000000111 /* AppContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000111 /* AppContent.swift */; };
+		A10000000000000000000112 /* CustomerKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000112 /* CustomerKit.swift */; };
+		A10000000000000000000113 /* HomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000113 /* HomeViewController.swift */; };
+		A10000000000000000000114 /* EstimateViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000114 /* EstimateViewController.swift */; };
+		A10000000000000000000115 /* EstimateMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000115 /* EstimateMath.swift */; };
+		A10000000000000000000116 /* EstimateWebQuote.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000116 /* EstimateWebQuote.swift */; };
+		A10000000000000000000117 /* InquiryViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000117 /* InquiryViewController.swift */; };
+		A10000000000000000000118 /* GuideViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000118 /* GuideViewController.swift */; };
+		A10000000000000000000119 /* QuotePDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000119 /* QuotePDF.swift */; };
+		A10000000000000000000120 /* HomeChainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000120 /* HomeChainView.swift */; };
 		A10000000000000000000110 /* AdminContractViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000110 /* AdminContractViewController.swift */; };
 		A10000000000000000000109 /* AdminWorkspaceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000109 /* AdminWorkspaceViewController.swift */; };
 		A10000000000000000000022 /* AdminPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000022 /* AdminPush.swift */; };
@@ -41,7 +51,6 @@
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* MainTabBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabBarController.swift; sourceTree = "<group>"; };
-		A20000000000000000000003 /* WebTabViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebTabViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000000000000000000108 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fonts; sourceTree = "<group>"; };
 		A20000000000000000000005 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -64,11 +73,22 @@
 		A20000000000000000000105 /* AdminMemoViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminMemoViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000106 /* AdminThemes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminThemes.swift; sourceTree = "<group>"; };
 		A20000000000000000000107 /* AdminEventComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminEventComposer.swift; sourceTree = "<group>"; };
+		A20000000000000000000111 /* AppContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContent.swift; sourceTree = "<group>"; };
+		A20000000000000000000112 /* CustomerKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerKit.swift; sourceTree = "<group>"; };
+		A20000000000000000000113 /* HomeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000114 /* EstimateViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EstimateViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000115 /* EstimateMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EstimateMath.swift; sourceTree = "<group>"; };
+		A20000000000000000000116 /* EstimateWebQuote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EstimateWebQuote.swift; sourceTree = "<group>"; };
+		A20000000000000000000117 /* InquiryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InquiryViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000118 /* GuideViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000119 /* QuotePDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotePDF.swift; sourceTree = "<group>"; };
+		A20000000000000000000120 /* HomeChainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeChainView.swift; sourceTree = "<group>"; };
 		A20000000000000000000110 /* AdminContractViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminContractViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000109 /* AdminWorkspaceViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWorkspaceViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000022 /* AdminPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPush.swift; sourceTree = "<group>"; };
 		A20000000000000000000023 /* AdminSignupViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminSignupViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000018 /* AdminLoginHero.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = AdminLoginHero.mp4; sourceTree = "<group>"; };
+		A20000000000000000000121 /* Content */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Content; sourceTree = "<group>"; };
 		A20000000000000000000019 /* AdminLoginPoster.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = AdminLoginPoster.jpg; sourceTree = "<group>"; };
 		A20000000000000000000099 /* JaicyLab.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JaicyLab.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -97,7 +117,6 @@
 			children = (
 				A20000000000000000000001 /* AppDelegate.swift */,
 				A20000000000000000000002 /* MainTabBarController.swift */,
-				A20000000000000000000003 /* WebTabViewController.swift */,
 				A20000000000000000000011 /* GlassNavigationController.swift */,
 				A20000000000000000000012 /* API.swift */,
 				A20000000000000000000013 /* AuthManager.swift */,
@@ -115,11 +134,22 @@
 				A20000000000000000000105 /* AdminMemoViewController.swift */,
 				A20000000000000000000106 /* AdminThemes.swift */,
 				A20000000000000000000107 /* AdminEventComposer.swift */,
+				A20000000000000000000111 /* AppContent.swift */,
+				A20000000000000000000112 /* CustomerKit.swift */,
+				A20000000000000000000113 /* HomeViewController.swift */,
+				A20000000000000000000114 /* EstimateViewController.swift */,
+				A20000000000000000000115 /* EstimateMath.swift */,
+				A20000000000000000000116 /* EstimateWebQuote.swift */,
+				A20000000000000000000117 /* InquiryViewController.swift */,
+				A20000000000000000000118 /* GuideViewController.swift */,
+				A20000000000000000000119 /* QuotePDF.swift */,
+				A20000000000000000000120 /* HomeChainView.swift */,
 				A20000000000000000000110 /* AdminContractViewController.swift */,
 				A20000000000000000000109 /* AdminWorkspaceViewController.swift */,
 				A20000000000000000000022 /* AdminPush.swift */,
 				A20000000000000000000023 /* AdminSignupViewController.swift */,
 				A20000000000000000000018 /* AdminLoginHero.mp4 */,
+				A20000000000000000000121 /* Content */,
 				A20000000000000000000019 /* AdminLoginPoster.jpg */,
 				A20000000000000000000099 /* JaicyLab.entitlements */,
 				A20000000000000000000004 /* Assets.xcassets */,
@@ -200,6 +230,7 @@
 				A10000000000000000000108 /* Fonts in Resources */,
 				A10000000000000000000005 /* PrivacyInfo.xcprivacy in Resources */,
 				A10000000000000000000018 /* AdminLoginHero.mp4 in Resources */,
+				A10000000000000000000121 /* Content in Resources */,
 				A10000000000000000000019 /* AdminLoginPoster.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -213,7 +244,6 @@
 			files = (
 				A10000000000000000000001 /* AppDelegate.swift in Sources */,
 				A10000000000000000000002 /* MainTabBarController.swift in Sources */,
-				A10000000000000000000003 /* WebTabViewController.swift in Sources */,
 				A10000000000000000000011 /* GlassNavigationController.swift in Sources */,
 				A10000000000000000000012 /* API.swift in Sources */,
 				A10000000000000000000013 /* AuthManager.swift in Sources */,
@@ -231,6 +261,16 @@
 				A10000000000000000000105 /* AdminMemoViewController.swift in Sources */,
 				A10000000000000000000106 /* AdminThemes.swift in Sources */,
 				A10000000000000000000107 /* AdminEventComposer.swift in Sources */,
+				A10000000000000000000111 /* AppContent.swift in Sources */,
+				A10000000000000000000112 /* CustomerKit.swift in Sources */,
+				A10000000000000000000113 /* HomeViewController.swift in Sources */,
+				A10000000000000000000114 /* EstimateViewController.swift in Sources */,
+				A10000000000000000000115 /* EstimateMath.swift in Sources */,
+				A10000000000000000000116 /* EstimateWebQuote.swift in Sources */,
+				A10000000000000000000117 /* InquiryViewController.swift in Sources */,
+				A10000000000000000000118 /* GuideViewController.swift in Sources */,
+				A10000000000000000000119 /* QuotePDF.swift in Sources */,
+				A10000000000000000000120 /* HomeChainView.swift in Sources */,
 				A10000000000000000000110 /* AdminContractViewController.swift in Sources */,
 				A10000000000000000000109 /* AdminWorkspaceViewController.swift in Sources */,
 				A10000000000000000000022 /* AdminPush.swift in Sources */,

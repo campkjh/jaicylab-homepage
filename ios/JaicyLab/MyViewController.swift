@@ -96,13 +96,13 @@ final class MyViewController: UITableViewController, Reselectable {
             out.append(Section(title: "관심 지원사업", footer: nil, rows: saved.isEmpty ? [.savedEmpty] : saved.map { .saved($0) }))
             out.append(Section(title: "문의 내역", footer: nil, rows: inquiries.isEmpty ? [.inquiryEmpty] : inquiries.map { .inquiry($0) }))
         } else {
-            out.append(Section(title: nil, footer: "로그인하면 관심 지원사업을 저장하고, 보낸 문의를 다시 볼 수 있어요.", rows: [.login]))
+            out.append(Section(title: nil, footer: nil, rows: [.login]))
         }
         out.append(Section(title: "바로가기", footer: nil, rows: [
             .link("자가견적 내 보기", "square.grid.3x3.square", { [weak self] in self?.tabs?.select(.estimate) }),
             .link("프로젝트 문의하기", "bubble.left.and.bubble.right", { [weak self] in self?.tabs?.select(.contact) }),
-            .link("개발 가이드", "book", { [weak self] in self?.pushWeb("/guides", title: "개발 가이드") }),
-            .link("개인정보처리방침", "hand.raised", { [weak self] in self?.pushWeb("/privacy", title: "개인정보처리방침") }),
+            .link("개발 가이드", "book", { [weak self] in self?.push(GuideListViewController()) }),
+            .link("개인정보처리방침", "hand.raised", { [weak self] in self?.push(DocumentViewController(.privacy)) }),
         ]))
         out.append(Section(title: "팀원", footer: "제이씨랩 팀원 전용 어드민이에요. 팀 계정으로 로그인해요.", rows: [
             .link("팀원 어드민", "person.badge.key", { [weak self] in self?.openAdmin() }),
@@ -139,9 +139,7 @@ final class MyViewController: UITableViewController, Reselectable {
         }
     }
 
-    private func pushWeb(_ path: String, title: String) {
-        navigationController?.pushViewController(WebTabViewController(path: path, title: title, kind: .pushed), animated: true)
-    }
+    private func push(_ vc: UIViewController) { navigationController?.pushViewController(vc, animated: true) }
 
     // MARK: 로그인·계정
 
@@ -310,12 +308,6 @@ final class LoginCell: UITableViewCell {
         let title = UILabel()
         title.text = "제이씨랩에 로그인"
         title.font = .systemFont(ofSize: 22, weight: .bold)
-        let sub = UILabel()
-        sub.text = "앱 개발 견적부터 정부지원사업까지 한 곳에서"
-        sub.font = .systemFont(ofSize: 15)
-        sub.textColor = .secondaryLabel
-        sub.numberOfLines = 0
-
         kakao.configuration = Glass.bigButton(
             title: "카카오로 계속하기",
             image: UIImage(systemName: "message.fill"),
@@ -328,11 +320,10 @@ final class LoginCell: UITableViewCell {
         apple.cornerRadius = 16
         apple.addAction(UIAction { [weak self] _ in self?.onApple?() }, for: .touchUpInside)
 
-        let stack = UIStackView(arrangedSubviews: [title, sub, kakao, apple])
+        let stack = UIStackView(arrangedSubviews: [title, kakao, apple])
         stack.axis = .vertical
         stack.spacing = 10
-        stack.setCustomSpacing(4, after: title)
-        stack.setCustomSpacing(20, after: sub)
+        stack.setCustomSpacing(20, after: title)
         stack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(stack)
         NSLayoutConstraint.activate([

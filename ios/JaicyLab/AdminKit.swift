@@ -378,10 +378,6 @@ extension UIViewController {
     func admConfirmDelete(_ title: String, message: String? = nil, confirm: String = "삭제", onConfirm: @escaping () -> Void) {
         OLPopup.confirm(title, message: message, confirm: confirm, cancel: "취소", destructive: true, from: self, onCancel: nil, onConfirm: onConfirm)
     }
-
-    func admOpenWeb(_ path: String, title: String?) {
-        navigationController?.pushViewController(WebTabViewController(path: path, title: title, kind: .adminTab), animated: true)
-    }
 }
 
 // MARK: - 목록 화면 바탕(진입·당겨서 새로고침·실시간 바뀜(AdmLive)·화면에 있는 동안 20초마다 갱신)

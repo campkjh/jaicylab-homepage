@@ -364,7 +364,7 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
     }
 
     @objc private func openPrivacy() {
-        navigationController?.pushViewController(WebTabViewController(path: "/privacy", title: "개인정보처리방침", kind: .pushed), animated: true)
+        navigationController?.pushViewController(DocumentViewController(.privacy), animated: true)
     }
 
     @objc private func openSignup() {

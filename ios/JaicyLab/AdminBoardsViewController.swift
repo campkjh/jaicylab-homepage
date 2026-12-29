@@ -1,4 +1,5 @@
 import UIKit
+import WebKit
 
 // 팀 어드민 견적함(/admin/quotes) 네이티브판.
 
@@ -333,7 +334,7 @@ final class AdminQuoteDetailViewController: AdmTableController {
         case .reference:
             if let s = quote.referenceURL, let url = URL(string: s.hasPrefix("http") ? s : "https://\(s)") { UIApplication.shared.open(url) }
         case .preview:
-            admOpenWeb("/medinity/site/\(quote.id)", title: "사이트 미리보기")
+            navigationController?.pushViewController(SitePreviewViewController(path: "/medinity/site/\(quote.id)"), animated: true)
         case .delete:
             admConfirmDelete("견적 요청을 지울까요?", message: "\(quote.displayTitle) · 되돌릴 수 없어요.") { [weak self] in
                 guard let self else { return }
@@ -345,5 +346,68 @@ final class AdminQuoteDetailViewController: AdmTableController {
         default:
             break
         }
+    }
+}
+
+// MARK: - 만들어진 홈페이지 미리보기
+
+/// 메디니티 견적으로 만들어 본 병원 홈페이지. 보는 것 자체가 웹사이트라 앱에서 유일하게 웹으로 띄운다(어드민 로그인 쿠키로 열린다).
+final class SitePreviewViewController: UIViewController, WKNavigationDelegate {
+    private let path: String
+    private let web = WKWebView()
+    private let spinner = UIActivityIndicatorView(style: .medium)
+
+    init(path: String) {
+        self.path = path
+        super.init(nibName: nil, bundle: nil)
+        title = "사이트 미리보기"
+        navigationItem.largeTitleDisplayMode = .never
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        web.navigationDelegate = self
+        web.allowsLinkPreview = false
+        [web, spinner].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; view.addSubview($0) }
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            web.topAnchor.constraint(equalTo: safe.topAnchor),
+            web.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            spinner.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: safe.centerYAnchor),
+        ])
+        load()
+    }
+
+    private func load() {
+        spinner.startAnimating()
+        web.load(URLRequest(url: Site.url(path, localized: false)))
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url, action.targetFrame?.isMainFrame ?? true else { return decisionHandler(.allow) }
+        if Site.isSite(url) {
+            // 로그인이 풀려 로그인 화면으로 밀려나면 앱의 로그인 화면으로
+            if url.path == "/admin/login" { sceneDelegate?.exitAdmin(openLogin: true); return decisionHandler(.cancel) }
+            return decisionHandler(.allow)
+        }
+        UIApplication.shared.open(url)
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { spinner.stopAnimating() }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
+
+    private func failed(_ error: Error) {
+        spinner.stopAnimating()
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
+        OLPopup.confirm("미리보기를 열지 못했어요", confirm: "다시 시도", from: self) { [weak self] in self?.load() }
     }
 }

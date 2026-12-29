@@ -113,21 +113,16 @@ final class AdminTabBarController: GlassTabBarController {
     }
 
     override func updateTabBarTone() {
-        if let web = selectedTop as? WebTabViewController {
-            tabBar.overrideUserInterfaceStyle = web.pageIsLight ? .light : .dark
-        } else {
-            tabBar.overrideUserInterfaceStyle = overrideUserInterfaceStyle == .light ? .light : .dark
-        }
+        tabBar.overrideUserInterfaceStyle = overrideUserInterfaceStyle == .light ? .light : .dark
         setNeedsStatusBarAppearanceUpdate()
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        if selectedTop is WebTabViewController { return super.preferredStatusBarStyle }
         return overrideUserInterfaceStyle == .light ? .darkContent : .lightContent
     }
 
     override var childForStatusBarStyle: UIViewController? {
-        selectedTop is WebTabViewController ? super.childForStatusBarStyle : nil
+        nil
     }
 
     private func nav(_ tab: Tab) -> UINavigationController? { viewControllers?[tab.rawValue] as? UINavigationController }

@@ -1,3 +1,4 @@
+import Combine
 import UIKit
 
 enum Site {
@@ -51,8 +52,7 @@ enum Site {
     }
 }
 
-/// 하단 네이티브 탭바 공통(고객용·팀 어드민용). 탭마다 네이티브 글래스 머리(GlassNavigationController)를 두고,
-/// 고른 탭의 웹 페이지가 밝으면 탭바도 밝은 유리로 맞춘다.
+/// 하단 네이티브 탭바 공통(고객용·팀 어드민용). 탭마다 네이티브 글래스 머리(GlassNavigationController)를 둔다.
 class GlassTabBarController: UITabBarController, UITabBarControllerDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -78,15 +78,9 @@ class GlassTabBarController: UITabBarController, UITabBarControllerDelegate {
 
     var selectedTop: UIViewController? { (selectedViewController as? UINavigationController)?.topViewController }
 
-    /// 고른 탭의 페이지가 밝으면 탭바도 밝은 유리로
-    func pageToneChanged(in tab: WebTabViewController) {
-        guard tab === selectedTop else { return }
-        updateTabBarTone()
-    }
-
+    /// 탭바 유리 톤 — 고객 화면은 늘 어둡다(어드민은 AdminTabBarController 가 라이트/다크를 고른다)
     func updateTabBarTone() {
-        let light = (selectedTop as? WebTabViewController)?.pageIsLight ?? false
-        tabBar.overrideUserInterfaceStyle = light ? .light : .dark
+        tabBar.overrideUserInterfaceStyle = .dark
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -105,27 +99,36 @@ class GlassTabBarController: UITabBarController, UITabBarControllerDelegate {
     }
 }
 
-/// 고객용 탭바. 홈·자가견적·문의는 웹, 정부지원·마이는 네이티브 화면이다.
+/// 고객용 탭바. 다섯 탭 모두 네이티브 화면이다(웹뷰 없음 — 사장 261229 "프리티풀처럼 네이티브로 다").
 final class MainTabBarController: GlassTabBarController {
     enum TabIndex: Int { case home, estimate, gov, contact, my }
 
-    private(set) var webTabs: [WebTabViewController] = []
-    private let gov = GovListViewController()
-    private let my = MyViewController()
+    private var watch: AnyCancellable?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let home = WebTabViewController(path: "/", title: "홈", kind: .home)
-        let estimate = WebTabViewController(path: "/estimate", title: "자가견적", kind: .tab)
-        let contact = WebTabViewController(path: "/#contact", title: "문의", kind: .tab)
-        webTabs = [home, estimate, contact]
         makeTabs([
-            (home, "홈", "TabHome"),
-            (estimate, "자가견적", "TabEstimate"),
-            (gov, "정부지원", "TabGov"),
-            (contact, "문의", "TabContact"),
-            (my, "마이", "TabMy"),
+            (HomeViewController(), T.home, "TabHome"),
+            (EstimateViewController(), T.estimate, "TabEstimate"),
+            (GovListViewController(), T.gov, "TabGov"),
+            (InquiryViewController(), T.contact, "TabContact"),
+            (MyViewController(), T.my, "TabMy"),
         ])
+        // 언어를 바꾸면 탭 이름·머리 제목도 같이
+        watch = AppContentStore.shared.$content.map(\.locale).removeDuplicates().dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.retitle() }
+        AppContentStore.shared.refresh()
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in AppContentStore.shared.refresh() }
+        }
+    }
+
+    private func retitle() {
+        duoRoot?.closeDetail(animated: true)   // 옆 칸에 열어 둔 화면은 옛 언어 제목이라 닫는다
+        for (nav, title) in zip(viewControllers ?? [], [T.home, T.estimate, T.gov, T.contact, T.my]) {
+            nav.tabBarItem.title = title
+            guard let root = (nav as? UINavigationController)?.viewControllers.first else { continue }
+            root.navigationItem.title = title
+        }
     }
 
     func select(_ tab: TabIndex) {
@@ -133,37 +136,39 @@ final class MainTabBarController: GlassTabBarController {
         updateTabBarTone()
     }
 
+    private func root(_ tab: TabIndex) -> UINavigationController? {
+        let nav = viewControllers?[tab.rawValue] as? UINavigationController
+        nav?.popToRootViewController(animated: false)
+        select(tab)
+        return nav
+    }
+
     /// 마이 탭을 첫 화면으로 되돌리고, 필요하면 팀 어드민 로그인 화면을 다시 띄운다.
     func showMy(openAdminLogin: Bool) {
         loadViewIfNeeded()
-        let nav = viewControllers?[TabIndex.my.rawValue] as? UINavigationController
-        nav?.popToRootViewController(animated: false)
-        select(.my)
+        let nav = root(.my)
         if openAdminLogin {
             nav?.pushViewController(AdminLoginViewController(), animated: false)
         }
     }
 
-    /// 바깥에서 들어온 jaicylab.com 링크(또는 웹 안의 /gov·/my 링크)를 알맞은 탭에서 연다.
+    /// 바깥에서 들어온 jaicylab.com 링크를 알맞은 네이티브 화면으로 연다.
     func open(_ url: URL) {
         guard Site.isSite(url) else { return }
         loadViewIfNeeded()
         let path = Site.barePath(url)
-        if path.hasPrefix("/gov") { select(.gov); return }
-        if path.hasPrefix("/my") { select(.my); return }
-        let tab: TabIndex
-        let web: WebTabViewController
-        if path.hasPrefix("/estimate") { tab = .estimate; web = webTabs[1] }
-        else if url.fragment == "contact" || url.fragment == "문의" { tab = .contact; web = webTabs[2] }
-        else { tab = .home; web = webTabs[0] }
-        (viewControllers?[tab.rawValue] as? UINavigationController)?.popToRootViewController(animated: false)
-        select(tab)
-        web.load(url)
-    }
-
-    /// 언어를 바꾸면 웹 탭을 모두 새 언어 첫 화면으로
-    func reloadWebTabsForLocale() {
-        webTabs.forEach { $0.loadRoot() }
+        if path.hasPrefix("/gov") { select(.gov) }
+        else if path.hasPrefix("/my") { select(.my) }
+        else if path.hasPrefix("/estimate") { _ = root(.estimate) }
+        else if path.hasPrefix("/privacy") { root(.my)?.pushViewController(DocumentViewController(.privacy), animated: false) }
+        else if path.hasPrefix("/guides") {
+            let nav = root(.my)
+            nav?.pushViewController(GuideListViewController(), animated: false)
+            let slug = path.split(separator: "/").dropFirst().first.map(String.init)
+            if let guide = AppContentStore.shared.content.guides.first(where: { $0.slug == slug }) { nav?.pushViewController(GuideViewController(guide), animated: false) }
+        }
+        else if url.fragment == "contact" || url.fragment == "문의" { _ = root(.contact) }
+        else { _ = root(.home) }
     }
 }
 

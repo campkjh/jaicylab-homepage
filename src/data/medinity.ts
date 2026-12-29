@@ -217,6 +217,19 @@ export const EXTRA_PAGE_DENSE_SECTION: MedinitySection = {
   },
 }
 
+/**
+ * 자가견적 '홈페이지 견적' 섹션 순서 — 웹 패널과 iOS 앱이 같이 쓴다.
+ * 섹션 추가금은 '추가 페이지' 바로 뒤, 다국어는 '수정 횟수' 앞에 끼워 넣는다.
+ */
+export function webQuoteSections(): MedinitySection[] {
+  const arr = [...MEDINITY_SECTIONS]
+  const revIdx = arr.findIndex(s => s.id === 'revision')
+  arr.splice(revIdx < 0 ? arr.length : revIdx, 0, WEB_LANGUAGE_SECTION)
+  const pagesIdx = arr.findIndex(s => s.id === 'pages')
+  arr.splice(pagesIdx < 0 ? arr.length : pagesIdx + 1, 0, EXTRA_PAGE_DENSE_SECTION)
+  return arr
+}
+
 /** 모든 옵션(하위 포함)을 id 로 찾기 위한 인덱스. 다국어 섹션도 조회가 되도록 함께 등록한다. */
 export const MEDINITY_CHOICE_INDEX: Record<string, MedinityChoice & { sectionId: string; parentId?: string }> = {}
 for (const section of [...MEDINITY_SECTIONS, WEB_LANGUAGE_SECTION]) {

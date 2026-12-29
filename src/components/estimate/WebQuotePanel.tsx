@@ -3,9 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Check, Plus, Minus, X } from 'lucide-react'
 import {
-  MEDINITY_SECTIONS,
-  WEB_LANGUAGE_SECTION,
-  EXTRA_PAGE_DENSE_SECTION,
+  webQuoteSections,
   DENSE_PAGE_FREE_SECTIONS,
   MEDINITY_CHOICE_INDEX,
   includedChoiceIds,
@@ -32,16 +30,8 @@ type Line = { key: string; label: string; sub?: string; price: number }
  * 자가견적 페이지의 '홈페이지 견적' 탭에서 렌더된다.
  */
 export function WebQuotePanel({ onSubmit }: { onSubmit?: (total: number) => void }) {
-  // 다국어(언어 추가) 섹션은 자가견적 홈페이지 견적에서만 노출한다. '수정 횟수' 앞에 끼워 넣는다.
-  const sections = useMemo(() => {
-    const arr = [...MEDINITY_SECTIONS]
-    const revIdx = arr.findIndex(s => s.id === 'revision')
-    arr.splice(revIdx < 0 ? arr.length : revIdx, 0, WEB_LANGUAGE_SECTION)
-    // 섹션 추가금은 '추가 페이지' 바로 뒤에 붙인다 (추가 페이지가 0장이면 렌더에서 숨긴다)
-    const pagesIdx = arr.findIndex(s => s.id === 'pages')
-    arr.splice(pagesIdx < 0 ? arr.length : pagesIdx + 1, 0, EXTRA_PAGE_DENSE_SECTION)
-    return arr
-  }, [])
+  // 추가 페이지가 0장이면 '섹션 추가금' 카드는 렌더에서 숨긴다
+  const sections = useMemo(() => webQuoteSections(), [])
 
   const [singles, setSingles] = useState<Record<string, string>>(() => {
     const o: Record<string, string> = {}

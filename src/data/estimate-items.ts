@@ -1,0 +1,547 @@
+// 자가견적(앱) 항목·단가·계산식 — 웹 화면과 iOS 앱(/api/app/content)이 같이 쓴다. 단위 만원.
+
+export type Item = { id: string; label: string; price: number }
+export type Category = { id: string; title: string; tag: string; items: Item[] }
+
+export const CATEGORIES: Category[] = [
+  {
+    id: 'platform', title: '플랫폼 / 기반', tag: 'PLATFORM', items: [
+      { id: 'pf-ios', label: 'iOS 네이티브 앱 (Swift / SwiftUI)', price: 680 },
+      { id: 'pf-android', label: 'Android 네이티브 앱 (Kotlin / Compose)', price: 680 },
+      { id: 'pf-rn', label: '크로스플랫폼 앱 (React Native)', price: 1020 },
+      { id: 'pf-flutter', label: '크로스플랫폼 앱 (Flutter)', price: 1020 },
+      { id: 'pf-web', label: '반응형 웹 (Next.js 기본 골격)', price: 425 },
+      { id: 'pf-pwa', label: 'PWA 오프라인 캐싱', price: 100 },
+      { id: 'pf-admin', label: '관리자 어드민 (기본 CRUD)', price: 510 },
+      { id: 'pf-landing', label: '랜딩페이지 1페이지', price: 70 },
+      { id: 'pf-corp-site', label: '회사 소개 사이트 (3–5페이지)', price: 170 },
+      { id: 'pf-watch', label: 'WatchOS / WearOS 컴패니언', price: 340 },
+      { id: 'pf-tv', label: 'tvOS / Android TV 앱', price: 510 },
+      { id: 'pf-desktop', label: '데스크탑 앱 (Electron / Tauri)', price: 595 },
+      { id: 'pf-tabbar', label: '탭바 네비게이션', price: 20 },
+      { id: 'pf-drawer', label: '드로어 메뉴', price: 20 },
+      { id: 'pf-onboarding', label: '온보딩 튜토리얼 (3–5스크린)', price: 50 },
+      { id: 'pf-splash', label: '스플래시 + 앱 아이콘 적용', price: 15 },
+      { id: 'pf-deeplink', label: '딥링크 / 유니버설 링크', price: 70 },
+      { id: 'pf-appshortcut', label: '앱 단축어 (3D Touch / 위젯 진입)', price: 35 },
+      { id: 'pf-widget-ios', label: 'iOS 위젯 (홈 / 잠금화면)', price: 170 },
+      { id: 'pf-widget-android', label: 'Android 홈 위젯', price: 155 },
+    ],
+  },
+  {
+    id: 'design', title: '디자인 / UX', tag: 'DESIGN', items: [
+      { id: 'ds-research', label: '경쟁사 / 레퍼런스 조사', price: 35 },
+      { id: 'ds-interview', label: 'UX 리서치 / 사용자 인터뷰', price: 130 },
+      { id: 'ds-userflow', label: '유저 플로우 설계', price: 45 },
+      { id: 'ds-ia', label: '정보 구조(IA) 설계', price: 50 },
+      { id: 'ds-wf-s', label: '와이어프레임 (~10화면)', price: 70 },
+      { id: 'ds-wf-m', label: '와이어프레임 (~25화면)', price: 155 },
+      { id: 'ds-wf-l', label: '와이어프레임 (~50화면)', price: 270 },
+      { id: 'ds-ui-key', label: 'UI 키 스크린 시안 (5화면)', price: 100 },
+      { id: 'ds-ui-mid', label: 'UI 시안 (~15화면)', price: 240 },
+      { id: 'ds-ui-full', label: 'UI 전체 시안 (~30화면)', price: 340 },
+      { id: 'ds-ui-xl', label: 'UI 전체 시안 (~60화면)', price: 595 },
+      { id: 'ds-system', label: '디자인 시스템 (토큰 + 컴포넌트)', price: 255 },
+      { id: 'ds-figma', label: 'Figma 컴포넌트 라이브러리 정리', price: 85 },
+      { id: 'ds-darkmode', label: '다크모드 지원', price: 50 },
+      { id: 'ds-themes', label: '다중 테마 / 컬러 커스터마이즈', price: 100 },
+      { id: 'ds-a11y', label: '접근성 대응 (WCAG AA)', price: 100 },
+      { id: 'ds-a11y-aaa', label: '접근성 강화 (스크린리더 최적화)', price: 170 },
+      { id: 'ds-responsive', label: '반응형 (모바일/태블릿/데스크탑)', price: 50 },
+      { id: 'ds-rtl', label: 'RTL (아랍어 등) 레이아웃', price: 70 },
+      { id: 'ds-illustration', label: '일러스트 / 캐릭터 디자인 (10종)', price: 170 },
+      { id: 'ds-motion-spec', label: '모션 가이드라인 문서화', price: 70 },
+    ],
+  },
+  {
+    id: 'anim', title: '인터랙션 / 애니메이션', tag: 'INTERACTION', items: [
+      { id: 'an-page', label: '페이지 전환 애니메이션', price: 35 },
+      { id: 'an-shared', label: 'Shared Element 전환', price: 70 },
+      { id: 'an-tap', label: '버튼 탭 피드백 (스케일/리플)', price: 15 },
+      { id: 'an-haptic', label: '햅틱 피드백', price: 20 },
+      { id: 'an-sound', label: '사운드 이펙트', price: 25 },
+      { id: 'an-pull', label: '풀 투 리프레시 (커스텀)', price: 30 },
+      { id: 'an-swipe', label: '스와이프 액션 (삭제 / 답장)', price: 40 },
+      { id: 'an-parallax', label: '스크롤 패럴랙스', price: 50 },
+      { id: 'an-scroll-reveal', label: '스크롤 등장 애니메이션 (Reveal)', price: 40 },
+      { id: 'an-hero', label: '히어로 섹션 모션', price: 70 },
+      { id: 'an-stagger', label: 'Stagger 리스트 등장', price: 35 },
+      { id: 'an-spinner', label: '커스텀 로딩 스피너', price: 20 },
+      { id: 'an-skeleton', label: '스켈레톤 UI', price: 35 },
+      { id: 'an-progress', label: '프로그레스 바 / 링 애니메이션', price: 30 },
+      { id: 'an-tooltip', label: '툴팁 / 팝오버 애니메이션', price: 25 },
+      { id: 'an-drag-stack', label: 'Draggable 카드 스택', price: 100 },
+      { id: 'an-tinder', label: '스와이프 카드 (Tinder식)', price: 170 },
+      { id: 'an-particle', label: '파티클 이펙트', price: 70 },
+      { id: 'an-confetti', label: '컨페티 / 축하 애니메이션', price: 25 },
+      { id: 'an-modal', label: '모달 / 바텀시트 슬라이드', price: 35 },
+      { id: 'an-tab-indicator', label: '탭 인디케이터 슬라이드', price: 25 },
+      { id: 'an-count', label: '숫자 카운트업 애니메이션', price: 20 },
+      { id: 'an-typing', label: '타이핑 애니메이션', price: 20 },
+      { id: 'an-fab', label: 'FAB 확장 (Speed Dial)', price: 35 },
+      { id: 'an-toggle', label: '체크박스 / 토글 모션', price: 20 },
+      { id: 'an-check', label: '체크박스 체크 애니메이션', price: 15 },
+      { id: 'an-like', label: '좋아요 하트 파티클', price: 30 },
+      { id: 'an-snap', label: '스크롤 스냅 캐러셀', price: 40 },
+      { id: 'an-blur', label: '글래스모피즘 / 블러 효과', price: 25 },
+      { id: 'an-cursor', label: '커스텀 커서 (웹)', price: 35 },
+      { id: 'an-3d-tilt', label: '3D 틸트 / 마우스 추적', price: 50 },
+      { id: 'an-spline', label: 'Spline 3D 임베드', price: 50 },
+    ],
+  },
+  {
+    id: 'auth', title: '회원 / 인증', tag: 'AUTH', items: [
+      { id: 'au-signup', label: '이메일 회원가입', price: 25 },
+      { id: 'au-login', label: '이메일 로그인', price: 15 },
+      { id: 'au-pwreset', label: '비밀번호 찾기 / 재설정', price: 25 },
+      { id: 'au-emailverify', label: '이메일 인증 (링크)', price: 15 },
+      { id: 'au-remember', label: '자동 로그인', price: 10 },
+      { id: 'au-kakao', label: '카카오 소셜 로그인', price: 25 },
+      { id: 'au-naver', label: '네이버 소셜 로그인', price: 25 },
+      { id: 'au-google', label: '구글 소셜 로그인', price: 20 },
+      { id: 'au-apple', label: '애플 소셜 로그인', price: 30 },
+      { id: 'au-facebook', label: '페이스북 소셜 로그인', price: 20 },
+      { id: 'au-line', label: '라인 소셜 로그인', price: 25 },
+      { id: 'au-twitter', label: 'X (트위터) 소셜 로그인', price: 25 },
+      { id: 'au-pass', label: '휴대폰 본인인증 (PASS)', price: 100 },
+      { id: 'au-2fa', label: '2단계 인증 (TOTP)', price: 70 },
+      { id: 'au-bio', label: '생체인증 (Face ID / 지문)', price: 50 },
+      { id: 'au-passkey', label: '패스키 (WebAuthn)', price: 130 },
+      { id: 'au-magic', label: '매직 링크 로그인', price: 40 },
+      { id: 'au-sso', label: 'SSO (SAML / OIDC)', price: 210 },
+      { id: 'au-profile', label: '프로필 편집', price: 25 },
+      { id: 'au-avatar', label: '프로필 이미지 업로드 / 크롭', price: 35 },
+      { id: 'au-nickname', label: '닉네임 중복 체크', price: 15 },
+      { id: 'au-withdraw', label: '회원 탈퇴 + 30일 보관', price: 25 },
+      { id: 'au-suspend', label: '계정 정지 / 복구 (관리자)', price: 35 },
+      { id: 'au-rbac', label: '권한·역할 관리 (RBAC)', price: 100 },
+      { id: 'au-team', label: '팀 / 워크스페이스 멤버 초대', price: 130 },
+      { id: 'au-invite', label: '초대 코드 / 초대 링크', price: 35 },
+      { id: 'au-session', label: '세션 관리 / 강제 로그아웃', price: 50 },
+      { id: 'au-device', label: '디바이스 관리 (동시 로그인 제한)', price: 70 },
+    ],
+  },
+  {
+    id: 'pay', title: '결제 / 정산', tag: 'PAYMENT', items: [
+      { id: 'py-toss', label: '토스페이먼츠 PG 연동', price: 100 },
+      { id: 'py-iamport', label: '포트원(아임포트) 연동', price: 85 },
+      { id: 'py-kakaopay', label: '카카오페이 직연동', price: 70 },
+      { id: 'py-naverpay', label: '네이버페이 직연동', price: 70 },
+      { id: 'py-applepay', label: 'Apple Pay 연동', price: 70 },
+      { id: 'py-samsungpay', label: '삼성페이 연동', price: 70 },
+      { id: 'py-card', label: '신용카드 간편결제 (빌링키)', price: 85 },
+      { id: 'py-account', label: '실시간 계좌이체', price: 70 },
+      { id: 'py-virtualacc', label: '가상계좌 발급', price: 85 },
+      { id: 'py-stripe', label: 'Stripe (해외결제)', price: 170 },
+      { id: 'py-paypal', label: 'PayPal 연동', price: 130 },
+      { id: 'py-iap-ios', label: 'iOS 인앱결제 (StoreKit)', price: 130 },
+      { id: 'py-iap-aos', label: 'Android 인앱결제 (Billing)', price: 130 },
+      { id: 'py-subscription', label: '정기결제 / 월 구독 모델', price: 170 },
+      { id: 'py-installment', label: '카드 할부 / 분할결제', price: 60 },
+      { id: 'py-annual', label: '연간 결제 + 할인', price: 35 },
+      { id: 'py-trial', label: '무료 체험 기간', price: 35 },
+      { id: 'py-refund-form', label: '환불 요청 폼', price: 25 },
+      { id: 'py-refund-auto', label: '환불 처리 자동화 (PG 연동)', price: 100 },
+      { id: 'py-escrow', label: '에스크로 결제', price: 170 },
+      { id: 'py-prepaid', label: '선불 충전금', price: 130 },
+      { id: 'py-corp', label: '법인 결제 (세금계산서 자동)', price: 155 },
+      { id: 'py-point-earn', label: '포인트 적립 로직', price: 100 },
+      { id: 'py-point-use', label: '포인트 사용 / 차감', price: 50 },
+      { id: 'py-coupon', label: '쿠폰 / 할인코드 발급·사용', price: 85 },
+      { id: 'py-coupon-target', label: '쿠폰 타겟팅 (등급/상품)', price: 70 },
+      { id: 'py-tax-bill', label: '세금계산서 자동발행 (팝빌)', price: 100 },
+      { id: 'py-cash-receipt', label: '현금영수증 발급', price: 70 },
+      { id: 'py-dashboard', label: '매출 대시보드 (일/월/연)', price: 100 },
+      { id: 'py-settle', label: '판매자별 정산 / 자동이체', price: 210 },
+      { id: 'py-excel', label: '정산 리포트 엑셀 다운', price: 50 },
+    ],
+  },
+  {
+    id: 'noti', title: '알림 / 메시징', tag: 'NOTIFICATION', items: [
+      { id: 'no-fcm', label: '푸시 알림 (FCM) - Android 셋업', price: 50 },
+      { id: 'no-apns', label: '푸시 알림 (APNs) - iOS 셋업', price: 45 },
+      { id: 'no-targeting', label: '푸시 타겟팅 / 예약 발송', price: 70 },
+      { id: 'no-badge', label: '앱 뱃지 카운트', price: 25 },
+      { id: 'no-rich', label: 'Rich 푸시 (이미지 / 액션)', price: 70 },
+      { id: 'no-silent', label: '사일런트 푸시 (백그라운드 동기화)', price: 50 },
+      { id: 'no-katalk-alert', label: '카카오 알림톡 API 연동', price: 85 },
+      { id: 'no-katalk-friend', label: '카카오 친구톡 연동', price: 70 },
+      { id: 'no-sms', label: 'SMS 발송 (NHN / 알리고)', price: 35 },
+      { id: 'no-lms', label: 'LMS (장문 메시지) 발송', price: 25 },
+      { id: 'no-mms', label: 'MMS (이미지 첨부) 발송', price: 35 },
+      { id: 'no-email', label: '이메일 발송 셋업 (Resend / SES)', price: 25 },
+      { id: 'no-email-tpl', label: 'HTML 이메일 템플릿 제작', price: 40 },
+      { id: 'no-chat-1on1', label: '1:1 실시간 채팅 (Socket.IO)', price: 255 },
+      { id: 'no-chat-group', label: '그룹 채팅방', price: 170 },
+      { id: 'no-chat-media', label: '채팅 이미지 / 파일 전송', price: 60 },
+      { id: 'no-chat-read', label: '채팅 읽음 표시 · 전송 상태', price: 25 },
+      { id: 'no-chat-typing', label: '입력 중 표시 (Typing indicator)', price: 20 },
+      { id: 'no-chat-search', label: '채팅 검색', price: 40 },
+      { id: 'no-chat-emoji', label: '이모지 / 반응 (Reaction)', price: 40 },
+      { id: 'no-chat-translate', label: '채팅 자동 번역', price: 85 },
+      { id: 'no-notice', label: '공지사항 CRUD', price: 50 },
+      { id: 'no-inapp', label: '인앱 배너 / 토스트', price: 50 },
+      { id: 'no-pref', label: '알림 수신 설정 페이지', price: 35 },
+    ],
+  },
+  {
+    id: 'social', title: '커뮤니티 / SNS', tag: 'COMMUNITY', items: [
+      { id: 'so-board-list', label: '게시판 목록', price: 35 },
+      { id: 'so-board-crud', label: '게시글 작성 · 수정 · 삭제', price: 60 },
+      { id: 'so-board-cat', label: '카테고리별 게시판', price: 35 },
+      { id: 'so-board-md', label: '마크다운 / 리치 에디터', price: 85 },
+      { id: 'so-board-image', label: '게시글 이미지 첨부', price: 35 },
+      { id: 'so-board-poll', label: '투표 / 폴', price: 70 },
+      { id: 'so-comment', label: '댓글 기능', price: 50 },
+      { id: 'so-reply', label: '대댓글 (1-depth)', price: 40 },
+      { id: 'so-reply-tree', label: '무한 대댓글 트리', price: 85 },
+      { id: 'so-mention', label: '@멘션 기능', price: 50 },
+      { id: 'so-like', label: '좋아요 (게시글 / 댓글)', price: 25 },
+      { id: 'so-bookmark', label: '북마크 / 스크랩', price: 40 },
+      { id: 'so-follow', label: '팔로우 / 팔로워', price: 85 },
+      { id: 'so-friend', label: '친구 신청 / 수락', price: 100 },
+      { id: 'so-hashtag', label: '해시태그 파싱 & 검색', price: 70 },
+      { id: 'so-search', label: '통합 검색 (게시글 / 유저)', price: 85 },
+      { id: 'so-search-elastic', label: 'ElasticSearch 풀텍스트 검색', price: 210 },
+      { id: 'so-report', label: '신고 기능', price: 35 },
+      { id: 'so-block', label: '유저 차단 / 블락', price: 35 },
+      { id: 'so-filter', label: '금지어 필터링', price: 25 },
+      { id: 'so-filter-ai', label: 'AI 비속어 / 혐오발언 탐지', price: 170 },
+      { id: 'so-feed-time', label: '피드 (시간순)', price: 50 },
+      { id: 'so-feed-follow', label: '피드 (팔로우 기반)', price: 85 },
+      { id: 'so-feed-rank', label: '피드 (랭킹 알고리즘)', price: 210 },
+      { id: 'so-story', label: '스토리 (24시간 자동삭제)', price: 210 },
+      { id: 'so-shorts', label: '쇼츠 / 릴스 (세로 영상 피드)', price: 340 },
+      { id: 'so-review', label: '리뷰 작성 (텍스트·사진)', price: 70 },
+      { id: 'so-rating', label: '별점 평점', price: 25 },
+      { id: 'so-dm', label: 'DM (1:1 다이렉트 메시지)', price: 135 },
+      { id: 'so-share', label: '소셜 공유 (카카오 / 라인)', price: 25 },
+      { id: 'so-quote', label: '인용 / 공유 (퀘오트)', price: 40 },
+    ],
+  },
+  {
+    id: 'media', title: '미디어 / 콘텐츠', tag: 'MEDIA', items: [
+      { id: 'me-upload', label: '이미지 업로드 (S3 / R2)', price: 40 },
+      { id: 'me-cdn', label: '이미지 CDN 연결', price: 20 },
+      { id: 'me-resize', label: '이미지 리사이징 (Sharp)', price: 35 },
+      { id: 'me-crop', label: '이미지 크롭 / 회전', price: 30 },
+      { id: 'me-thumb', label: '썸네일 자동 생성', price: 25 },
+      { id: 'me-exif', label: 'EXIF 데이터 제거 (프라이버시)', price: 15 },
+      { id: 'me-watermark', label: '워터마크 합성', price: 35 },
+      { id: 'me-video-up', label: '동영상 업로드', price: 60 },
+      { id: 'me-video-compress', label: '동영상 서버 압축', price: 85 },
+      { id: 'me-hls', label: 'HLS 스트리밍 (MediaConvert)', price: 210 },
+      { id: 'me-drm', label: 'DRM 콘텐츠 보호 (Widevine)', price: 510 },
+      { id: 'me-live', label: '라이브 스트리밍 (RTMP + HLS)', price: 510 },
+      { id: 'me-webrtc-1on1', label: 'WebRTC 1:1 영상통화', price: 340 },
+      { id: 'me-webrtc-group', label: 'WebRTC 다자 영상통화', price: 765 },
+      { id: 'me-screenshare', label: '화면 공유', price: 170 },
+      { id: 'me-recording', label: '영상 녹화 / 저장', price: 130 },
+      { id: 'me-filter', label: '이미지 필터 (감성 필터)', price: 100 },
+      { id: 'me-ar', label: 'AR 필터 (얼굴 인식)', price: 510 },
+      { id: 'me-audio', label: '음악 / 오디오 플레이어', price: 100 },
+      { id: 'me-podcast', label: '팟캐스트 백그라운드 재생', price: 85 },
+      { id: 'me-file', label: '파일 업로드 / 다운로드', price: 35 },
+      { id: 'me-pdf-view', label: 'PDF 뷰어', price: 70 },
+    ],
+  },
+  {
+    id: 'commerce', title: '쇼핑몰 / 커머스', tag: 'COMMERCE', items: [
+      { id: 'cm-catalog', label: '상품 카탈로그 (목록)', price: 70 },
+      { id: 'cm-detail', label: '상품 상세 페이지', price: 85 },
+      { id: 'cm-options', label: '상품 옵션 (사이즈 / 색상)', price: 70 },
+      { id: 'cm-options-comb', label: '옵션 조합 재고 관리', price: 130 },
+      { id: 'cm-cart', label: '장바구니', price: 85 },
+      { id: 'cm-cart-shared', label: '장바구니 공유 / 저장', price: 40 },
+      { id: 'cm-wishlist', label: '위시리스트', price: 50 },
+      { id: 'cm-recent', label: '최근 본 상품', price: 35 },
+      { id: 'cm-search', label: '상품 검색', price: 70 },
+      { id: 'cm-search-image', label: '이미지 검색 (유사 상품)', price: 255 },
+      { id: 'cm-filter', label: '상품 필터 (가격 / 카테고리 / 브랜드)', price: 85 },
+      { id: 'cm-sort', label: '정렬 옵션 (인기 / 가격 / 신상)', price: 25 },
+      { id: 'cm-stock', label: '재고 관리', price: 85 },
+      { id: 'cm-soldout', label: '품절 / 입고 알림 신청', price: 50 },
+      { id: 'cm-order', label: '주문하기 / 결제 플로우', price: 170 },
+      { id: 'cm-order-history', label: '주문 내역 / 상세', price: 70 },
+      { id: 'cm-order-cancel', label: '주문 취소 / 반품 / 교환', price: 130 },
+      { id: 'cm-shipping-track', label: '배송 추적 (택배 API)', price: 85 },
+      { id: 'cm-shipping-addr', label: '배송 주소 관리', price: 50 },
+      { id: 'cm-shipping-time', label: '배송 일시 지정', price: 40 },
+      { id: 'cm-admin-product', label: '관리자 상품 등록 / 수정', price: 130 },
+      { id: 'cm-admin-stock', label: '관리자 재고 관리', price: 70 },
+      { id: 'cm-admin-order', label: '관리자 주문 관리', price: 100 },
+      { id: 'cm-multiseller', label: '판매자 센터 (멀티 셀러)', price: 510 },
+      { id: 'cm-review', label: '상품 리뷰 + 사진', price: 85 },
+      { id: 'cm-qna', label: '상품 Q&A 게시판', price: 70 },
+      { id: 'cm-section', label: '베스트 / 신상품 / 기획전', price: 70 },
+      { id: 'cm-event', label: '기획전 / 이벤트 페이지 관리', price: 100 },
+      { id: 'cm-flash', label: '타임딜 / 플래시 세일', price: 85 },
+      { id: 'cm-grade', label: '회원 등급별 혜택', price: 85 },
+      { id: 'cm-gift', label: '선물하기', price: 70 },
+      { id: 'cm-subscribe-box', label: '구독박스 (정기배송)', price: 170 },
+    ],
+  },
+  {
+    id: 'loc', title: '위치 / 지도 / 배달', tag: 'LOCATION', items: [
+      { id: 'lo-kakao', label: 'Kakao 지도 임베드', price: 40 },
+      { id: 'lo-naver', label: 'Naver 지도 임베드', price: 40 },
+      { id: 'lo-google', label: 'Google Maps 임베드', price: 40 },
+      { id: 'lo-gps', label: 'GPS 현재 위치 조회', price: 35 },
+      { id: 'lo-perm', label: '위치 권한 요청 UX', price: 10 },
+      { id: 'lo-track', label: '실시간 위치 추적 (배달앱류)', price: 210 },
+      { id: 'lo-route', label: '경로 탐색 (Tmap / Google)', price: 155 },
+      { id: 'lo-route-opt', label: '배달 경로 최적화 (TSP)', price: 300 },
+      { id: 'lo-eta', label: '예상 도착시간 (ETA) 계산', price: 85 },
+      { id: 'lo-geofence', label: '지오펜싱 (영역 진입·이탈)', price: 100 },
+      { id: 'lo-address', label: '주소 검색 (다음 우편번호)', price: 25 },
+      { id: 'lo-reverse', label: '좌표 → 주소 역지오코딩', price: 25 },
+      { id: 'lo-cluster', label: '마커 클러스터링', price: 50 },
+      { id: 'lo-autocomplete', label: '장소 검색 자동완성', price: 60 },
+      { id: 'lo-overlay', label: '지도 커스텀 오버레이', price: 60 },
+      { id: 'lo-rider-match', label: '배달기사 매칭 시스템', price: 340 },
+      { id: 'lo-pickup', label: '픽업 사진 / 완료 인증', price: 70 },
+    ],
+  },
+  {
+    id: 'ai', title: 'AI / 머신러닝', tag: 'AI · ML', items: [
+      { id: 'ai-api-basic', label: 'ChatGPT / Claude API 단순 연동', price: 70 },
+      { id: 'ai-chatbot', label: 'LLM 챗봇 (컨텍스트 관리)', price: 210 },
+      { id: 'ai-rag', label: 'RAG (벡터 DB + 검색)', price: 380 },
+      { id: 'ai-agent', label: 'Tool-use 에이전트', price: 510 },
+      { id: 'ai-prompt-mgmt', label: '프롬프트 관리 / 버전 관리', price: 130 },
+      { id: 'ai-sd', label: 'Stable Diffusion 이미지 생성', price: 100 },
+      { id: 'ai-dalle', label: 'DALL·E 이미지 생성 API', price: 50 },
+      { id: 'ai-upscale', label: '이미지 업스케일 (Real-ESRGAN)', price: 130 },
+      { id: 'ai-removebg', label: '배경 제거 (Remove.bg API)', price: 40 },
+      { id: 'ai-ocr-clova', label: 'OCR 간단 (네이버 CLOVA)', price: 70 },
+      { id: 'ai-ocr-custom', label: 'OCR 고정밀 (커스텀 학습)', price: 210 },
+      { id: 'ai-stt', label: 'STT 음성인식 (Whisper)', price: 70 },
+      { id: 'ai-tts', label: 'TTS 음성합성 (ElevenLabs)', price: 85 },
+      { id: 'ai-translate', label: '번역 API (DeepL / Papago)', price: 35 },
+      { id: 'ai-vision', label: '이미지 분류 (Vision API)', price: 85 },
+      { id: 'ai-face', label: '얼굴 인식 / 탐지', price: 210 },
+      { id: 'ai-pose', label: '자세 추정 (Pose Estimation)', price: 255 },
+      { id: 'ai-reco-rule', label: '추천 시스템 (룰 기반)', price: 100 },
+      { id: 'ai-reco-ml', label: '추천 시스템 (ML 모델)', price: 425 },
+      { id: 'ai-sentiment', label: '감성 분석', price: 70 },
+      { id: 'ai-summary', label: '문서 자동 요약', price: 85 },
+    ],
+  },
+  {
+    id: 'sched', title: '예약 / 매칭 / 스케줄', tag: 'SCHEDULE', items: [
+      { id: 'sc-cal', label: '캘린더 UI (월/주/일)', price: 100 },
+      { id: 'sc-booking', label: '예약 생성 / 취소', price: 85 },
+      { id: 'sc-slot', label: '예약 시간 슬롯 관리', price: 100 },
+      { id: 'sc-noshow', label: '노쇼 방지 (선결제 + 수수료)', price: 70 },
+      { id: 'sc-recurring', label: '반복 예약 (주간 / 월간)', price: 85 },
+      { id: 'sc-waiting', label: '대기열 / 줄서기 시스템', price: 170 },
+      { id: 'sc-match', label: '실시간 매칭 알고리즘', price: 380 },
+      { id: 'sc-bid', label: '입찰 / 견적 매칭', price: 255 },
+      { id: 'sc-shift', label: '근무 스케줄 관리', price: 135 },
+      { id: 'sc-auto-shift', label: '교대 근무 자동 배정', price: 210 },
+      { id: 'sc-qr-gen', label: 'QR 코드 생성', price: 15 },
+      { id: 'sc-qr-scan', label: 'QR 코드 스캔', price: 40 },
+      { id: 'sc-barcode', label: '바코드 스캔', price: 40 },
+      { id: 'sc-attendance', label: '출퇴근 기록 (GPS 기반)', price: 100 },
+      { id: 'sc-google-cal', label: 'Google Calendar 동기화', price: 85 },
+    ],
+  },
+  {
+    id: 'data', title: '데이터 / 분석', tag: 'ANALYTICS', items: [
+      { id: 'da-kpi', label: '통계 대시보드 (기본 KPI)', price: 135 },
+      { id: 'da-charts', label: '차트 시각화 (Recharts 5종)', price: 70 },
+      { id: 'da-realtime', label: '실시간 대시보드 (WebSocket)', price: 155 },
+      { id: 'da-ga', label: 'GA4 연동', price: 25 },
+      { id: 'da-amplitude', label: 'Amplitude 연동', price: 35 },
+      { id: 'da-mixpanel', label: 'Mixpanel 연동', price: 35 },
+      { id: 'da-event', label: '이벤트 로깅 설계', price: 60 },
+      { id: 'da-funnel', label: '퍼널 분석', price: 85 },
+      { id: 'da-cohort', label: '코호트 분석', price: 100 },
+      { id: 'da-segment', label: '유저 세그먼트', price: 100 },
+      { id: 'da-ab', label: 'A/B 테스트 인프라', price: 210 },
+      { id: 'da-feature-flag', label: '기능 플래그 (Feature flag)', price: 100 },
+      { id: 'da-excel', label: '엑셀 다운로드 (xlsx)', price: 50 },
+      { id: 'da-pdf', label: 'PDF 리포트 생성', price: 100 },
+      { id: 'da-scheduled', label: '이메일 리포트 정기 발송', price: 70 },
+      { id: 'da-bigquery', label: 'BigQuery / 데이터 웨어하우스 연동', price: 210 },
+    ],
+  },
+  {
+    id: 'gam', title: '게이미피케이션', tag: 'GAMIFICATION', items: [
+      { id: 'gm-badge', label: '뱃지 / 업적 시스템', price: 130 },
+      { id: 'gm-level', label: '레벨 / 경험치', price: 100 },
+      { id: 'gm-mission', label: '데일리 미션 / 퀘스트', price: 170 },
+      { id: 'gm-attendance', label: '출석 체크 / 보상', price: 70 },
+      { id: 'gm-leaderboard', label: '리더보드 / 랭킹', price: 130 },
+      { id: 'gm-challenge', label: '챌린지 / 경쟁 모드', price: 210 },
+      { id: 'gm-reward', label: '리워드 샵 (포인트 교환)', price: 130 },
+      { id: 'gm-streak', label: '연속 출석 스트릭', price: 50 },
+      { id: 'gm-roulette', label: '룰렛 / 뽑기', price: 85 },
+      { id: 'gm-referral', label: '친구 추천 / 리워드', price: 100 },
+      { id: 'gm-collection', label: '컬렉션 / 도감', price: 130 },
+    ],
+  },
+  {
+    id: 'sec', title: '보안 / 약관 / 컴플라이언스', tag: 'SECURITY', items: [
+      { id: 'se-privacy', label: '개인정보처리방침 페이지 (템플릿)', price: 10 },
+      { id: 'se-terms', label: '이용약관 페이지 (템플릿)', price: 10 },
+      { id: 'se-privacy-custom', label: '개인정보처리방침 (맞춤 작성)', price: 50 },
+      { id: 'se-terms-custom', label: '이용약관 (맞춤 작성)', price: 50 },
+      { id: 'se-consent', label: '개인정보 수집 동의 모달', price: 15 },
+      { id: 'se-marketing', label: '마케팅 수신 동의', price: 10 },
+      { id: 'se-thirdparty', label: '제3자 제공 동의', price: 10 },
+      { id: 'se-cookie', label: '쿠키 동의 배너 (GDPR)', price: 20 },
+      { id: 'se-youth', label: '청소년 보호정책', price: 10 },
+      { id: 'se-encrypt', label: '데이터 암호화 (DB + 전송)', price: 70 },
+      { id: 'se-audit', label: '접속 로그 / 감사 로그', price: 70 },
+      { id: 'se-2fa', label: '2FA / TOTP 인증', price: 85 },
+      { id: 'se-rate', label: 'IP 차단 / Rate Limit', price: 50 },
+      { id: 'se-captcha', label: 'CAPTCHA (Turnstile / reCAPTCHA)', price: 20 },
+      { id: 'se-waf', label: 'WAF (Cloudflare / AWS WAF)', price: 70 },
+      { id: 'se-ismsp', label: 'ISMS-P 준수 설계', price: 510 },
+      { id: 'se-pia', label: '개인정보 영향평가 대응', price: 340 },
+      { id: 'se-pen-test', label: '모의해킹 보고 대응', price: 255 },
+    ],
+  },
+  {
+    id: 'infra', title: '인프라 / 운영', tag: 'INFRA · DEVOPS', items: [
+      { id: 'in-vercel', label: 'Vercel 배포 셋업', price: 15 },
+      { id: 'in-supabase', label: 'Supabase 셋업 + 스키마', price: 50 },
+      { id: 'in-aws', label: 'AWS 서버 구축 (EC2 / ECS)', price: 255 },
+      { id: 'in-gcp', label: 'GCP 서버 구축', price: 255 },
+      { id: 'in-azure', label: 'Azure 서버 구축', price: 255 },
+      { id: 'in-k8s', label: 'Kubernetes 클러스터 구성', price: 425 },
+      { id: 'in-serverless', label: 'Serverless (Lambda / Functions)', price: 170 },
+      { id: 'in-db-rdb', label: 'DB 설계 (PostgreSQL / MySQL)', price: 130 },
+      { id: 'in-db-nosql', label: 'DB 설계 (MongoDB / DynamoDB)', price: 130 },
+      { id: 'in-db-replica', label: 'DB Read Replica / 샤딩', price: 210 },
+      { id: 'in-redis', label: 'Redis 캐싱 셋업', price: 70 },
+      { id: 'in-queue', label: '메시지 큐 (SQS / Kafka)', price: 170 },
+      { id: 'in-cdn', label: 'CloudFront / Cloudflare CDN', price: 35 },
+      { id: 'in-s3', label: 'S3 / R2 스토리지 셋업', price: 25 },
+      { id: 'in-domain', label: '도메인 연결 + SSL', price: 15 },
+      { id: 'in-sentry', label: '모니터링 (Sentry) 셋업', price: 35 },
+      { id: 'in-apm', label: 'APM (Datadog / New Relic)', price: 100 },
+      { id: 'in-log', label: '로그 수집 (CloudWatch / Logtail)', price: 60 },
+      { id: 'in-cicd', label: 'CI/CD (GitHub Actions) 파이프라인', price: 100 },
+      { id: 'in-backup', label: '백업 자동화', price: 50 },
+      { id: 'in-staging', label: '스테이징 환경 구성', price: 70 },
+      { id: 'in-loadtest', label: '부하 테스트 (k6 / JMeter)', price: 130 },
+    ],
+  },
+  {
+    id: 'extra', title: '부가 서비스 / 스토어', tag: 'EXTRA', items: [
+      { id: 'ex-i18n-setup', label: 'i18n 프레임워크 셋업', price: 50 },
+      { id: 'ex-lang-en', label: '영어 번역 적용', price: 70 },
+      { id: 'ex-lang-jp', label: '일본어 번역 적용', price: 85 },
+      { id: 'ex-lang-cn', label: '중국어 번역 적용', price: 85 },
+      { id: 'ex-lang-vi', label: '베트남어 번역 적용', price: 85 },
+      { id: 'ex-appstore', label: '앱스토어 등록 대행 (Apple)', price: 60 },
+      { id: 'ex-playstore', label: '플레이스토어 등록 대행 (Google)', price: 40 },
+      { id: 'ex-onestore', label: '원스토어 등록 대행', price: 50 },
+      { id: 'ex-reject', label: '앱 심사 Rejection 대응', price: 40 },
+      { id: 'ex-screenshot', label: '스토어 스크린샷 제작 (6장)', price: 40 },
+      { id: 'ex-icon', label: '앱 아이콘 디자인', price: 35 },
+      { id: 'ex-seo-basic', label: 'SEO 기본 (메타 / OG / sitemap)', price: 35 },
+      { id: 'ex-seo-pro', label: 'SEO 고도화 (구조화 데이터 / 속도)', price: 85 },
+      { id: 'ex-aso', label: 'ASO (앱 스토어 최적화)', price: 85 },
+      { id: 'ex-user-manual', label: '사용자 매뉴얼 작성', price: 70 },
+      { id: 'ex-admin-manual', label: '관리자 매뉴얼 작성', price: 50 },
+      { id: 'ex-faq', label: 'FAQ 페이지', price: 20 },
+      { id: 'ex-cs', label: '고객센터 1:1 문의 채널', price: 60 },
+      { id: 'ex-channel-talk', label: '채널톡 / 인터컴 위젯 연동', price: 25 },
+      { id: 'ex-maintenance-1m', label: '출시 후 1개월 무상 유지보수', price: 170 },
+      { id: 'ex-maintenance-3m', label: '출시 후 3개월 유지보수 계약', price: 465 },
+      { id: 'ex-maintenance-6m', label: '출시 후 6개월 유지보수 계약', price: 850 },
+      { id: 'ex-handover', label: '소스 인수인계 / 기술 이전', price: 130 },
+    ],
+  },
+]
+
+// 아이콘은 public/estimate-icons/<iconKey>.svg (토스 컬러 세트) 를 EstimateIcon 으로 렌더한다.
+
+export const DESIGNS = [
+  { id: 'template', label: '템플릿 기반', mult: 1.0 },
+  { id: 'custom', label: '커스텀 디자인', mult: 1.25 },
+  { id: 'premium', label: '프리미엄', mult: 1.5 },
+]
+export const TIMELINES = [
+  { id: 'normal', label: '일반 (3 – 6개월)', mult: 1.0 },
+  { id: 'fast', label: '단축 (2개월 이내)', mult: 1.2 },
+  { id: 'urgent', label: '긴급 (1개월 이내)', mult: 1.4 },
+]
+
+export const MM_RATE = 600
+
+export const ROLE_BY_CAT: Record<string, string[]> = {
+  platform: ['pm', 'designer', 'mobile'], design: ['designer', 'pm'], anim: ['designer', 'mobile', 'frontend'],
+  auth: ['backend', 'mobile'], pay: ['backend', 'mobile'], noti: ['backend', 'mobile'],
+  social: ['backend', 'mobile', 'frontend'], media: ['backend', 'mobile', 'devops'],
+  commerce: ['backend', 'mobile', 'frontend'], loc: ['mobile', 'backend'], ai: ['ai', 'backend'],
+  sched: ['backend', 'mobile'], data: ['frontend', 'backend'], gam: ['mobile', 'backend', 'designer'],
+  sec: ['backend', 'devops'], infra: ['devops', 'backend'], extra: ['pm', 'frontend'],
+}
+export const ROLE_LABEL: Record<string, string> = {
+  pm: '프로젝트 매니저 (PM)', designer: '프로덕트 디자이너', mobile: '모바일 개발자',
+  frontend: '프론트엔드 개발자', backend: '백엔드 개발자', ai: 'AI / ML 엔지니어', devops: '데브옵스 엔지니어',
+}
+export const PLATFORM_ITEM_IDS = new Set(CATEGORIES.find(c => c.id === 'platform')!.items.map(i => i.id))
+
+// 모든 항목을 id로 찾기 위한 lookup
+export const ITEM_LOOKUP: Record<string, Item & { catId: string }> = {}
+CATEGORIES.forEach(cat => cat.items.forEach(it => { ITEM_LOOKUP[it.id] = { ...it, catId: cat.id } }))
+
+/** 고른 플랫폼 항목으로 개발 방식을 정한다(양쪽 네이티브 ×1.6 · 단일 ×1.1 · 크로스 ×1.0). */
+export function nativeModeOf(selected: Set<string>) {
+  const ios = selected.has('pf-ios')
+  const aos = selected.has('pf-android')
+  const cross = selected.has('pf-rn') || selected.has('pf-flutter')
+  if (ios && aos && !cross) return { id: 'both-native', mult: 1.6, label: 'iOS + Android 양쪽 네이티브' }
+  if ((ios || aos) && !cross) return { id: 'single-native', mult: 1.1, label: '단일 네이티브' }
+  return { id: 'cross', mult: 1.0, label: '크로스플랫폼 / 단일 OS' }
+}
+
+/** 자가견적 계산(만원 단위). iOS 앱의 EstimateMath.swift 도 같은 식이다 — 고치면 둘 다 고칠 것. */
+export function calcEstimate(selected: Set<string>, design: string, timeline: string) {
+  const nativeMode = nativeModeOf(selected)
+  let baseSum = 0, appSum = 0
+  const catSum: Record<string, number> = {}
+  CATEGORIES.forEach(cat => {
+    let s = 0
+    cat.items.forEach(it => {
+      if (selected.has(it.id)) { s += it.price; if (!PLATFORM_ITEM_IDS.has(it.id)) appSum += it.price }
+    })
+    if (s > 0) catSum[cat.id] = s
+    baseSum += s
+  })
+  const nativeAdd = appSum * (nativeMode.mult - 1)
+  const afterNative = baseSum + nativeAdd
+  const designMult = DESIGNS.find(d => d.id === design)?.mult ?? 1
+  const timeMult = TIMELINES.find(t => t.id === timeline)?.mult ?? 1
+  const designAdd = afterNative * (designMult - 1)
+  const afterDesign = afterNative + designAdd
+  const timeAdd = afterDesign * (timeMult - 1)
+  const subtotal = Math.round(afterDesign + timeAdd)
+  const vat = Math.round(subtotal * 0.1)
+  const total = subtotal + vat
+  const totalMM = subtotal / MM_RATE
+  const roleWeight: Record<string, number> = {}
+  Object.entries(catSum).forEach(([catId, s]) => {
+    const roles = ROLE_BY_CAT[catId] || []
+    const share = s / roles.length
+    roles.forEach(r => { roleWeight[r] = (roleWeight[r] || 0) + share })
+  })
+  if (baseSum > 0) {
+    roleWeight.pm = (roleWeight.pm || 0) + baseSum * 0.15
+    roleWeight.designer = (roleWeight.designer || 0) + baseSum * 0.12
+  }
+  const wSum = Object.values(roleWeight).reduce((a, b) => a + b, 0) || 1
+  const teamMM: Record<string, number> = {}
+  Object.entries(roleWeight).forEach(([r, w]) => { teamMM[r] = (w / wSum) * totalMM })
+  const team = Object.entries(teamMM).filter(([, mm]) => mm >= 0.05).sort(([, a], [, b]) => b - a).map(([role, mm]) => ({ role, mm }))
+  const parallel = Math.max(2.5, Math.min(6, team.length * 0.7))
+  const calMonths = totalMM / parallel
+  const tMult = TIMELINES.find(t => t.id === timeline)?.mult ?? 1
+  const calAdjusted = calMonths / (tMult > 1 ? tMult * 0.9 : 1)
+  return { baseSum, nativeAdd, designAdd, timeAdd, subtotal, vat, total, totalMM, team, calMonths: calAdjusted, designMult, timeMult }
+}
