@@ -111,3 +111,37 @@ export function readTalk(raw: string, file = '', limit = 150_000): Talk {
   const days = said.map(x => x.day).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
   return { room: room ?? roomOfFile(file), from: days[0] ?? null, to: days[days.length - 1] ?? null, total: said.length, read: said.length - Math.max(0, tail - head), text: out.join('\n') }
 }
+
+/**
+ * 이 아이디들이 나온 자리의 앞뒤 말만 뽑는다(비밀번호는 보통 바로 다음 말로 온다).
+ * 아이디마다 처음 둘 + 최근 열넷 — 비밀번호는 바뀌므로 최근 것이 먼저다.
+ */
+export function talkAround(raw: string, names: string[], limit = 70_000): string {
+  const { lines } = linesOf(raw)
+  const said = (lines.length ? lines : raw.split(/\r?\n/).map(text => ({ day: '', who: '', text }))).filter(x => x.text.trim() && !NOISE.test(x.text.trim()))
+  const texts = hide(said.map(x => x.text.trim()))
+  const lower = texts.map(t => t.toLowerCase())
+  const keep = new Map<number, number>()   // 줄 → 긴 말이면 가운데로 둘 글자 자리
+  for (const name of new Set(names.map(x => x.toLowerCase()).filter(Boolean))) {
+    const re = new RegExp(`(?<![a-z0-9._-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`)
+    const hits = lower.flatMap((t, i) => { const at = t.includes(name) ? t.search(re) : -1; return at < 0 ? [] : [[i, at]] })
+    for (const [i, at] of hits.length > 16 ? [...hits.slice(0, 2), ...hits.slice(-14)] : hits) {
+      for (let j = Math.max(0, i - 2); j <= Math.min(said.length - 1, i + 5); j++) if (said[j].day === said[i].day && !keep.has(j)) keep.set(j, 0)
+      keep.set(i, at)
+    }
+  }
+  const out: string[] = []
+  let left = limit, day = '', last = -1
+  for (const i of [...keep.keys()].sort((a, b) => b - a)) {
+    const from = Math.max(0, Math.min(keep.get(i)! - 300, texts[i].length - 900))
+    const line = `${said[i].who}: ${texts[i].slice(from, from + 900)}`
+    if ((left -= line.length + 14) < 0) break
+    if (last >= 0 && said[i].day !== day) out.push(`## ${day}`)
+    else if (last >= 0 && last - i > 1) out.push('…')
+    out.push(line)
+    day = said[i].day
+    last = i
+  }
+  if (last >= 0) out.push(`## ${day}`)
+  return out.reverse().join('\n')
+}

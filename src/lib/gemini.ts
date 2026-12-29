@@ -50,9 +50,9 @@ async function once(ask: Ask, model: string, wait: number): Promise<unknown> {
   return JSON.parse(raw)
 }
 
-/** 모델을 차례로 물어 첫 답을 준다(모두 48초 안) */
-export async function askJson(ask: Ask): Promise<unknown> {
-  const until = Date.now() + 48_000
+/** 모델을 차례로 물어 첫 답을 준다(모두 within 안) */
+export async function askJson(ask: Ask, within = 48_000): Promise<unknown> {
+  const until = Date.now() + within
   let last: unknown
   for (const model of models(ask.deep)) {
     const left = until - Date.now()

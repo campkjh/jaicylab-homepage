@@ -81,14 +81,17 @@ struct AdmPaper: Equatable {
     let name: String
     let text: String
     let cut: Bool
-    private static let long = 1_000_000
+    /// 서버가 한 번에 받는 크기(4.5MB) 안쪽
+    private static let room = 4_100_000
 
     init?(_ url: URL) {
         guard ["txt", "csv"].contains(url.pathExtension.lowercased()), let d = try? Data(contentsOf: url) else { return nil }
         let korean = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosKorean.rawValue)))
         guard let s = String(data: d, encoding: .utf8) ?? String(data: d, encoding: korean) else { return nil }
         name = url.lastPathComponent.precomposedStringWithCanonicalMapping
-        cut = s.utf16.count > Self.long
-        text = cut ? "\(s.prefix(3000))\n\(s.suffix(Self.long - 3000))" : s
+        // 보낼 때 크기 = 따옴표·줄바꿈·빗금 앞에 \ 가 붙은 JSON
+        let size = s.utf8.reduce(0) { $0 + ([10, 13, 34, 47, 92].contains($1) ? 2 : 1) }
+        cut = size > Self.room
+        text = cut ? "\(s.prefix(3000))\n\(s.suffix(Int(Double(s.count) * Double(Self.room) * 0.95 / Double(size)) - 3000))" : s
     }
 }

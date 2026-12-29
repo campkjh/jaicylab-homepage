@@ -12,7 +12,8 @@ export type Doc = { name: string; text: string; cut: boolean }
 export type Sent = { text: string; images: { media_type: string; data: string }[]; doc: Doc | null }
 
 const MAX = 6
-const LONG = 1_000_000
+/** 서버가 한 번에 받는 크기(4.5MB) 안쪽 */
+const ROOM = 4_100_000
 
 /** 긴 쪽 1600 으로 줄여 JPEG 로 — 캡처 글자가 읽히는 크기 */
 async function shrink(file: File): Promise<Shot> {
@@ -34,8 +35,10 @@ async function readDoc(file: File): Promise<Doc> {
   } catch {
     text = new TextDecoder('euc-kr').decode(bytes)
   }
-  const cut = text.length > LONG
-  return { name: file.name, text: cut ? `${text.slice(0, 3000)}\n${text.slice(3000 - LONG)}` : text, cut }
+  // 보낼 때 크기 = 따옴표·줄바꿈 앞에 \ 가 붙은 JSON
+  const size = new Blob([JSON.stringify(text)]).size
+  const cut = size > ROOM
+  return { name: file.name, text: cut ? `${text.slice(0, 3000)}\n${text.slice(3000 - Math.floor((text.length * ROOM * 0.95) / size))}` : text, cut }
 }
 
 /** 화면 아래에 떠 있는 AI 칸 — 글·캡처(docs 면 .txt·.csv 도)를 받아 넘긴다. 잘 끝나면 비운다 */

@@ -11,10 +11,10 @@ import { sanitizeHtml } from './sanitize'
 import { buildMonth, parseYm, todayIso } from './calendar'
 import { leaveOf, leaveReport, leaveYear, paintLeave } from './leave'
 import { NOT_LEAVE, leaveTitle } from './leave-who'
-import { sortAccounts, type SortFolder } from './account-sort'
+import { COMMON, findPasswords, namesOf, sortAccounts, type Blank, type SortFolder } from './account-sort'
 import { aiFault, aiReady, type Image } from './gemini'
 import { readCard, type TalkCard } from './talk'
-import { readTalk } from './talk-text'
+import { readTalk, talkAround } from './talk-text'
 import { CONTRACT_CHAPTERS, FEE_GUIDE, STATEMENT_PARAGRAPHS, pledge } from './contract-content'
 import {
   ALL_DEFAULT_TITLES,
@@ -626,7 +626,31 @@ const imagesOf = (body: Body): Image[] =>
     return typeof v?.data === 'string' && ['image/jpeg', 'image/png', 'image/webp'].includes(v.media_type ?? '') ? [v as Image] : []
   })
 
+/** 카톡 파일에 비밀번호가 빈 계정의 답이 있으면 그것부터 채운다. 그 아이디가 나온 자리만 읽는다 */
+async function fillBlanks(raw: string, folder: number) {
+  const blanks = ((await sql`
+    SELECT a.id, a.client_id, c.name AS folder, a.label, coalesce(a.username, '') AS username, coalesce(a.url, '') AS url, coalesce(a.memo, '') AS memo
+    FROM client_accounts a JOIN clients c ON c.id = a.client_id
+    WHERE a.password_enc IS NULL AND a.category NOT IN ('biznum', 'card') AND (a.username IS NOT NULL OR a.url IS NOT NULL) ORDER BY a.id
+  `) as (Blank & { client_id: number })[])
+    // admin 처럼 흔한 아이디는 보고 있는 폴더 것만
+    .filter(b => b.client_id === folder || !COMMON.test(b.username))
+  const lower = raw.toLowerCase()
+  const here = blanks.filter(b => namesOf(b).some(x => lower.includes(x.toLowerCase())))
+  if (!here.length) return []
+  const talk = talkAround(raw, here.flatMap(namesOf))
+  if (!talk) return []
+  const found = await findPasswords(here.map(({ id, folder, label, username, url, memo }) => ({ id, folder, label, username, url, memo })), talk, 28_000)
+  const put: { id: number; client_id: number; folder: string }[] = []
+  for (const x of found) {
+    const [row] = (await sql`UPDATE client_accounts SET password_enc = ${encrypt(x.password)} WHERE id = ${x.id} AND password_enc IS NULL RETURNING id, client_id`) as { id: number; client_id: number }[]
+    if (row) put.push({ ...row, folder: here.find(b => b.id === row.id)!.folder })
+  }
+  return put
+}
+
 async function sortIn(body: Body) {
+  const began = Date.now()
   // 카톡에서 내보낸 파일이면 말만 추려서(글은 note 로 따로 온다)
   const talk = s(body, 'file') ? readTalk(s(body, 'text').slice(0, 1_200_000), s(body, 'file')) : null
   const text = talk ? [s(body, 'note'), talk.text].filter(Boolean).join('\n') : s(body, 'text').slice(0, 20_000)
@@ -637,8 +661,17 @@ async function sortIn(body: Body) {
   const [folderRows, categories] = await Promise.all([sql`SELECT id, name FROM clients ORDER BY position ASC NULLS FIRST, created_at DESC`, accountCategories()])
   const folders = folderRows as SortFolder[]
   const current = (folders.find(f => f.id === n(body, 'client_id', 0)) ?? folders.find(f => talk?.room?.includes(f.name)))?.name ?? null
+  if (talk && aiReady() && !images.length) {
+    const at = folders.find(f => f.name === current)?.id ?? 0
+    const filled = await fillBlanks(s(body, 'text'), at).catch(e => { console.error('[account-fill]', aiFault(e)); return [] })
+    if (filled.length) {
+      revalidatePairs()
+      const places = [...new Set(filled.map(x => x.folder))].join(' · ')
+      return { added: [], contacts: [], filled, made: [], same: 0, by: 'ai', say: `${places} 비밀번호 ${filled.length}개를 채웠어요. 새 계정은 한 번 더 넣으면 찾아요` }
+    }
+  }
   if (!aiReady() && !text && !seen) throw new ApiError(400, '사진을 읽으려면 AI 열쇠가 필요해요. 글로 붙여 넣어 주세요.')
-  const { items, contacts: people, by } = await sortAccounts({ text: aiReady() && images.length ? text : [text, seen].filter(Boolean).join('\n'), images, folders, categories, current, chat: Boolean(talk), me: staffNames() }, !talk)
+  const { items, contacts: people, by } = await sortAccounts({ text: aiReady() && images.length ? text : [text, seen].filter(Boolean).join('\n'), images, folders, categories, current, chat: Boolean(talk), me: staffNames() }, !talk, Math.min(48_000, 56_000 - (Date.now() - began)))
   if (by === 'none') throw new ApiError(503, '지금은 AI 가 답하지 않아요. 잠시 후 다시 넣어 주세요.')
   if (!items.length && !people.length) throw new ApiError(422, '계정이나 연락처를 찾지 못했어요.')
 
