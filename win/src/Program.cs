@@ -30,9 +30,9 @@ namespace JaicyDesk
                 var app = new App(args);
                 ThreadPool.RegisterWaitForSingleObject(show, (s, t) => app.Dispatcher.BeginInvoke(new Action(() => Shell.Now?.Front())), null, -1, false);
                 ThreadPool.RegisterWaitForSingleObject(stop, (s, t) => app.Dispatcher.BeginInvoke(new Action(() => app.Shutdown())), null, -1, false);
-                app.Run();
+                var code = app.Run();
                 GC.KeepAlive(one);
-                return 0;
+                return code;
             }
         }
     }

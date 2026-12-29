@@ -65,13 +65,14 @@ namespace JaicyDesk
             Edge();
             Closing += (s, e) => { Keyboard.ClearFocus(); var b = RestoreBounds; if (!b.IsEmpty) { Prefs.Set("width", b.Width); Prefs.Set("height", b.Height); } Prefs.Set("max", WindowState == WindowState.Maximized); };
             PreviewKeyDown += Keys;
-            PreviewMouseDown += (s, e) => { if (Up(e.OriginalSource) == null && Keyboard.FocusedElement is TextBoxBase) Dispatcher.BeginInvoke(new Action(() => { if (!(Mouse.DirectlyOver is DependencyObject d) || Up(d) == null) Keyboard.ClearFocus(); }), DispatcherPriority.Input); };
+            PreviewMouseDown += (s, e) => { if (Up(e.OriginalSource) == null && (Keyboard.FocusedElement is TextBoxBase || Keyboard.FocusedElement is PasswordBox)) Dispatcher.BeginInvoke(new Action(() => { if (!(Mouse.DirectlyOver is DependencyObject d) || Up(d) == null) Keyboard.ClearFocus(); }), DispatcherPriority.Input); };
             _live.Tick += async (s, e) => { _live.Stop(); await Pulse(); Pace(); };
             Activated += (s, e) => { if (Ready && _live.IsEnabled) Pace(1); };
             Loaded += async (s, e) => { if (Vault.Token == null) Login(); else { _host.Children.Clear(); _host.Children.Add(U.Loading()); await Enter(); } };
             Updater.Changed += () => { if (Ready) Side(); };
         }
-        static TextBoxBase Up(object o) => o is DependencyObject d ? U.Up<TextBoxBase>(d) : null;
+        /// <summary>누른 곳이 글 칸 안인가 — 비밀번호 칸은 TextBoxBase 가 아니라 따로 본다</summary>
+        static System.Windows.Controls.Control Up(object o) => o is DependencyObject d ? (System.Windows.Controls.Control)U.Up<TextBoxBase>(d) ?? U.Up<Secret>(d)?.Box ?? U.Up<Field>(d)?.Box : null;
 
         // ─────────── 창 단추
 

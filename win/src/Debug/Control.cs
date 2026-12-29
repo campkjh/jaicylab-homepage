@@ -33,6 +33,7 @@ namespace JaicyDesk
             var n = 0;
             foreach (var raw in File.ReadAllLines(file, System.Text.Encoding.UTF8))
             {
+                if (_bad >= 8) { Log("[안 됨] 많이 틀려 그만둠"); break; }
                 n++; var s = raw.Trim(); if (s.Length == 0 || s[0] == '#') continue;
                 var p = s.Split(new[] { ' ' }, 2); var arg = p.Length > 1 ? p[1] : "";
                 try { var why = await Do(p[0], arg); Log((why == null ? "[됨] " : "[안 됨] ") + s + (why == null ? "" : " — " + why)); if (why != null) { _bad++; Snap("bad-" + Path.GetFileNameWithoutExtension(file) + "-" + n); } }
@@ -133,7 +134,7 @@ namespace JaicyDesk
             var box = what.StartsWith("칸:"); if (box) what = what.Substring(2);
             for (var i = 0; i < 50; i++)
             {
-                var all = All(what); if (box) all = all.Where(e => e is TextBlock).Select(Next).Where(e => e != null).ToList();
+                var all = All(what); if (box) all = all.Select(e => e is TextBox || e is PasswordBox ? e : e is TextBlock ? Next(e) : null).Where(e => e != null).ToList();
                 all = all.Where((e, k) => !all.Take(k).Any(o => o.IsAncestorOf(e))).ToList();
                 if (all.Count >= nth)
                 {

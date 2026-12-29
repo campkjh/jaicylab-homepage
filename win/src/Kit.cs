@@ -444,6 +444,7 @@ namespace JaicyDesk
             if (multi) { Box.SetValue(TextBlock.LineHeightProperty, size * 1.6); MinHeight = height; } else Height = height;
             if (multi || bare) U.PassWheel(Box);
             _hint = new TextBlock { Text = hint, FontSize = size, FontWeight = Box.FontWeight, Foreground = C.Faint, Margin = new Thickness(pad.Left + 2, pad.Top, pad.Right, pad.Bottom), IsHitTestVisible = false, VerticalAlignment = multi ? VerticalAlignment.Top : VerticalAlignment.Center, TextAlignment = Box.TextAlignment, TextTrimming = TextTrimming.CharacterEllipsis };
+            if (hint.Length > 0) AutomationProperties.SetName(Box, hint);
             Children.Add(_face);
             if (icon != null) Children.Add(U.Icon(icon, 15, C.Muted).Left().At(14));
             Children.Add(_hint); Children.Add(Box); Children.Add(_ring);
@@ -495,6 +496,7 @@ namespace JaicyDesk
         {
             Height = 44; Background = C.None; Cursor = Cursors.IBeam;
             Box = new PasswordBox { Template = Bare, FontSize = 14, Foreground = C.Ink, CaretBrush = C.Ink, Background = C.None, BorderThickness = new Thickness(0), Margin = new Thickness(12, 0, 12, 0), FocusVisualStyle = null, SelectionBrush = C.Brand };
+            AutomationProperties.SetName(Box, hint);
             var h = U.Txt(hint, 14, Look.W5, C.Faint).At(14); h.IsHitTestVisible = false;
             var ring = new Border { CornerRadius = new CornerRadius(14), BorderBrush = C.Dark, BorderThickness = new Thickness(1.5), Opacity = 0, IsHitTestVisible = false };
             Children.Add(new Border { CornerRadius = new CornerRadius(14), Background = C.Glass, BorderBrush = C.Box, BorderThickness = new Thickness(1) }); Children.Add(h); Children.Add(Box); Children.Add(ring);
