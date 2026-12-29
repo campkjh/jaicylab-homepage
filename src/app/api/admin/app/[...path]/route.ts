@@ -3,6 +3,8 @@ import { currentAdmin } from '@/lib/session'
 import { ApiError, handleAdminApp } from '@/lib/admin-app'
 
 export const dynamic = 'force-dynamic'
+// 계정 AI 칸이 사진을 읽는 동안 기다린다
+export const maxDuration = 60
 
 // iOS 앱 네이티브 팀 어드민 JSON API — 경로별 처리는 src/lib/admin-app.ts.
 // 인증 = 웹뷰와 같은 jl_admin 쿠키(앱이 Cookie 헤더로 실어 보낸다). 미들웨어는 /api 를 타지 않아 여기서 막는다.

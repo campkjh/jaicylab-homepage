@@ -13,7 +13,7 @@ export default async function EventBodyPage({ params }: { params: Promise<{ id: 
   if (!Number.isFinite(id)) notFound()
   const rows = (await sql`
     SELECT id, title, coalesce(body_html, '') AS body_html,
-           to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
+           to_char(updated_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
     FROM schedule_events WHERE id = ${id}
   `) as { id: number; title: string; body_html: string; updated_at: string }[]
   const ev = rows[0]

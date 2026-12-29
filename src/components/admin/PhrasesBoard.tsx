@@ -1,146 +1,95 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import Icon from './Icon'
-import { Button, Field, Input, Textarea } from './ui'
+import PageHead from './PageHead'
+import { api, copyText, Detail, F, Search, Split, useAutosave } from './desk'
+import { Button, EmptyState, Input, Textarea } from './ui'
 import type { QuickPhrase } from '@/lib/types'
-import { createPhrase, deletePhrase, updatePhrase } from '@/app/admin/actions'
 
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    toast.success('복사했습니다')
-  } catch {
-    // 클립보드 권한이 없는 환경 폴백
-    const ta = document.createElement('textarea')
-    ta.value = text
-    document.body.appendChild(ta)
-    ta.select()
-    document.execCommand('copy')
-    ta.remove()
-    toast.success('복사했습니다')
+function PhraseDetail({ phrase, onClose, onMade }: { phrase: QuickPhrase | null; onClose: () => void; onMade: (id: number) => void }) {
+  const router = useRouter()
+  const [v, setV] = useState({ label: phrase?.label ?? '', body: phrase?.body ?? '' })
+  const { touch, note } = useAutosave(async () => {
+    if (!v.body.trim()) return
+    await api('PATCH', `phrases/${phrase!.id}`, v)
+    router.refresh()
+  })
+  const set = (patch: Partial<typeof v>) => {
+    setV(x => ({ ...x, ...patch }))
+    if (phrase) touch()
   }
-}
-
-/** 수정하면 자동 저장되는 카드. 복사 버튼이 본문 전체를 클립보드로 보낸다. */
-function PhraseCard({ phrase }: { phrase: QuickPhrase }) {
-  const formRef = useRef<HTMLFormElement>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [copied, setCopied] = useState(false)
-
-  const onInput = () => {
-    setSaved(false)
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(async () => {
-      if (!formRef.current) return
-      await updatePhrase(new FormData(formRef.current))
-      setSaved(true)
-    }, 800)
+  const make = async () => {
+    try {
+      onMade((await api<{ id: number }>('POST', 'phrases', v)).id)
+      router.refresh()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
-
-  const copy = () => {
-    const body = (formRef.current?.elements.namedItem('body') as HTMLTextAreaElement | null)?.value ?? phrase.body
-    void copyText(body)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+  const remove = async () => {
+    if (!window.confirm('이 문구를 지울까요? 되돌릴 수 없어요.')) return
+    await api('DELETE', `phrases/${phrase!.id}`)
+    onClose()
+    router.refresh()
   }
-
   return (
-    <li className="group flex flex-col rounded-xl border border-line bg-surface p-4 transition hover:border-ink-muted/40">
-      <form ref={formRef} onInput={onInput} className="flex min-h-0 flex-1 flex-col gap-2">
-        <input type="hidden" name="id" value={phrase.id} />
-        <div className="flex items-center gap-2">
-          <input
-            name="label"
-            defaultValue={phrase.label ?? ''}
-            placeholder="제목 없음"
-            className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 text-sm font-semibold text-ink outline-none transition placeholder:text-ink-muted/60 hover:border-line focus:border-brand"
-          />
-          {saved && <span className="shrink-0 text-[11px] text-brand">저장됨</span>}
-          <button
-            type="button"
-            aria-label="삭제"
-            onClick={() => {
-              const fd = new FormData()
-              fd.set('id', String(phrase.id))
-              void deletePhrase(fd)
-            }}
-            className="shrink-0 text-ink-muted opacity-0 transition group-hover:opacity-100 hover:text-red-600"
-          >
-            <Icon name="bin" className="size-4" />
-          </button>
-        </div>
-        <textarea
-          name="body"
-          rows={5}
-          defaultValue={phrase.body}
-          className="w-full flex-1 resize-y rounded-lg border border-transparent bg-canvas/50 px-2.5 py-2 text-sm leading-relaxed text-ink outline-none transition hover:border-line focus:border-brand"
-        />
-      </form>
-
-      <button
-        onClick={copy}
-        className={`mt-3 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-medium transition ${
-          copied ? 'bg-brand-soft text-emerald-200' : 'bg-ink text-canvas hover:brightness-90'
-        }`}
-      >
-        <Icon name="copy" className="size-4" />
-        {copied ? '복사됨!' : '복사'}
-      </button>
-    </li>
+    <Detail
+      title={phrase ? '문구' : '새 문구'}
+      note={note}
+      onClose={onClose}
+      onDelete={phrase ? () => void remove() : undefined}
+      foot={
+        phrase ? (
+          <button type="button" onClick={() => void copyText(v.body)}>복사</button>
+        ) : (
+          <button type="button" onClick={() => void make()} disabled={!v.body.trim()} >추가</button>
+        )
+      }
+    >
+      <div className="ad-form">
+        <F label="제목"><Input value={v.label} autoFocus={!phrase} onChange={e => set({ label: e.target.value })} /></F>
+        <F label="내용"><Textarea rows={14} value={v.body} onChange={e => set({ body: e.target.value })} /></F>
+      </div>
+    </Detail>
   )
 }
 
 export default function PhrasesBoard({ phrases }: { phrases: QuickPhrase[] }) {
-  const [creating, setCreating] = useState(false)
+  const [open, setOpen] = useState<number | 'new' | null>(null)
+  const [q, setQ] = useState('')
+  const word = q.trim().toLowerCase()
+  const shown = phrases.filter(p => !word || [p.label, p.body].some(t => t?.toLowerCase().includes(word)))
+  const picked = phrases.find(p => p.id === open)
 
   return (
     <>
-      <header className="mb-6 flex flex-col items-start justify-between gap-3 sm:mb-7 sm:flex-row sm:items-start sm:gap-4">
-        <div>
-          <h1 className="text-[22px] leading-tight font-semibold tracking-tight text-ink sm:text-[26px]">자주쓰는말</h1>
-          <p className="mt-1 text-sm text-ink-muted">안내문, 답장, 계좌번호처럼 자주 보내는 문구를 카드로 두고 바로 복사하세요.</p>
+      <PageHead title="자주쓰는말">
+        <Button onClick={() => setOpen('new')}>새 문구</Button>
+      </PageHead>
+      <Split detail={picked || open === 'new' ? <PhraseDetail key={picked?.id ?? 'new'} phrase={picked ?? null} onClose={() => setOpen(null)} onMade={setOpen} /> : null}>
+        <div className="ad-count">
+          <b>{shown.length}</b>개
+          <div className="w-[260px] max-w-[60%]"><Search value={q} onChange={setQ} placeholder="찾기" /></div>
         </div>
-        <button
-          onClick={() => setCreating(v => !v)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3 text-sm font-medium text-canvas transition hover:brightness-90"
-        >
-          <Icon name={creating ? 'x' : 'plus'} className="size-4" />
-          새 문구
-        </button>
-      </header>
-
-      {creating && (
-        <form
-          action={async fd => {
-            await createPhrase(fd)
-            setCreating(false)
-          }}
-          className="animate-fade-up mb-4 flex flex-col gap-3 rounded-xl border border-dashed border-line bg-canvas/50 p-4"
-        >
-          <Field label="제목 (선택)">
-            <Input name="label" autoFocus placeholder="예: 견적 안내" />
-          </Field>
-          <Field label="내용 *">
-            <Textarea name="body" rows={4} required placeholder="복사해서 쓸 문구를 적어주세요" />
-          </Field>
-          <Button type="submit" className="self-start">추가</Button>
-        </form>
-      )}
-
-      {phrases.length === 0 && !creating ? (
-        <div className="rounded-xl border border-dashed border-line py-12 text-center text-sm text-ink-muted">
-          아직 등록된 문구가 없습니다. 오른쪽 위 <b>새 문구</b>로 첫 카드를 만들어 보세요.
-        </div>
-      ) : (
-        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {phrases.map(p => (
-            <PhraseCard key={p.id} phrase={p} />
-          ))}
-        </ul>
-      )}
+        {shown.length === 0 ? (
+          <EmptyState>문구가 없어요</EmptyState>
+        ) : (
+          <table className="ad-table">
+            <thead><tr><th style={{ width: '24%' }}>제목</th><th>내용</th><th style={{ width: 84 }} aria-label="복사" /></tr></thead>
+            <tbody>
+              {shown.map((p, i) => (
+                <tr key={p.id} onClick={() => setOpen(p.id)} data-on={p.id === open ? '' : undefined} style={{ '--r': Math.min(i, 14) } as React.CSSProperties}>
+                  <td><span className="ad-c1 b">{p.label || '제목 없음'}</span></td>
+                  <td><span className="ad-c2 two !text-[13.5px]">{p.body}</span></td>
+                  <td className="r"><button type="button" onClick={e => { e.stopPropagation(); void copyText(p.body) }} className="glass-btn">복사</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Split>
     </>
   )
 }

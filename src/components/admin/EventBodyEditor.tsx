@@ -54,7 +54,7 @@ export default function EventBodyEditor({ id, initialHtml, initialUpdatedAt }: {
   return (
     <div>
       <div className="mb-3 text-right text-[11px] text-ink-muted">
-        {state === 'saving' ? '저장 중…' : state === 'saved' ? '저장됨' : '입력하면 자동 저장됩니다'}
+        {state === 'saving' ? '저장 중…' : state === 'saved' ? '저장됨' : ' '}
       </div>
       <RichEditor initialHtml={initialHtml} remoteHtml={remoteHtml} onChange={onChange} seamless />
     </div>

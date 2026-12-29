@@ -212,14 +212,14 @@ export default function ContractEditor({ contract, clients }: { contract: Contra
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1320px]">
+    <div className="ad-page">
       {/* 상단 액션 바 — 인쇄 시 숨김 */}
-      <div className="contract-toolbar mb-5 flex flex-wrap items-center gap-2">
-        <Link href="/admin/contracts" className="text-sm text-ink-muted hover:text-ink">← 목록</Link>
-        <h1 className="text-[20px] font-semibold tracking-tight text-ink">
+      <div className="contract-toolbar ad-head">
+        <h1 className="ad-title flex items-center gap-1">
+          <Link href="/admin/contracts" aria-label="목록" className="ad-ib -ml-2"><Icon name="arrowRight" className="size-[18px] rotate-180" /></Link>
           {st.id ? '계약서 편집' : '새 계약서'}
         </h1>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ad-acts overflow-x-auto">
           {st.id && (
             <Button variant="danger" onClick={remove} disabled={pending}>삭제</Button>
           )}
@@ -231,9 +231,9 @@ export default function ContractEditor({ contract, clients }: { contract: Contra
         </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[440px_1fr]">
+      <div className="ad-body">
         {/* 왼쪽: 입력 폼 */}
-        <div className="contract-toolbar space-y-5">
+        <div className="contract-toolbar ad-ctl wide">
           <FormCard title="계약 유형">
             <div className="grid grid-cols-2 gap-3">
               <Field label="분야">
@@ -390,7 +390,7 @@ export default function ContractEditor({ contract, clients }: { contract: Contra
 
           <FormCard title="특약사항" action={<button type="button" onClick={addTerm} className="text-sm font-medium text-brand hover:underline">+ 특약 추가</button>}>
             {d.special_terms.length === 0 ? (
-              <p className="text-[13px] text-ink-muted">필요 시 특약을 추가하면 PDF 마지막에 별도 페이지로 붙습니다.</p>
+              <p className="text-[13px] text-ink-muted">특약이 없어요</p>
             ) : (
               <div className="space-y-3">
                 {d.special_terms.map((t, i) => (
@@ -408,9 +408,8 @@ export default function ContractEditor({ contract, clients }: { contract: Contra
         </div>
 
         {/* 오른쪽: 미리보기 */}
-        <div className="min-w-0">
-          <div className="contract-toolbar mb-2 text-[13px] text-ink-muted">미리보기 · ‘PDF 출력’ → 인쇄 대화상자에서 “PDF로 저장”</div>
-          <div className="contract-preview overflow-auto rounded-xl border border-line bg-[#f1f3f5] p-4 shadow-inner">
+        <div className="ad-right">
+          <div className="contract-preview ad-view !block bg-black/[0.03]">
             <div className="mx-auto bg-white shadow-[0_4px_24px_rgba(15,23,42,0.12)]">
               <ContractDocument data={d} />
             </div>
@@ -423,7 +422,7 @@ export default function ContractEditor({ contract, clients }: { contract: Contra
 
 function FormCard({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-line bg-surface p-4 shadow-[0_1px_2px_rgba(15,15,15,0.04)]">
+    <div className="ad-grp">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-semibold text-ink">{title}</h2>
         {action}

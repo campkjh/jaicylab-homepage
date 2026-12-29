@@ -1,4 +1,4 @@
-import { Card, SectionTitle } from '@/components/admin/ui'
+import { SectionTitle } from '@/components/admin/ui'
 
 export type AccessSummary = {
   name: string
@@ -47,15 +47,15 @@ export default function AccessLogTable({ summary, days }: { summary: AccessSumma
       <SectionTitle count={summary.length}>직원 접속로그</SectionTitle>
 
       {summary.length === 0 ? (
-        <Card>
-          <p className="text-sm text-ink-muted">아직 쌓인 접속 기록이 없어요. 각자 어드민에 한 번 들어오면 이때부터 기록됩니다.</p>
-        </Card>
+        <div className="ad-stat">
+          <p className="text-sm text-ink-muted">접속 기록이 없어요</p>
+        </div>
       ) : (
         <>
           {/* 사람별 합계 */}
           <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {summary.map(u => (
-              <div key={u.name} className="rounded-xl border border-line bg-surface px-4 py-3.5">
+              <div key={u.name} className="border-t border-line py-3.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-sm font-semibold text-ink">{u.name}</span>
                   <span className="shrink-0 text-[11px] text-ink-muted">
@@ -79,27 +79,27 @@ export default function AccessLogTable({ summary, days }: { summary: AccessSumma
           </div>
 
           {/* 날짜별 기록 */}
-          <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+          <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">
               <thead>
                 <tr className="border-b border-line text-[11px] text-ink-muted">
-                  <th className="px-4 py-2.5 text-left font-medium">이름</th>
-                  <th className="px-4 py-2.5 text-left font-medium">날짜</th>
-                  <th className="px-4 py-2.5 text-right font-medium">접속 시간</th>
-                  <th className="px-4 py-2.5 text-right font-medium">첫 접속</th>
-                  <th className="px-4 py-2.5 text-right font-medium">마지막</th>
-                  <th className="px-4 py-2.5 text-right font-medium">횟수</th>
+                  <th className="py-2.5 text-left font-medium">이름</th>
+                  <th className="py-2.5 text-left font-medium">날짜</th>
+                  <th className="py-2.5 text-right font-medium">접속 시간</th>
+                  <th className="py-2.5 text-right font-medium">첫 접속</th>
+                  <th className="py-2.5 text-right font-medium">마지막</th>
+                  <th className="py-2.5 text-right font-medium">횟수</th>
                 </tr>
               </thead>
               <tbody>
                 {days.map((d, i) => (
                   <tr key={`${d.name}-${i}`} className="border-b border-line last:border-0">
-                    <td className="px-4 py-2.5 font-medium text-ink">{d.name}</td>
-                    <td className="px-4 py-2.5 text-ink-soft">{dayLabel(d.day)}</td>
-                    <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-ink">{formatDuration(d.seconds)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-ink-muted">{fmtTime.format(new Date(d.first_at))}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-ink-muted">{fmtTime.format(new Date(d.last_at))}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-ink-muted">{d.sessions}</td>
+                    <td className="py-2.5 font-medium text-ink">{d.name}</td>
+                    <td className="py-2.5 text-ink-soft">{dayLabel(d.day)}</td>
+                    <td className="py-2.5 text-right font-semibold tabular-nums text-ink">{formatDuration(d.seconds)}</td>
+                    <td className="py-2.5 text-right tabular-nums text-ink-muted">{fmtTime.format(new Date(d.first_at))}</td>
+                    <td className="py-2.5 text-right tabular-nums text-ink-muted">{fmtTime.format(new Date(d.last_at))}</td>
+                    <td className="py-2.5 text-right tabular-nums text-ink-muted">{d.sessions}</td>
                   </tr>
                 ))}
               </tbody>

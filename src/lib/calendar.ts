@@ -1,3 +1,4 @@
+import { leaveYear, paintLeave, type LeaveYear } from './leave'
 import 'server-only'
 import { sql } from './db'
 import { holidayName } from './holidays'
@@ -50,6 +51,8 @@ export type MonthData = {
   month: number
   title: string
   cells: DayCell[]
+  /** 그 해 휴가 남은 수 */
+  leave: LeaveYear
 }
 
 function gridRange(year: number, month: number) {
@@ -65,13 +68,14 @@ function gridRange(year: number, month: number) {
 export async function buildMonth(year: number, month: number): Promise<MonthData> {
   const { gridStart, gridEnd, cellCount } = gridRange(year, month)
 
-  const [eventRows, taskRows, mealRows] = await Promise.all([
+  const [eventRows, taskRows, mealRows, leave] = await Promise.all([
     sql`
       SELECT e.id, e.category_id, e.title, e.memo, e.body_html, e.updated_by,
              to_char(e.event_date, 'YYYY-MM-DD') AS event_date,
              to_char(e.end_date, 'YYYY-MM-DD')   AS end_date,
              to_char(e.event_time, 'HH24:MI')    AS event_time,
-             to_char(e.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at,
+             to_char(e.updated_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at,
+             e.leave_of,
              c.name                    AS category_name,
              coalesce(c.color, 'gray') AS color
       FROM schedule_events e LEFT JOIN event_categories c ON c.id = e.category_id
@@ -92,9 +96,10 @@ export async function buildMonth(year: number, month: number): Promise<MonthData
       WHERE meal_date BETWEEN ${iso(gridStart)} AND ${iso(gridEnd)}
       ORDER BY CASE slot WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END, id
     `,
+    leaveYear(year),
   ])
 
-  const events = eventRows as ScheduleEvent[]
+  const events = (eventRows as ScheduleEvent[]).map(paintLeave)
   const tasks = taskRows as (DayTask & { due_date: string })[]
   const meals = mealRows as MealEntry[]
 
@@ -129,7 +134,7 @@ export async function buildMonth(year: number, month: number): Promise<MonthData
   for (const t of tasks) byDate.get(t.due_date)?.tasks.push(t)
   for (const m of meals) byDate.get(m.meal_date)?.meals.push(m)
 
-  return { ym: ymOf(year, month), year, month, title: `${year}년 ${month + 1}월`, cells }
+  return { ym: ymOf(year, month), year, month, title: `${year}년 ${month + 1}월`, cells, leave }
 }
 
 /** 기준 달에서 offset 만큼 떨어진 달 */

@@ -1,6 +1,6 @@
 import { ensureSchema, sql, type MedinityQuote } from '@/lib/db'
 import { requireAdmin, isRestrictedAdmin } from '@/lib/session'
-import { PageContainer, PageHeader } from '@/components/admin/ui'
+import { PageContainer } from '@/components/admin/ui'
 import MedinityQuotesBoard from '@/components/admin/MedinityQuotesBoard'
 
 export const dynamic = 'force-dynamic'
@@ -18,14 +18,9 @@ export default async function QuotesPage() {
     ORDER BY created_at DESC, id DESC
   `
   const quotes = rows as MedinityQuote[]
-  const pending = quotes.filter(q => q.status === 'new').length
 
   return (
     <PageContainer>
-      <PageHeader
-        title="메디니티 견적함"
-        subtitle={`공개 견적 페이지(/medinity)에서 접수된 요청입니다.${pending ? ` · 신규 ${pending}건` : ''}`}
-      />
       <MedinityQuotesBoard quotes={quotes} canPreview={canPreview} />
     </PageContainer>
   )

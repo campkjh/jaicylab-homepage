@@ -41,11 +41,9 @@ function DoneToggle({ value, onChange }: { value: boolean; onChange: (v: boolean
       aria-checked={value}
       onClick={() => onChange(!value)}
       title="완료 태그로 사용"
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-medium transition ${
-        value ? 'border-transparent bg-brand text-white' : 'border-line bg-surface text-ink-muted hover:bg-hover'
-      }`}
+      className={`glass-btn !h-8 !px-3 ${value ? '' : '!text-ink-muted'}`}
     >
-      <Icon name="checkCircle" className="size-3.5" />
+      <Icon name="checkCircle" className={`size-3.5 ${value ? 'text-brand' : 'opacity-40'}`} />
       완료
     </button>
   )
@@ -56,7 +54,7 @@ function StatusRow({ status, usage, first, last }: { status: TimelineStatusDef; 
   const [isDone, setIsDone] = useState(status.is_done)
 
   return (
-    <li className="group flex items-center gap-2 px-4 py-2.5">
+    <li className="group flex items-center gap-2 py-2.5">
       <div className="flex shrink-0 flex-col">
         <form action={moveTimelineStatus}>
           <input type="hidden" name="id" value={status.id} />
@@ -118,10 +116,9 @@ function NewStatusForm() {
   const [isDone, setIsDone] = useState(false)
 
   return (
-    <form action={createTimelineStatus} className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+    <form action={createTimelineStatus} className="flex flex-wrap items-center gap-3 border-t border-line py-3">
       <input type="hidden" name="color" value={color} />
       {isDone && <input type="hidden" name="is_done" value="1" />}
-      <span className={`size-2.5 shrink-0 rounded-full ${EVENT_COLOR[color].dot}`} />
       <Input name="label" required placeholder="새 상태 태그 이름" className="min-w-[120px] max-w-[200px] flex-1" />
       <ColorDots value={color} onChange={setColor} />
       <DoneToggle value={isDone} onChange={setIsDone} />
@@ -141,7 +138,7 @@ export default function TimelineStatusEditor({
   usage: Record<string, number>
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="">
       <ul className="divide-y divide-line">
         {statuses.map((s, i) => (
           <StatusRow

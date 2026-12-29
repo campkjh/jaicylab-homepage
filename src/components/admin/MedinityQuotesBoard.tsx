@@ -1,9 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import Icon from './Icon'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import PageHead from './PageHead'
+import { api, Copy, Detail, Grp, Info, Rows, Search, Split } from './desk'
+import { EmptyState } from './ui'
 import { type MedinityQuote } from '@/lib/types'
-import { deleteMedinityQuote, updateMedinityQuoteStatus } from '@/app/admin/actions'
 
 const STATUS: Record<string, { label: string; chip: string }> = {
   new: { label: '신규', chip: 'bg-sky-500/15 text-sky-200' },
@@ -18,130 +21,138 @@ const REQ_STATUS: Record<string, { label: string; chip: string }> = {
   done: { label: '개발 완료', chip: 'bg-emerald-500/15 text-emerald-200' },
 }
 
-// 개발의뢰 정보 한 줄 표시용
-function DevRow({ label, value }: { label: string; value?: string | null }) {
-  if (!value) return null
+const won = (n: number) => `${n.toLocaleString('ko-KR')}원`
+const nameOf = (q: MedinityQuote) => q.title || q.clinic_name || q.contact_name || `견적 요청 ${q.id}`
+const statusOf = (q: MedinityQuote) => (STATUS[q.status] ? q.status : 'new')
+
+function QuoteDetail({ quote, canPreview, onClose }: { quote: MedinityQuote; canPreview: boolean; onClose: () => void }) {
+  const router = useRouter()
+  const run = async (work: () => Promise<unknown>) => {
+    try {
+      await work()
+      router.refresh()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+  const remove = () => {
+    if (!window.confirm(`${nameOf(quote)} 견적을 지울까요? 되돌릴 수 없어요.`)) return
+    void run(async () => {
+      await api('DELETE', `quotes/${quote.id}`)
+      onClose()
+    })
+  }
+  const dev = quote.dev
+  const copy = (v?: string | null) => (v ? <Copy>{v}</Copy> : null)
+
   return (
-    <div className="flex gap-2 text-[13px]">
-      <span className="w-20 shrink-0 text-ink-muted">{label}</span>
-      <span className="min-w-0 flex-1 break-all font-medium text-ink-soft">{value}</span>
-    </div>
-  )
-}
-
-function won(n: number) {
-  return `${n.toLocaleString('ko-KR')}원`
-}
-
-function QuoteCard({ quote, canPreview }: { quote: MedinityQuote; canPreview: boolean }) {
-  const [open, setOpen] = useState(false)
-  const st = STATUS[quote.status] ?? STATUS.new
-  const date = quote.created_at?.slice(0, 16).replace('T', ' ')
-
-  return (
-    <li className="overflow-hidden rounded-xl border border-line bg-surface">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.chip}`}>{st.label}</span>
-        {quote.req_status && REQ_STATUS[quote.req_status] && (
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${REQ_STATUS[quote.req_status].chip}`}>{REQ_STATUS[quote.req_status].label}</span>
-        )}
-        <span className="text-sm font-semibold text-ink">{quote.title || quote.clinic_name || quote.contact_name || `견적 요청 #${quote.id}`}</span>
-        {(quote.contact_name || quote.phone) && (
-          <span className="text-xs text-ink-muted">{[quote.contact_name, quote.phone, quote.email].filter(Boolean).join(' · ')}</span>
-        )}
-        {quote.reference_url && (
-          <a href={quote.reference_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"><Icon name="link" className="size-3.5" /> 레퍼런스 링크</a>
-        )}
-        <span className="ml-auto text-sm font-bold tabular-nums text-ink">{won(quote.total)}</span>
-        <button onClick={() => setOpen(v => !v)} aria-label="상세" className="shrink-0 text-ink-muted transition hover:text-ink">
-          <Icon name="arrowRight" className={`size-4 transition-transform ${open ? 'rotate-90' : ''}`} />
-        </button>
+    <Detail
+      title={`접수 ${quote.id}`}
+      onClose={onClose}
+      onDelete={remove}
+      foot={canPreview && <a href={`/medinity/site/${quote.id}`} target="_blank" rel="noreferrer">홈페이지 미리보기</a>}
+    >
+      <div className="ad-hero">
+        <div className="ad-hero-t">{nameOf(quote)}</div>
+        <div className="ad-hero-s">{quote.created_at?.slice(0, 16).replace('T', ' ')}</div>
       </div>
-
-      {open && (
-        <div className="border-t border-line bg-canvas/40 px-4 py-3">
-          <div className="mb-2 text-[11px] text-ink-muted">접수 #{quote.id} · {date} · 부가세 포함 합계 {won(quote.total)} (공급가 {won(quote.subtotal)})</div>
-          <ul className="mb-3 flex flex-col gap-0.5">
-            {quote.selections.map((s, i) => (
-              <li key={i} className="flex items-center justify-between text-[13px]">
-                <span className="min-w-0 flex-1 truncate text-ink-soft">{s.label}</span>
-                <span className="shrink-0 tabular-nums text-ink-muted">{s.price === 0 ? '포함' : won(s.price)}</span>
-              </li>
-            ))}
-          </ul>
-          {quote.memo && (
-            <div className="mb-3 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] whitespace-pre-wrap text-ink-soft">{quote.memo}</div>
-          )}
-
-          {quote.dev && Object.values(quote.dev).some(Boolean) && (
-            <div className="mb-3 rounded-lg border border-line bg-surface px-3 py-2.5">
-              <div className="mb-2 text-[11px] font-semibold text-brand">개발 의뢰 정보</div>
-              <div className="flex flex-col gap-1">
-                <DevRow label="구글 아이디" value={quote.dev.googleId} />
-                <DevRow label="구글 비번" value={quote.dev.googlePw} />
-                <DevRow label="네이버 아이디" value={quote.dev.naverId} />
-                <DevRow label="네이버 비번" value={quote.dev.naverPw} />
-                <DevRow label="카드번호" value={quote.dev.cardNumber} />
-                <DevRow label="유효기간" value={quote.dev.cardExpiry} />
-                <DevRow label="CVC" value={quote.dev.cardCvc} />
-                <DevRow label="사업자번호" value={quote.dev.bizNumber} />
-                <DevRow label="주소" value={quote.dev.address} />
-                <DevRow label="대표자" value={quote.dev.ceo} />
-              </div>
-            </div>
-          )}
-
-          {canPreview && (
-            <a
-              href={`/medinity/site/${quote.id}`}
-              target="_blank"
-              rel="noreferrer"
-              className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-lg py-2.5 text-sm font-bold text-white transition hover:opacity-90"
-              style={{ background: '#2E3A5C' }}
-            >
-              🦷 홈페이지 미리보기
-            </a>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            {(['new', 'contacted', 'done'] as const).map(s => (
-              <form key={s} action={updateMedinityQuoteStatus}>
-                <input type="hidden" name="id" value={quote.id} />
-                <input type="hidden" name="status" value={s} />
-                <button
-                  type="submit"
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${quote.status === s ? STATUS[s].chip : 'border border-line bg-surface text-ink-muted hover:bg-hover'}`}
-                >
-                  {STATUS[s].label}
-                </button>
-              </form>
-            ))}
-            <form action={deleteMedinityQuote} className="ml-auto">
-              <input type="hidden" name="id" value={quote.id} />
-              <button type="submit" aria-label="삭제" className="text-ink-muted transition hover:text-red-600">
-                <Icon name="bin" className="size-4" />
-              </button>
-            </form>
+      <section className="ad-sec">
+        <Rows now={statusOf(quote)} onPick={status => void run(() => api('PATCH', `quotes/${quote.id}`, { status }))} items={Object.entries(STATUS).map(([id, v]) => ({ id, label: v.label }))} />
+      </section>
+      <section className="ad-sec">
+        <Info
+          rows={[
+            ['담당자', quote.contact_name],
+            ['전화', copy(quote.phone)],
+            ['이메일', copy(quote.email)],
+            ['레퍼런스', quote.reference_url && <a href={quote.reference_url} target="_blank" rel="noreferrer" className="text-brand hover:underline">{quote.reference_url}</a>],
+            ['공급가', won(quote.subtotal)],
+            ['합계', won(quote.total)],
+          ]}
+        />
+      </section>
+      {quote.memo && <section className="ad-sec"><div className="ad-note">{quote.memo}</div></section>}
+      <section className="ad-sec">
+        <h3 className="ad-sec-t">고른 항목 <em>{quote.selections.length}</em></h3>
+        {quote.selections.map((s, i) => (
+          <div key={i} className="flex items-center gap-3 py-1.5">
+            <span className="min-w-0 flex-1 truncate">{s.label}</span>
+            <span className="shrink-0 text-ink-muted tabular-nums">{s.price === 0 ? '포함' : won(s.price)}</span>
           </div>
-        </div>
+        ))}
+      </section>
+      {dev && Object.values(dev).some(Boolean) && (
+        <section className="ad-sec">
+          <h3 className="ad-sec-t">개발 의뢰</h3>
+          <Info
+            rows={[
+              ['구글 아이디', copy(dev.googleId)],
+              ['구글 비번', copy(dev.googlePw)],
+              ['네이버 아이디', copy(dev.naverId)],
+              ['네이버 비번', copy(dev.naverPw)],
+              ['카드번호', copy(dev.cardNumber)],
+              ['유효기간', copy(dev.cardExpiry)],
+              ['CVC', copy(dev.cardCvc)],
+              ['사업자번호', copy(dev.bizNumber)],
+              ['주소', copy(dev.address)],
+              ['대표자', copy(dev.ceo)],
+            ]}
+          />
+        </section>
       )}
-    </li>
+    </Detail>
   )
 }
+
+const TABS = [{ id: 'all', label: '전체' }, ...Object.entries(STATUS).map(([id, v]) => ({ id, label: v.label }))]
 
 export default function MedinityQuotesBoard({ quotes, canPreview = true }: { quotes: MedinityQuote[]; canPreview?: boolean }) {
-  if (quotes.length === 0) {
-    return (
-      <div className="rounded-xl border border-dashed border-line py-12 text-center text-sm text-ink-muted">
-        아직 접수된 견적 요청이 없습니다.
-      </div>
-    )
-  }
+  const [tab, setTab] = useState('all')
+  const [step, setStep] = useState('all')
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<number | null>(null)
+  const word = q.trim().toLowerCase()
+  const fresh = quotes.filter(x => statusOf(x) === 'new').length
+  const inTab = quotes.filter(x => tab === 'all' || statusOf(x) === tab)
+  const shown = inTab.filter(x => (step === 'all' || x.req_status === step) && (!word || [nameOf(x), x.contact_name, x.phone, x.email, x.memo].some(t => t?.toLowerCase().includes(word))))
+  const picked = quotes.find(x => x.id === open)
+
   return (
-    <ul className="flex flex-col gap-2.5">
-      {quotes.map(q => (
-        <QuoteCard key={q.id} quote={q} canPreview={canPreview} />
-      ))}
-    </ul>
+    <>
+      <PageHead title="견적함" tabs={TABS.map(t => (t.id === 'new' && fresh ? { ...t, label: `${t.label} ${fresh}` } : t))} now={tab} onTab={setTab} />
+      <Split
+        detail={picked ? <QuoteDetail key={picked.id} quote={picked} canPreview={canPreview} onClose={() => setOpen(null)} /> : null}
+        ctl={
+          <>
+            <Grp title="찾기"><Search value={q} onChange={setQ} placeholder="이름 · 전화 · 메모" /></Grp>
+            <Grp title="단계">
+              <Rows now={step} onPick={setStep} items={[{ id: 'all', label: '전체', count: inTab.length }, ...Object.entries(REQ_STATUS).map(([id, v]) => ({ id, label: v.label, count: inTab.filter(x => x.req_status === id).length }))]} />
+            </Grp>
+          </>
+        }
+      >
+        <div className="ad-count"><b>{shown.length}</b>건</div>
+        {shown.length === 0 ? (
+          <EmptyState>견적 요청이 없어요</EmptyState>
+        ) : (
+          <table className="ad-table">
+            <thead>
+              <tr><th>이름</th><th style={{ width: 84 }}>상태</th><th data-p="3" style={{ width: 100 }}>단계</th><th className="r" style={{ width: 130 }}>합계</th><th data-p="2" className="r" style={{ width: 104 }}>접수</th></tr>
+            </thead>
+            <tbody>
+              {shown.map((x, i) => (
+                <tr key={x.id} onClick={() => setOpen(x.id)} data-on={x.id === open ? '' : undefined} style={{ '--r': Math.min(i, 14) } as React.CSSProperties}>
+                  <td><span className="ad-c1 b">{nameOf(x)}</span><span className="ad-c2">{[x.contact_name, x.phone, x.email].filter(Boolean).join(' · ')}</span></td>
+                  <td><span className={`ad-tag ${STATUS[statusOf(x)].chip}`}>{STATUS[statusOf(x)].label}</span></td>
+                  <td data-p="3">{x.req_status && REQ_STATUS[x.req_status] && <span className={`ad-tag ${REQ_STATUS[x.req_status].chip}`}>{REQ_STATUS[x.req_status].label}</span>}</td>
+                  <td className="r"><span className="ad-c1 b tabular-nums">{won(x.total)}</span></td>
+                  <td data-p="2" className="r whitespace-nowrap">{x.created_at && `${Number(x.created_at.slice(5, 7))}월 ${Number(x.created_at.slice(8, 10))}일`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Split>
+    </>
   )
 }

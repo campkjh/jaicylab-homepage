@@ -1,12 +1,14 @@
 import Sidebar from '@/components/admin/Sidebar'
-import AutumnMountain from '@/components/admin/AutumnMountain'
+import Scene from '@/components/admin/Scene'
 import PresenceProvider from '@/components/admin/PresenceProvider'
 import ScreenShareProvider from '@/components/admin/ScreenShareProvider'
 import { requireAdmin, isScreenGroupMember } from '@/lib/session'
 
 // 화면 자동 캡처 켜기/끄기 — 2026-10-08 사용자 요청으로 끔. true 로 바꾸면 다시 켜진다.
 const SCREEN_CAPTURE_ON = false
+import { cookies } from 'next/headers'
 import { ensureSchema, sql } from '@/lib/db'
+import { THEME_COOKIE, themeOf } from '@/lib/admin-theme'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin()
@@ -20,14 +22,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <PresenceProvider me={admin}>
       <ScreenShareProvider active={SCREEN_CAPTURE_ON && isScreenGroupMember(admin)}>
-      <div className="flex min-h-dvh bg-surface">
+      <div className="ad-shell">
         <Sidebar admin={admin} myAvatar={rows[0]?.avatar_url ?? null} myPosition={rows[0]?.position ?? null} />
-        {/* 모바일에선 상단 바(h-14)가 fixed 로 떠 있어 그만큼 밀어준다 */}
-        {/* 폭 제한은 페이지가 스스로 정한다. 스케줄은 풀사이즈, 나머지는 PageContainer 로 1200px */}
-        <main className="admin-main min-w-0 flex-1 px-4 pt-[4.5rem] pb-16 lg:px-7 lg:pt-6 lg:pb-16">
-          <div className="w-full animate-fade-up">{children}</div>
+        <main className="admin-main ad-main">
+          <div className="ad-panel">{children}</div>
         </main>
-        <AutumnMountain admin={admin} />
+        <Scene theme={themeOf((await cookies()).get(THEME_COOKIE)?.value).id} admin={admin} />
       </div>
       </ScreenShareProvider>
     </PresenceProvider>

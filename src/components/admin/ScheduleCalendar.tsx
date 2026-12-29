@@ -21,10 +21,12 @@ import {
 } from '@/app/admin/actions'
 import { usePresence } from './PresenceProvider'
 import RichEditor from './RichEditor'
+import LeavePanel from './LeavePanel'
 import MealForm from './MealForm'
 import TimelinePanel from './TimelinePanel'
 import Avatar from './Avatar'
 import Icon from './Icon'
+import PageHead from './PageHead'
 import { Button } from './ui'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
@@ -40,7 +42,7 @@ function shiftYm(ym: string, offset: number): string {
 
 /** 공휴일과 일요일은 빨강, 토요일은 파랑. */
 function dayNumberClass(cell: DayCell): string {
-  if (cell.isToday) return 'bg-brand font-semibold text-white'
+  if (cell.isToday) return 'bg-brand font-semibold text-[var(--on-brand)]'
   const red = Boolean(cell.holiday) || cell.isSunday
   const tone = red ? 'text-red-400' : cell.isSaturday ? 'text-blue-400' : 'text-ink-soft'
   return cell.inMonth ? tone : `${tone} opacity-40`
@@ -66,7 +68,8 @@ function setDragPayload(e: React.DragEvent, payload: DragPayload) {
 }
 
 type Dialog =
-  | { mode: 'create'; date: string }
+  | { mode: 'create'; date: string; leave?: string }
+  | { mode: 'leave' }
   | { mode: 'edit'; event: ScheduleEvent }
   | { mode: 'day'; cell: DayCell }
   | { mode: 'meal'; meal: MealEntry | null; date: string }
@@ -79,7 +82,7 @@ function EventChip({ event, onClick }: { event: ScheduleEvent; onClick: () => vo
       onClick={onClick}
       draggable
       onDragStart={e => setDragPayload(e, { kind: 'event', id: event.id, date: event.event_date })}
-      className={`flex h-5 w-full cursor-grab items-center gap-1 rounded px-1.5 text-left text-[11px] transition hover:brightness-125 active:cursor-grabbing ${EVENT_COLOR[event.color]?.chip ?? EVENT_COLOR.blue.chip}`}
+      className={`flex h-5 w-full cursor-grab items-center gap-1 rounded-[7px] px-1.5 text-left text-[11.5px] font-medium transition hover:brightness-125 active:cursor-grabbing ${EVENT_COLOR[event.color]?.chip ?? EVENT_COLOR.blue.chip}`}
     >
       <span className="min-w-0 flex-1 truncate">{event.title}</span>
       {event.end_date && (
@@ -101,7 +104,7 @@ function EventBand({ run, weekStart, onClick }: { run: BandRun; weekStart: strin
   const days = to - from + 1
   return (
     <div
-      className={`relative z-[1] h-5 bg-surface [--pad:2px] sm:[--pad:4px] ${head ? 'rounded-l' : ''} ${tail ? 'rounded-r' : ''}`}
+      className={`relative z-[1] h-5 bg-[var(--band)] [--pad:2px] sm:[--pad:4px] ${head ? 'rounded-l-[7px]' : ''} ${tail ? 'rounded-r-[7px]' : ''}`}
       style={{
         width: `calc(${days} * 100% + ${days - 1} * (2 * var(--pad) + 1px) + ${(head ? 0 : 1) + (tail ? 0 : 1)} * var(--pad))`,
         marginLeft: head ? undefined : 'calc(-1 * var(--pad))',
@@ -123,7 +126,7 @@ function EventBand({ run, weekStart, onClick }: { run: BandRun; weekStart: strin
           })
         }}
         title={`${event.title} · ${shortDay(event.event_date)} – ${shortDay(event.end_date ?? event.event_date)}`}
-        className={`flex size-full cursor-grab items-center gap-1 px-1.5 text-left text-[11px] transition hover:brightness-125 active:cursor-grabbing ${head ? 'rounded-l' : ''} ${tail ? 'rounded-r' : ''} ${EVENT_COLOR[event.color]?.chip ?? EVENT_COLOR.blue.chip}`}
+        className={`flex size-full cursor-grab items-center gap-1 px-1.5 text-left text-[11.5px] font-medium transition hover:brightness-125 active:cursor-grabbing ${head ? 'rounded-l-[7px]' : ''} ${tail ? 'rounded-r-[7px]' : ''} ${EVENT_COLOR[event.color]?.chip ?? EVENT_COLOR.blue.chip}`}
       >
         <span className="min-w-0 truncate">{event.title}</span>
         {event.event_time && head && <span className="hidden shrink-0 tabular-nums opacity-70 sm:inline">{event.event_time}</span>}
@@ -140,7 +143,7 @@ function MealChip({ meal, onClick }: { meal: MealEntry; onClick: () => void }) {
       data-meal={meal.meal_date}
       data-meal-title={meal.title}
       onDragStart={e => setDragPayload(e, { kind: 'meal', id: meal.id, date: meal.meal_date })}
-      className={`flex h-5 w-full cursor-grab items-center gap-1 rounded px-1.5 text-left text-[11px] transition hover:brightness-125 active:cursor-grabbing ${MEAL_SLOT[meal.slot].chip}`}
+      className={`flex h-5 w-full cursor-grab items-center gap-1 rounded-[7px] px-1.5 text-left text-[11.5px] font-medium transition hover:brightness-125 active:cursor-grabbing ${MEAL_SLOT[meal.slot].chip}`}
     >
       {meal.image_url && <img src={meal.image_url} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" />}
       <span className="min-w-0 flex-1 truncate">{meal.title}</span>
@@ -155,7 +158,7 @@ function TaskChip({ task }: { task: DayTask }) {
       href={`/admin/projects?open=${task.project_id}`}
       className="flex h-5 w-full items-center gap-1 rounded border border-line px-1.5 text-[11px] text-ink-soft transition hover:bg-hover"
     >
-      <span className={`size-1.5 shrink-0 rounded-full ${task.done ? 'bg-brand' : 'bg-ink-muted'}`} />
+      <Icon name={task.done ? 'checkCircle' : 'checkCircleLine'} className={`size-3 shrink-0 ${task.done ? 'text-brand' : 'text-ink-muted'}`} />
       <span className={`min-w-0 flex-1 truncate ${task.done ? 'line-through opacity-60' : ''}`}>{task.title}</span>
     </Link>
   )
@@ -163,6 +166,7 @@ function TaskChip({ task }: { task: DayTask }) {
 
 function MonthGrid({
   month,
+  off,
   onCreate,
   onEdit,
   onDay,
@@ -171,6 +175,7 @@ function MonthGrid({
   boxH,
 }: {
   month: MonthData
+  off: Set<number | 'meal'>
   /** 달력 칸 높이(px) — 한 달이 이 높이를 꽉 채운다. 0 = 아직 모름 */
   boxH: number
   onCreate: (date: string) => void
@@ -181,14 +186,17 @@ function MonthGrid({
 }) {
   /** 지금 드롭 대상으로 겨누고 있는 날짜 (하이라이트용) */
   const [over, setOver] = useState<string | null>(null)
-  const weeks = Array.from({ length: month.cells.length / 7 }, (_, i) => month.cells.slice(i * 7, i * 7 + 7))
+  const cells = off.size
+    ? month.cells.map(c => ({ ...c, events: c.events.filter(e => !e.category_id || !off.has(e.category_id)), meals: off.has('meal') ? [] : c.meals }))
+    : month.cells
+  const weeks = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7))
   // 칸 높이에 들어가는 만큼만: 위아래 여백·선 9 · 날짜 줄 20 · 칩 한 줄 22 · 'n개 더' 18
   const room = boxH ? Math.max(1, Math.floor((boxH / weeks.length - 47) / 22)) : MAX_CHIPS
 
   return (
     // 한 달 = 한 화면. 스크롤은 달마다 멈춘다(snap)
     <section data-ym={month.ym} aria-label={month.title} className="flex min-h-full snap-start snap-always flex-col">
-      <div className="grid flex-1 auto-rows-[minmax(68px,1fr)] grid-cols-7 border-l border-line">
+      <div className="grid flex-1 auto-rows-[minmax(68px,1fr)] grid-cols-7">
         {weeks.flatMap(week => {
           const singles = week.map(cell => [
             ...cell.events.filter(e => !e.end_date).map(e => ({ k: `e${e.id}`, node: <EventChip event={e} onClick={() => onEdit(e)} /> })),
@@ -235,7 +243,7 @@ function MonthGrid({
                   /* 칩이 아닌 것을 떨어뜨리면 무시 */
                 }
               }}
-              className={`group relative cursor-pointer border-r border-b border-line p-0.5 sm:p-1 lg:cursor-default ${cell.inMonth ? 'bg-surface' : 'bg-canvas/50'} ${
+              className={`group relative cursor-pointer border-r border-b border-line p-0.5 sm:p-1 lg:cursor-default [&:nth-child(7n)]:border-r-0 ${cell.inMonth ? '' : 'bg-hover/50'} ${
                 over === cell.date ? 'ring-2 ring-brand ring-inset' : ''
               }`}
             >
@@ -244,7 +252,7 @@ function MonthGrid({
                   {cell.day}
                 </span>
                 {cell.holiday && cell.inMonth && (
-                  <span className="hidden min-w-0 truncate text-[10px] text-red-500 sm:inline">{cell.holiday}</span>
+                  <span className="hidden min-w-0 truncate text-[10px] text-red-400 sm:inline">{cell.holiday}</span>
                 )}
                 <span className="flex-1" />
                 <button
@@ -313,6 +321,15 @@ export default function ScheduleCalendar({
   /** 일정 다이얼로그가 닫히기 전에 남은 자동 저장을 마저 보내도록 폼이 등록해 두는 닫기 함수 */
   const dialogCloseRef = useRef<(() => void) | null>(null)
 
+  /** 달력에서 잠깐 가린 카테고리 · 식단 */
+  const [off, setOff] = useState<Set<number | 'meal'>>(new Set())
+  const toggleKind = (id: number | 'meal') =>
+    setOff(v => {
+      const next = new Set(v)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+
   const close = () => {
     dialogCloseRef.current = null
     setDialog(null)
@@ -358,16 +375,15 @@ export default function ScheduleCalendar({
     if (!wanted.size) return
 
     const loaded = await Promise.all([...wanted].map(ym => loadScheduleMonth(ym)))
-    setMonths(prev => prev.map(m => loaded.find(l => l.ym === m.ym) ?? m))
+    // 휴가 남은 수는 그 해 모든 달이 같이 쓴다
+    setMonths(prev => prev.map(m => loaded.find(l => l.ym === m.ym) ?? { ...m, leave: loaded.find(l => l.leave.year === m.leave.year)?.leave ?? m.leave }))
   }, [])
 
   /**
    * 앱(iOS 어드민)이나 다른 팀원이 바꾼 일정·식단을 새로고침 없이 따라간다.
    * 보이는 달과 앞뒤 달만 20초마다(탭이 보일 때만) + 탭으로 돌아오면 바로 다시 받는다.
-   * 다이얼로그가 열려 있으면(편집 중) 건너뛰고, 바뀐 달만 갈아끼워 스크롤·선택이 흔들리지 않게 한다.
+   * 편집 중인 칸은 자기 값을 따로 들고 있어 그대로 두고, 바뀐 달만 갈아끼워 스크롤·선택이 흔들리지 않게 한다.
    */
-  const dialogOpenRef = useRef(false)
-  dialogOpenRef.current = dialog !== null
   const visibleYmRef = useRef(visibleYm)
   visibleYmRef.current = visibleYm
   useEffect(() => {
@@ -378,7 +394,7 @@ export default function ScheduleCalendar({
       return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`
     }
     const sync = async () => {
-      if (busy || document.visibilityState !== 'visible' || dialogOpenRef.current) return
+      if (busy || document.visibilityState !== 'visible') return
       const center = visibleYmRef.current
       const near = new Set([shift(center, -1), center, shift(center, 1)])
       const wanted = monthsRef.current.map(m => m.ym).filter(ym => near.has(ym))
@@ -386,7 +402,6 @@ export default function ScheduleCalendar({
       busy = true
       try {
         const loaded = await Promise.all(wanted.map(ym => loadScheduleMonth(ym)))
-        if (dialogOpenRef.current) return
         setMonths(prev => {
           let changed = false
           const next = prev.map(m => {
@@ -563,6 +578,8 @@ export default function ScheduleCalendar({
   }
 
   const [year, mon] = visibleYm.split('-')
+  const wide = dialog?.mode === 'create' || dialog?.mode === 'edit' || dialog?.mode === 'leave'
+  const leave = months.find(m => m.ym === visibleYm)?.leave ?? months[0].leave
 
   const onDialogDone = (dates?: string[]) => {
     close()
@@ -570,110 +587,86 @@ export default function ScheduleCalendar({
   }
 
   return (
-    // 아래는 산 장식(AutumnMountain) 자리 — 마지막 주가 산에 가리지 않게
-    <div className="admin-schedule-frame flex h-[calc(100dvh-11rem)] gap-2 lg:h-[calc(100dvh-9.5rem)]">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <h1 className="text-[20px] leading-tight font-semibold tracking-tight text-ink tabular-nums sm:text-[26px]">
+    <div className="ad-page">
+      <PageHead
+        title={
+          <span className="flex items-center gap-1">
+            {/* 폭 고정 — 달이 바뀌어도 화살표가 안 움직인다 */}
+            <span className="tabular-nums sm:min-w-[5.9em]">
               {year}년 {Number(mon)}월
-            </h1>
-            <button
-              onClick={() => goTo(todayIso.slice(0, 7))}
-              className="rounded-md border border-line px-2 py-1 text-xs text-ink-soft transition hover:bg-hover"
-            >
-              오늘
-            </button>
-            <div className="flex">
-              {([['지난달', -1, 'rotate-180'], ['다음 달', 1, '']] as const).map(([label, n, turn]) => (
-                <button
-                  key={label}
-                  onClick={() => goTo(shiftYm(visibleYm, n))}
-                  aria-label={label}
-                  className="flex size-7 items-center justify-center rounded-md text-ink-muted transition hover:bg-hover hover:text-ink"
-                >
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={`size-4 ${turn}`} aria-hidden>
-                    <path d="m4 6 4 4 4-4" />
-                  </svg>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setDialog({ mode: 'timelines' })}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink-soft transition hover:bg-hover lg:hidden"
-            >
-              타임라인
-            </button>
-            <Button variant="ghost" onClick={() => setDialog({ mode: 'meal', meal: null, date: todayIso })}>
-              <Icon name="food" className="size-4" />
-              식단
-            </Button>
-            <Button onClick={() => setDialog({ mode: 'create', date: todayIso })}>
-              <Icon name="plus" className="size-4" />
-              일정 추가
-            </Button>
-          </div>
-        </header>
-
-        {categories.length > 0 && (
-          <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-            {categories.map(c => (
-              <span key={c.id} className="flex items-center gap-1.5 text-xs text-ink-soft">
-                <span className={`size-2 rounded-full ${EVENT_COLOR[c.color].dot}`} />
-                {c.name}
-              </span>
-            ))}
-            <span className="flex items-center gap-1.5 text-xs text-ink-soft">
-              <span className="size-2 rounded-full bg-emerald-500" />
-              식단
             </span>
+            {([['지난달', -1, 'rotate-90'], ['다음 달', 1, '-rotate-90']] as const).map(([label, n, turn]) => (
+              <button key={label} onClick={() => goTo(shiftYm(visibleYm, n))} aria-label={label} className="ad-ib">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={`size-4 ${turn}`} aria-hidden>
+                  <path d="m4 6 4 4 4-4" />
+                </svg>
+              </button>
+            ))}
+          </span>
+        }
+      >
+        <Button variant="ghost" onClick={() => goTo(todayIso.slice(0, 7))} className="max-sm:!hidden">오늘</Button>
+        <Button variant="ghost" onClick={() => setDialog({ mode: 'timelines' })} className="min-[1000px]:!hidden">타임라인</Button>
+        <Button variant="ghost" onClick={() => setDialog({ mode: 'meal', meal: null, date: todayIso })} className="max-sm:!hidden">식단</Button>
+        <Button onClick={() => setDialog({ mode: 'create', date: todayIso })}>새 일정</Button>
+      </PageHead>
+
+      <div className="admin-schedule-frame" data-detail={dialog ? (wide ? 'wide' : '') : undefined}>
+        <div className="ad-cal">
+          <div className="ad-chips">
+            {categories.map(c => (
+              <button key={c.id} type="button" onClick={() => toggleKind(c.id)} aria-pressed={!off.has(c.id)} className={`ad-chip ${EVENT_COLOR[c.color].chip} ${off.has(c.id) ? 'off' : ''}`}>{c.name}</button>
+            ))}
+            <button type="button" onClick={() => toggleKind('meal')} aria-pressed={!off.has('meal')} className={`ad-chip bg-emerald-500/15 text-emerald-200 ${off.has('meal') ? 'off' : ''}`}>식단</button>
+            <button type="button" onClick={() => setDialog({ mode: 'leave' })} className="glass-btn ml-auto !gap-2.5">
+              휴가
+              {leave.people.map(p => (
+                <span key={p.name} className="font-medium">
+                  {p.name} <b className="font-semibold text-ink tabular-nums">{p.left}</b>
+                </span>
+              ))}
+            </button>
           </div>
-        )}
 
-        <div className="grid grid-cols-7 border-b border-line">
-          {WEEKDAYS.map((w, i) => (
-            <div
-              key={w}
-              className={`px-2 py-1.5 text-[11px] font-medium ${i === 0 ? 'text-red-500' : i === 6 ? 'text-blue-500' : 'text-ink-soft'}`}
-            >
-              {w}
-            </div>
-          ))}
+          <div className="grid shrink-0 grid-cols-7 border-b border-line">
+            {WEEKDAYS.map((w, i) => (
+              <div key={w} className={`px-2 py-2 text-[12px] font-medium ${i === 0 ? 'text-red-400' : i === 6 ? 'text-blue-400' : 'text-ink-muted'}`}>
+                {w}
+              </div>
+            ))}
+          </div>
+
+          {/* offsetTop 이 이 박스 기준이 되도록 relative 를 준다 (스크롤 위치 계산에 쓰인다) */}
+          <div ref={scrollRef} className="relative min-h-0 flex-1 snap-y snap-mandatory [scrollbar-width:none] overflow-y-auto overscroll-contain [&::-webkit-scrollbar]:hidden">
+            {months.map(m => (
+              <MonthGrid
+                key={m.ym}
+                month={m}
+                off={off}
+                boxH={boxH}
+                onCreate={date => setDialog({ mode: 'create', date })}
+                onEdit={e => setDialog({ mode: 'edit', event: e })}
+                onDay={cell => setDialog({ mode: 'day', cell })}
+                onMeal={(meal, date) => setDialog({ mode: 'meal', meal, date })}
+                onDropChip={handleDropChip}
+              />
+            ))}
+          </div>
         </div>
 
-        {/* offsetTop 이 이 박스 기준이 되도록 relative 를 준다 (스크롤 위치 계산에 쓰인다) */}
-        <div ref={scrollRef} className="relative min-h-0 flex-1 snap-y snap-mandatory [scrollbar-width:none] overflow-y-auto overscroll-contain [&::-webkit-scrollbar]:hidden">
-          {months.map(m => (
-            <MonthGrid
-              key={m.ym}
-              month={m}
-              boxH={boxH}
-              onCreate={date => setDialog({ mode: 'create', date })}
-              onEdit={e => setDialog({ mode: 'edit', event: e })}
-              onDay={cell => setDialog({ mode: 'day', cell })}
-              onMeal={(meal, date) => setDialog({ mode: 'meal', meal, date })}
-              onDropChip={handleDropChip}
-            />
-          ))}
-        </div>
+        {/* 경계 바: 끌면 달력·타임라인 폭이 같이 조절된다 */}
+        <div
+          role="separator"
+          aria-label="타임라인 폭 조절"
+          onPointerDown={onBarPointerDown}
+          onPointerMove={onBarPointerMove}
+          onPointerUp={onBarPointerUp}
+          className="ad-cal-bar max-[999px]:hidden"
+        />
+        <aside data-timeline-panel style={{ width: panelW }} className="ad-cal-side flex flex-col max-[999px]:hidden">
+          <TimelinePanel timelines={timelines} admins={admins} statuses={timelineStatuses} onChanged={onTimelinesChanged} />
+        </aside>
       </div>
-
-      {/* 경계 바: 끌면 달력·타임라인 폭이 같이 조절된다 */}
-      <div
-        role="separator"
-        aria-label="타임라인 폭 조절"
-        onPointerDown={onBarPointerDown}
-        onPointerMove={onBarPointerMove}
-        onPointerUp={onBarPointerUp}
-        className="hidden w-1.5 shrink-0 cursor-col-resize touch-none rounded-full transition hover:bg-line active:bg-brand lg:block"
-      />
-
-      <aside data-timeline-panel style={{ width: panelW }} className="hidden shrink-0 lg:flex lg:flex-col">
-        <TimelinePanel timelines={timelines} admins={admins} statuses={timelineStatuses} onChanged={onTimelinesChanged} />
-      </aside>
 
       {dialog && (
         <Modal
@@ -682,7 +675,7 @@ export default function ScheduleCalendar({
             if (dialogCloseRef.current) dialogCloseRef.current()
             else close()
           }}
-          wide={dialog.mode === 'create' || dialog.mode === 'edit'}
+          wide={wide}
         >
           {dialog.mode === 'day' && (
             <DayDetail
@@ -701,20 +694,42 @@ export default function ScheduleCalendar({
               <TimelinePanel timelines={timelines} admins={admins} statuses={timelineStatuses} onChanged={onTimelinesChanged} />
             </div>
           )}
+          {dialog.mode === 'leave' && (
+            <LeavePanel
+              leave={leave}
+              onClose={close}
+              onUse={(name, year) => setDialog({ mode: 'create', date: todayIso.startsWith(`${year}`) ? todayIso : firstWorkday(year), leave: name })}
+              onOpen={async (id, date) => {
+                const find = (ms: MonthData[]) => ms.flatMap(m => m.cells).flatMap(c => c.events).find(e => e.id === id)
+                const event = find(months) ?? find([await loadScheduleMonth(date.slice(0, 7))])   // 아직 안 받은 달이면 받아서 연다
+                if (event) setDialog({ mode: 'edit', event })
+              }}
+            />
+          )}
           {(dialog.mode === 'create' || dialog.mode === 'edit') && (
             <EventDialog
-              key={dialog.mode === 'edit' ? dialog.event.id : dialog.date}
+              key={dialog.mode === 'edit' ? dialog.event.id : dialog.date + (dialog.leave ?? '')}
+              leave={dialog.mode === 'create' ? dialog.leave : undefined}
+              people={leave.people.map(p => p.name)}
               event={dialog.mode === 'edit' ? dialog.event : null}
               date={dialog.mode === 'create' ? dialog.date : dialog.event.event_date}
               categories={categories}
               closeRef={dialogCloseRef}
               onDone={onDialogDone}
+              onLeft={reloadDates}
             />
           )}
         </Modal>
       )}
     </div>
   )
+}
+
+/** 그 해 첫 평일(1월 1일은 공휴일이라 휴가로 세지 않는다) */
+function firstWorkday(year: number) {
+  let day = `${year}-01-02`
+  while ([0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay())) day = addDays(day, 1)
+  return day
 }
 
 /**
@@ -735,12 +750,12 @@ function Modal({ children, onClose, wide }: { children: React.ReactNode; onClose
     <div
       role="dialog"
       aria-modal="true"
-      className="admin-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-3 sm:p-6"
+      className="admin-overlay fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6"
       onClick={e => e.target === e.currentTarget && onClose()}
     >
       <div
-        className={`admin-dialog animate-fade-up max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-20px_rgba(15,15,15,0.35)] ${
-          wide ? 'max-w-[720px]' : 'max-w-[440px] p-5'
+        className={`admin-dialog ${wide ? 'wide' : ''} animate-fade-up max-h-[90dvh] w-full overflow-y-auto ${
+          wide ? 'max-w-[720px]' : 'max-w-[440px] px-5 py-4'
         }`}
       >
         {children}
@@ -766,15 +781,15 @@ function DayDetail({
   return (
     <>
       <div className="mb-4 flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-ink">{cell.date}</h3>
-        <button onClick={onClose} aria-label="닫기" className="text-ink-muted transition hover:text-ink">
+        <h3 className="text-[17px] font-semibold text-ink">{Number(cell.date.slice(5, 7))}월 {Number(cell.date.slice(8))}일</h3>
+        <button onClick={onClose} aria-label="닫기" className="ad-ib">
           <Icon name="x" className="size-4" />
         </button>
       </div>
 
       <div className="flex max-h-[320px] flex-col gap-1 overflow-y-auto">
         {cell.events.length === 0 && cell.tasks.length === 0 && cell.meals.length === 0 && (
-          <p className="py-6 text-center text-sm text-ink-muted">이 날은 비어 있습니다.</p>
+          <p className="py-6 text-center text-sm text-ink-muted">비어 있어요</p>
         )}
         {cell.events.map(e => (
           <EventChip key={e.id} event={e} onClick={() => onEdit(e)} />
@@ -846,7 +861,7 @@ function useCollaborativeBody(event: ScheduleEvent) {
 function PropertyRow({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-3 py-1">
-      <div className="flex w-[74px] shrink-0 items-center gap-1.5 pt-1.5 text-xs text-ink-muted sm:w-[104px]">
+      <div className="flex w-[74px] shrink-0 items-center gap-1.5 pt-2.5 text-[13px] text-ink-muted">
         {icon}
         {label}
       </div>
@@ -855,8 +870,7 @@ function PropertyRow({ icon, label, children }: { icon: React.ReactNode; label: 
   )
 }
 
-const bareInput =
-  'w-full rounded-md border border-transparent bg-transparent px-2 py-1.5 text-sm text-ink outline-none transition hover:bg-hover focus:border-brand focus:bg-surface'
+const bareInput = 'glass-input'
 
 /**
  * 팝업을 여는 순간 초안이 저장되고(제목은 알아서 지어진다),
@@ -865,16 +879,24 @@ const bareInput =
 function EventDialog({
   event,
   date,
+  leave,
+  people,
   categories,
   closeRef,
   onDone,
+  onLeft,
 }: {
   event: ScheduleEvent | null
   date: string
+  /** 휴가로 새로 만들 때 쓰는 사람 */
+  leave?: string
+  people: string[]
   categories: EventCategory[]
   closeRef: React.MutableRefObject<(() => void) | null>
   /** 닫힌 뒤 다시 그려야 할 날짜들 */
   onDone: (dates?: string[]) => void
+  /** 닫지 않고 다른 일정으로 넘어갔을 때 다시 그릴 날짜들 */
+  onLeft: (dates: string[]) => void
 }) {
   const [ev, setEv] = useState<ScheduleEvent | null>(event)
   const started = useRef(false)
@@ -883,8 +905,8 @@ function EventDialog({
   useEffect(() => {
     if (ev || started.current) return
     started.current = true
-    void createEventDraft(date).then(setEv)
-  }, [ev, date])
+    void createEventDraft(date, leave).then(setEv)
+  }, [ev, date, leave])
 
   if (!ev) {
     return (
@@ -895,36 +917,43 @@ function EventDialog({
     )
   }
 
-  return <EventForm key={ev.id} event={ev} isNew={!event} categories={categories} closeRef={closeRef} onDone={onDone} />
+  return <EventForm key={ev.id} event={ev} isNew={!event} people={people} categories={categories} closeRef={closeRef} onDone={onDone} onLeft={onLeft} />
 }
 
 function EventForm({
   event,
   isNew,
+  people,
   categories,
   closeRef,
   onDone,
+  onLeft,
 }: {
   event: ScheduleEvent
   isNew: boolean
+  people: string[]
   categories: EventCategory[]
   closeRef: React.MutableRefObject<(() => void) | null>
   onDone: (dates?: string[]) => void
+  onLeft: (dates: string[]) => void
 }) {
   const [title, setTitle] = useState(event.title)
   const [eventDate, setEventDate] = useState(event.event_date)
   const [endDate, setEndDate] = useState(event.end_date ?? '')
   const [eventTime, setEventTime] = useState(event.event_time ?? '')
   const [categoryId, setCategoryId] = useState<string>(event.category_id ? String(event.category_id) : '')
+  const [leaveOf, setLeaveOf] = useState(event.leave_of)
   const [metaSaved, setMetaSaved] = useState(false)
   const active = categories.find(c => String(c.id) === categoryId)
 
   // 디바운스 타이머가 항상 최신 값을 저장하도록 ref 로도 들고 있는다.
-  const metaRef = useRef({ title, eventDate, endDate, eventTime, categoryId })
-  metaRef.current = { title, eventDate, endDate, eventTime, categoryId }
+  const metaRef = useRef({ title, eventDate, endDate, eventTime, categoryId, leaveOf })
+  metaRef.current = { title, eventDate, endDate, eventTime, categoryId, leaveOf }
   const touched = useRef(new Set(spanDates(event.event_date, event.end_date)))
   const dirty = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const leftRef = useRef(onLeft)
+  leftRef.current = onLeft
 
   const flush = useCallback(async () => {
     if (timer.current) {
@@ -943,8 +972,10 @@ function EventForm({
       end_date: end,
       event_time: m.eventTime || null,
       category_id: m.categoryId ? Number(m.categoryId) : null,
+      leave_of: m.leaveOf,
     })
     setMetaSaved(true)
+    leftRef.current([...touched.current]) // 판이 옆에 떠 있는 채로 달력·남은 휴가가 바로 따라온다
   }, [event.id])
 
   const scheduleSave = useCallback(() => {
@@ -955,7 +986,7 @@ function EventForm({
 
   const handleClose = useCallback(async () => {
     await flush()
-    onDone([...touched.current])
+    onDone()
   }, [flush, onDone])
 
   // 딤 클릭 / ESC 로 닫아도 남은 자동 저장을 마저 보낸다.
@@ -966,40 +997,44 @@ function EventForm({
     }
   }, [closeRef, handleClose])
 
+  // PC 는 옆 판이라 연 채로 다른 날·다른 일정을 누를 수 있다. 그때도 남은 저장을 보낸다.
+  useEffect(() => () => void flush(), [flush])
+
   const { html, remoteHtml, savedAt, onChange } = useCollaborativeBody(event)
   const { whoIsTyping } = usePresence()
   const typist = whoIsTyping(event.id)
 
   return (
     <>
-      {/* 상단 바 */}
-      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface/95 px-4 py-2.5 backdrop-blur">
-        <span className="text-xs text-ink-muted">
-          {isNew ? '새 일정 · 자동 저장' : `수정 · ${event.updated_by ?? ''} · 자동 저장`}
-        </span>
-        <div className="flex items-center gap-3">
-          {typist ? (
-            <span className="flex items-center gap-1.5 text-[11px] text-brand">
-              <Avatar name={typist.name} url={typist.avatar_url} size="sm" />
-              {typist.name}님이 입력 중…
-            </span>
-          ) : (
-            (savedAt || metaSaved) && <span className="text-[11px] text-ink-muted">저장됨</span>
-          )}
-          <button onClick={() => void handleClose()} aria-label="닫기" className="text-ink-muted transition hover:text-ink">
-            <Icon name="x" className="size-4" />
-          </button>
-        </div>
+      <div className="ad-detail-head sticky top-0 z-10 bg-[var(--sheet)]">
+        <h2>{isNew ? '새 일정' : '일정'}</h2>
+        {typist ? (
+          <span className="mr-1 flex items-center gap-1.5 text-[12px] text-brand">
+            <Avatar name={typist.name} url={typist.avatar_url} size="sm" />
+            {typist.name}님이 입력 중…
+          </span>
+        ) : (
+          (savedAt || metaSaved) && <span className="mr-1 text-[12px] text-ink-muted">저장됨</span>
+        )}
+        <button
+          onClick={async () => {
+            if (!window.confirm(`${title || '이 일정'}을 지울까요? 되돌릴 수 없어요.`)) return
+            const fd = new FormData()
+            fd.set('id', String(event.id))
+            await deleteEvent(fd)
+            onDone([...touched.current])
+          }}
+          aria-label="일정 지우기"
+          className="ad-ib"
+        >
+          <Icon name="bin" className="size-4" />
+        </button>
+        <button onClick={() => void handleClose()} aria-label="닫기" className="ad-ib">
+          <Icon name="x" className="size-4" />
+        </button>
       </div>
 
-      <div className="px-5 pt-6 pb-6 sm:px-12 sm:pt-10 sm:pb-8">
-        {/* 아이콘 + 제목 */}
-        <div
-          className={`mb-5 flex size-12 items-center justify-center rounded-xl ${active ? EVENT_COLOR[active.color].chip : 'bg-canvas text-ink-muted'}`}
-        >
-          <Icon name="calendar" className="size-6" />
-        </div>
-
+      <div className="px-5 pt-2 pb-6">
         <input
           value={title}
           autoFocus
@@ -1009,11 +1044,12 @@ function EventForm({
             scheduleSave()
           }}
           placeholder="제목 없음"
-          className="-ml-1 mb-6 w-full rounded-md border border-transparent bg-transparent px-1 text-[24px] sm:text-[32px] leading-tight font-bold tracking-tight text-ink outline-none transition placeholder:text-ink-muted/50 hover:border-line focus:border-brand"
+          aria-label="제목"
+          className="mb-4 w-full bg-transparent text-[22px] leading-tight font-bold tracking-tight text-ink outline-none placeholder:text-ink-muted/50"
         />
 
         {/* 속성 */}
-        <div className="mb-6 flex flex-col">
+        <div className="mb-5 flex flex-col">
           <PropertyRow icon={<Icon name="calendar" className="size-3.5" />} label="시작일">
             <input
               type="date"
@@ -1069,9 +1105,30 @@ function EventForm({
             />
           </PropertyRow>
 
+          <PropertyRow icon={<Icon name="user" className="size-3.5" />} label="휴가">
+            <div className="flex flex-wrap gap-1.5 py-0.5">
+              {people.map(name => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={leaveOf === name}
+                  onClick={() => {
+                    const next = leaveOf === name ? null : name
+                    // 제목을 아직 안 고쳤으면 '정훈 휴가'로 맞춘다
+                    if (next && ((isNew && title === event.title) || people.some(p => title === `${p} 휴가`))) setTitle(`${next} 휴가`)
+                    setLeaveOf(next)
+                    scheduleSave()
+                  }}
+                  className="glass-btn"
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </PropertyRow>
+
           <PropertyRow icon={<Icon name="tag" className="size-3.5" />} label="카테고리">
             <div className="flex items-center gap-2">
-              <span className={`size-2.5 shrink-0 rounded-full ${active ? EVENT_COLOR[active.color].dot : 'bg-zinc-600'}`} />
               <select
                 value={categoryId}
                 onChange={e => {
@@ -1095,25 +1152,6 @@ function EventForm({
 
         {/* 본문 */}
         <RichEditor initialHtml={event.body_html ?? ''} remoteHtml={remoteHtml} onChange={onChange} seamless />
-
-        <div className="mt-8 flex items-center gap-2 border-t border-line pt-5">
-          <button
-            onClick={async () => {
-              const fd = new FormData()
-              fd.set('id', String(event.id))
-              await deleteEvent(fd)
-              onDone([...touched.current])
-            }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-500/30 px-3 text-sm font-medium text-red-300 transition hover:bg-red-500/10"
-          >
-            <Icon name="bin" className="size-4" />
-            삭제
-          </button>
-          <span className="text-xs text-ink-muted">닫으면 자동으로 저장됩니다</span>
-          <Link href="/admin/settings" className="ml-auto text-xs text-ink-muted underline underline-offset-2 hover:text-ink">
-            카테고리 설정
-          </Link>
-        </div>
       </div>
     </>
   )

@@ -144,6 +144,8 @@ export type ScheduleEvent = {
   /** 카테고리에서 내려온 색. 미지정이면 gray. */
   color: EventColor
   category_name: string | null
+  /** 휴가면 쓰는 사람. 보통 일정은 null. */
+  leave_of: string | null
 }
 
 /**

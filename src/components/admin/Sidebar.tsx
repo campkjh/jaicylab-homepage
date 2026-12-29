@@ -1,10 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+/* eslint-disable @next/next/no-img-element */
+
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { logout } from '@/app/admin/actions'
 import { usePresence } from './PresenceProvider'
+import Wordmark from './Wordmark'
+import Avatar from './Avatar'
+import Icon from './Icon'
 
 /** 마지막 접속 후 지난 초 → '방금 전 / N분 전 / N시간 전 / N일 전'. */
 function lastSeenLabel(sec: number): string {
@@ -21,30 +26,70 @@ function lastSeenTitle(sec: number): string {
   const d = new Date(Date.now() - sec * 1000)
   return `마지막 접속 ${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-import Wordmark from './Wordmark'
-import Avatar from './Avatar'
-import Icon, { type IconName } from './Icon'
 
-const NAV: { href: string; label: string; icon: IconName; exact: boolean }[] = [
-  { href: '/admin', label: '대시보드', icon: 'home', exact: true },
-  { href: '/admin/schedule', label: '스케줄', icon: 'calendar', exact: false },
-  { href: '/admin/projects', label: '프로젝트', icon: 'folder', exact: false },
-  { href: '/admin/clients', label: '계정', icon: 'key', exact: false },
-  { href: '/admin/quotes', label: '견적함', icon: 'document', exact: false },
-  { href: '/admin/contracts', label: '계약서', icon: 'text', exact: false },
-  { href: '/admin/phrases', label: '자주쓰는말', icon: 'copy', exact: false },
-  { href: '/admin/settings', label: '설정', icon: 'setting', exact: false },
+/** 메뉴 한 줄 = 컬러 아이콘(public/images/admin-menu) + 옅은 바탕. 맥 프로그램도 같은 묶음을 쓴다. */
+const NAV: { label: string; items: { href: string; label: string; icon: string; tint: string }[] }[] = [
+  { label: '', items: [{ href: '/admin', label: '대시보드', icon: 'home', tint: '#E8F1FF' }] },
+  {
+    label: '일정 · 작업',
+    items: [
+      { href: '/admin/schedule', label: '스케줄', icon: 'schedule', tint: '#E3F2FF' },
+      { href: '/admin/projects', label: '프로젝트', icon: 'projects', tint: '#FFF4D9' },
+    ],
+  },
+  {
+    label: '고객 · 계약',
+    items: [
+      { href: '/admin/clients', label: '계정', icon: 'accounts', tint: '#FFF0DC' },
+      { href: '/admin/quotes', label: '견적함', icon: 'quotes', tint: '#E1F6F5' },
+      { href: '/admin/contracts', label: '계약서', icon: 'contracts', tint: '#F0EBFF' },
+    ],
+  },
+  {
+    label: '도구',
+    items: [
+      { href: '/admin/phrases', label: '자주쓰는말', icon: 'phrases', tint: '#E4F5FF' },
+      { href: '/admin/settings', label: '설정', icon: 'settings', tint: '#EFF1F5' },
+    ],
+  },
 ]
 
-export default function Sidebar({
-  admin,
-  myAvatar,
-  myPosition,
-}: {
-  admin: string
-  myAvatar: string | null
-  myPosition: string | null
-}) {
+function Nav({ pathname }: { pathname: string }) {
+  const wrap = useRef<HTMLElement>(null)
+  const active = NAV.flatMap(s => s.items).find(i => (i.href === '/admin' ? pathname === i.href : pathname.startsWith(i.href)))?.href
+  const [pill, setPill] = useState<number | null>(null)
+  // 고른 줄 바탕 — 줄 사이를 스르르
+  useLayoutEffect(() => {
+    const nav = wrap.current
+    if (!nav) return
+    const put = () => setPill(nav.querySelector<HTMLElement>('.on')?.offsetTop ?? null)
+    put()
+    const ro = new ResizeObserver(put)
+    ro.observe(nav)
+    return () => ro.disconnect()
+  }, [active])
+
+  return (
+    <nav ref={wrap} className="ad-nav" aria-label="메뉴">
+      {pill !== null && <span className="ad-nav-pill" aria-hidden style={{ transform: `translateY(${pill}px)` }} />}
+      {NAV.map(section => (
+        <div key={section.label} className="ad-nav-sec">
+          {section.label && <p className="ad-nav-label">{section.label}</p>}
+          {section.items.map(i => (
+            <Link key={i.href} href={i.href} className={`ad-nav-item ${i.href === active ? 'on' : ''}`} aria-current={i.href === active ? 'page' : undefined}>
+              <i style={{ background: i.tint }}>
+                <img src={`/images/admin-menu/${i.icon}.svg`} alt="" width={18} height={18} />
+              </i>
+              {i.label}
+            </Link>
+          ))}
+        </div>
+      ))}
+    </nav>
+  )
+}
+
+export default function Sidebar({ admin, myAvatar, myPosition }: { admin: string; myAvatar: string | null; myPosition: string | null }) {
   const pathname = usePathname()
   const { users } = usePresence()
   const others = users.filter(u => u.name !== admin)
@@ -55,121 +100,62 @@ export default function Sidebar({
 
   return (
     <>
-      {/* 모바일 상단 바 */}
-      <header className="admin-mobile-bar fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-3 lg:hidden">
-        <button
-          onClick={() => setOpen(true)}
-          aria-label="메뉴 열기"
-          aria-expanded={open}
-          className="flex size-9 items-center justify-center rounded-lg text-ink-soft transition hover:bg-hover"
-        >
-          <span className="flex h-3.5 w-4 flex-col justify-between">
-            <span className="h-0.5 w-full rounded-full bg-current" />
-            <span className="h-0.5 w-full rounded-full bg-current" />
-            <span className="h-0.5 w-full rounded-full bg-current" />
-          </span>
+      <header className="admin-mobile-bar fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-2 bg-canvas px-3 min-[1000px]:hidden">
+        <button onClick={() => setOpen(true)} aria-label="메뉴 열기" aria-expanded={open} className="ad-ib">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="size-5" aria-hidden>
+            <path d="M3 5.5h14M3 10h14M3 14.5h14" />
+          </svg>
         </button>
         <Link href="/admin" className="py-1">
-          <Wordmark className="h-4 w-auto text-brand" />
+          <Wordmark className="h-4 w-auto text-ink" />
         </Link>
-        <Link href="/admin/settings" className="ml-auto">
+        <Link href="/admin/settings#profile" className="ml-auto">
           <Avatar name={admin} url={myAvatar} size="md" />
         </Link>
       </header>
 
-      {open && (
-        <div
-          onClick={() => setOpen(false)}
-          aria-hidden="true"
-          className="fixed inset-0 z-40 bg-black/30 lg:hidden"
-        />
-      )}
+      {open && <div onClick={() => setOpen(false)} aria-hidden="true" className="fixed inset-0 z-40 bg-black/25 min-[1000px]:hidden" />}
 
-      <aside
-        className={`admin-sidebar fixed inset-y-0 left-0 z-50 flex h-dvh w-[240px] shrink-0 flex-col border-r border-line bg-canvas px-3 py-4 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:w-[228px] lg:translate-x-0 ${
-          open ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div className="mb-5 flex items-center justify-between">
-          <Link href="/admin" className="block rounded-lg px-2 py-2.5 transition hover:bg-hover">
-            <Wordmark className="h-[18px] w-auto text-brand" />
+      <aside className={`admin-sidebar ad-side ${open ? 'on' : ''}`}>
+        <div className="ad-side-top">
+          <Link href="/admin" aria-label="대시보드">
+            <Wordmark className="h-[18px] w-auto text-ink" />
           </Link>
-          <button
-            onClick={() => setOpen(false)}
-            aria-label="메뉴 닫기"
-            className="flex size-8 items-center justify-center rounded-lg text-ink-muted transition hover:bg-hover lg:hidden"
-          >
+          <button onClick={() => setOpen(false)} aria-label="메뉴 닫기" className="ad-ib min-[1000px]:!hidden">
             <Icon name="x" className="size-4" />
           </button>
         </div>
 
-      <nav className="flex flex-col gap-0.5">
-        {NAV.map(({ href, label, icon, exact }) => {
-          const active = exact ? pathname === href : pathname.startsWith(href)
-          return (
-            <Link
-              key={href}
-              href={href}
-              className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition ${
-                active ? 'bg-hover font-medium text-ink' : 'text-ink-soft hover:bg-hover'
-              }`}
-            >
-              <Icon name={icon} className={`size-4 ${active ? 'text-ink' : 'text-ink-muted'}`} />
-              {label}
+        <div className="ad-side-scroll">
+          <Nav pathname={pathname} />
+        </div>
+
+        <div className="ad-side-foot">
+          {others.map(u => (
+            <div key={u.name} className="ad-foot-item" title={u.online ? undefined : lastSeenTitle(u.seconds_ago)}>
+              <Avatar name={u.name} url={u.avatar_url} size="sm" online={u.online} />
+              <span className="min-w-0 flex-1 truncate text-[13px]">{u.name}</span>
+              <span className={`shrink-0 text-[11.5px] ${u.typing ? 'text-brand' : 'text-ink-muted'}`}>
+                {u.typing ? '입력 중…' : u.online ? '접속 중' : lastSeenLabel(u.seconds_ago)}
+              </span>
+            </div>
+          ))}
+          <div className="flex items-center gap-1">
+            <Link href="/admin/settings#profile" className="ad-foot-item min-w-0 flex-1">
+              <Avatar name={admin} url={myAvatar} size="sm" />
+              <span className="min-w-0 flex-1 truncate">
+                {admin}
+                {myPosition && <span className="ml-1.5 text-[12px] font-normal text-ink-muted">{myPosition}</span>}
+              </span>
             </Link>
-          )
-        })}
-      </nav>
-
-      <div className="mt-auto border-t border-line pt-3">
-        {others.length > 0 && (
-          <div className="mb-2 px-2">
-            <div className="mb-1.5 text-[11px] font-medium text-ink-muted">함께 보는 중</div>
-            <ul className="flex flex-col gap-1.5">
-              {others.map(u => (
-                <li key={u.name} className="flex items-center gap-2">
-                  <Avatar name={u.name} url={u.avatar_url} size="sm" online={u.online} />
-                  <span className="min-w-0">
-                    <span className={`block truncate text-xs ${u.online ? 'text-ink-soft' : 'text-ink-muted'}`}>
-                      {u.name}
-                    </span>
-                    {u.position && <span className="block truncate text-[10px] text-ink-muted">{u.position}</span>}
-                  </span>
-                  {u.typing ? (
-                    <span className="ml-auto shrink-0 text-[10px] text-brand">입력 중…</span>
-                  ) : u.online ? (
-                    <span className="ml-auto shrink-0 text-[10px] text-ink-muted">접속 중</span>
-                  ) : (
-                    <span className="ml-auto shrink-0 text-[10px] text-ink-muted" title={lastSeenTitle(u.seconds_ago)}>
-                      {lastSeenLabel(u.seconds_ago)}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <form action={logout}>
+              <button type="submit" aria-label="로그아웃" title="로그아웃" className="ad-ib">
+                <Icon name="exit" className="size-4" />
+              </button>
+            </form>
           </div>
-        )}
-
-        <Link href="/admin/settings" className="mb-1 flex items-center gap-2.5 rounded-md px-2 py-1.5 transition hover:bg-hover">
-          <Avatar name={admin} url={myAvatar} size="md" />
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium text-ink">{admin}</div>
-            <div className="truncate text-[11px] text-ink-muted">{myPosition || '직급 없음'}</div>
-          </div>
-        </Link>
-
-        <form action={logout}>
-          <button
-            type="submit"
-            className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-ink-muted transition hover:bg-hover hover:text-ink"
-          >
-            <Icon name="exit" className="size-4" />
-            로그아웃
-          </button>
-        </form>
         </div>
       </aside>
     </>
   )
 }
-

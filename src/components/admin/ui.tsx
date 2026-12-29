@@ -11,7 +11,7 @@ const STATUS_STYLE: Record<ProjectStatus, string> = {
 
 export function StatusBadge({ status }: { status: ProjectStatus }) {
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium ${STATUS_STYLE[status] ?? STATUS_STYLE.planning}`}>
+    <span className={`ad-tag ${STATUS_STYLE[status] ?? STATUS_STYLE.planning}`}>
       {STATUS_LABEL[status] ?? status}
     </span>
   )
@@ -26,58 +26,27 @@ export function ProgressBar({ value, className = '' }: { value: number; classNam
   )
 }
 
-export function PageHeader({
-  title,
-  subtitle,
-  action,
-}: {
-  title: string
-  subtitle?: string
-  action?: React.ReactNode
-}) {
-  return (
-    <header className="mb-6 flex flex-col items-start justify-between gap-3 sm:mb-7 sm:flex-row sm:items-start sm:gap-4">
-      <div>
-        <h1 className="text-[22px] leading-tight font-semibold tracking-tight text-ink sm:text-[26px]">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>}
-      </div>
-      {action}
-    </header>
-  )
-}
-
-/** 일반 페이지의 본문 폭. 스케줄처럼 풀사이즈가 필요한 페이지는 이걸 쓰지 않는다. */
+/** 판 안 한 화면 — 머리(PageHead) + 본문(desk 의 Split) */
 export function PageContainer({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto w-full max-w-[1200px]">{children}</div>
-}
-
-export function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`rounded-xl border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(15,15,15,0.04)] ${className}`}>
-      {children}
-    </div>
-  )
+  return <div className="ad-page">{children}</div>
 }
 
 export function SectionTitle({ children, count }: { children: React.ReactNode; count?: number }) {
   return (
-    <h2 className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-ink-soft">
+    <h2 className="ad-h flex items-center gap-1.5">
       {children}
-      {typeof count === 'number' && <span className="text-ink-muted">{count}</span>}
+      {typeof count === 'number' && <span className="font-medium text-ink-muted">{count}</span>}
     </h2>
   )
 }
 
 export function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-line py-12 text-center text-sm text-ink-muted">
-      {children}
-    </div>
+    <div className="ad-empty">{children}</div>
   )
 }
 
-const inputBase =
-  'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-muted focus:border-brand'
+const inputBase = 'glass-input'
 
 export function Field({
   label,
@@ -113,15 +82,11 @@ export function Button({
   className = '',
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' }) {
-  const styles = {
-    primary: 'bg-ink text-canvas hover:brightness-90',
-    ghost: 'border border-line bg-surface text-ink-soft hover:bg-hover',
-    danger: 'border border-red-500/30 bg-surface text-red-300 hover:bg-red-500/10',
-  }[variant]
+  const styles = { primary: '', ghost: '', danger: 'danger' }[variant]
   return (
     <button
       {...props}
-      className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition disabled:opacity-50 ${styles} ${className}`}
+      className={`glass-btn ${styles} ${className}`}
     />
   )
 }

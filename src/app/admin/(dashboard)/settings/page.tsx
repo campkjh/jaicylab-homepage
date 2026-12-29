@@ -1,13 +1,17 @@
+import { cookies } from 'next/headers'
 import { ensureSchema, sql, type EventCategory, type TimelineStatusDef, type AccountCategory } from '@/lib/db'
 import { requireAdmin, isOwnerAdmin, isScreenViewer, isRestrictedAdmin } from '@/lib/session'
 import { canApproveMembers, listTeamMembers } from '@/lib/team-members'
 import MembersApproval from '@/components/admin/MembersApproval'
-import { PageContainer, PageHeader, SectionTitle } from '@/components/admin/ui'
+import { PageContainer, SectionTitle } from '@/components/admin/ui'
 import CategoryEditor from '@/components/admin/CategoryEditor'
 import TimelineStatusEditor from '@/components/admin/TimelineStatusEditor'
 import AccountCategoryEditor from '@/components/admin/AccountCategoryEditor'
 import AvatarUploader from '@/components/admin/AvatarUploader'
 import AccessLogTable, { type AccessSummary, type AccessDay } from '@/components/admin/AccessLogTable'
+import SettingsTabs from '@/components/admin/SettingsTabs'
+import ThemePicker from '@/components/admin/ThemePicker'
+import { THEME_COOKIE, themeOf } from '@/lib/admin-theme'
 import RemoteScreen from '@/components/admin/RemoteScreen'
 import { accessLog } from '@/lib/access-log'
 
@@ -73,80 +77,31 @@ export default async function SettingsPage() {
     return `${m}분`
   }
 
+  const theme = themeOf((await cookies()).get(THEME_COOKIE)?.value)
+
   return (
     <PageContainer>
-      <PageHeader title="설정" subtitle="내 프로필·직급과 스케줄 카테고리를 관리합니다." />
-
-      <section className="mb-10">
-        <SectionTitle>프로필</SectionTitle>
-        <AvatarUploader name={admin} initialUrl={profile?.avatar_url ?? null} initialPosition={profile?.position ?? null} />
-      </section>
-
-      {approver && (
-        <section id="members" className="mb-10 scroll-mt-20">
-          <SectionTitle count={pendingCount || undefined}>팀원 승인</SectionTitle>
-          <MembersApproval members={members} />
-          <p className="mt-3 text-xs text-ink-muted">
-            앱에서 아이디·비밀번호 또는 Apple·카카오로 가입 신청한 팀원입니다. <b>승인</b>해야 팀 어드민에 들어올 수 있고,
-            승인을 취소하거나 삭제하면 그 사람은 바로 로그아웃됩니다.
-          </p>
-        </section>
-      )}
-
-      <section className="mb-10">
-        <SectionTitle count={categories.length}>일정 카테고리</SectionTitle>
-        <CategoryEditor categories={categories} usage={usage} />
-        <p className="mt-3 text-xs text-ink-muted">
-          카테고리를 삭제해도 등록된 일정은 지워지지 않습니다. 카테고리만 <b>미지정</b>으로 바뀌고 회색으로 표시됩니다.
-        </p>
-      </section>
-
-      <section className="mb-10">
-        <SectionTitle count={statuses.length}>타임라인 상태 태그</SectionTitle>
-        <TimelineStatusEditor statuses={statuses} usage={statusUsage} />
-        <p className="mt-3 text-xs text-ink-muted">
-          타임라인 할 일에 붙이는 상태 태그입니다. 위아래 화살표로 순서를 바꾸면 목록 정렬 순서도 따라갑니다.
-          <b> 완료</b>를 켠 태그를 붙인 할 일은 체크 완료 처리되어 다음 날 <b>지난 기록</b>으로 넘어갑니다.
-          태그를 삭제해도 할 일은 남고, 그 태그만 <b>미지정</b>으로 바뀝니다.
-        </p>
-      </section>
-
-      <section>
-        <SectionTitle count={acctCategories.length}>계정 종류</SectionTitle>
-        <AccountCategoryEditor categories={acctCategories} usage={acctUsage} />
-        <p className="mt-3 text-xs text-ink-muted">
-          계정 페이지에서 <b>+ 계정 추가</b> 시 고르는 종류입니다. 위아래 화살표로 순서를 바꾸면 드롭다운 순서도 따라갑니다.
-          종류를 삭제해도 계정은 남고, 그 종류를 쓰던 계정은 <b>기타</b>로 옮겨집니다.
-        </p>
-      </section>
-
-      {owner && (
-        <section className="mt-10">
-          <AccessLogTable summary={summaryRows as AccessSummary[]} days={dayRows as AccessDay[]} />
-          <p className="mt-3 text-xs text-ink-muted">
-            어드민 화면을 열어 둔 시간을 기준으로 집계합니다. 하트비트가 <b>10분</b> 넘게 끊기면 다음 접속으로 나뉩니다.
-            자리를 비워도 창이 떠 있으면 접속으로 잡히니, 로그인 시각이 아니라 <b>화면을 띄워 둔 시간</b>으로 보세요.
-          </p>
-        </section>
-      )}
-
-      {screenViewer && (
-        <section className="mt-10">
-          <SectionTitle>원격 화면 보기</SectionTitle>
-          <RemoteScreen />
-          <p className="mt-3 text-xs text-ink-muted">
-            정훈·채은공듀가 어드민 화면을 열어 둔 동안 10초마다 자동으로 저장됩니다(별도 조작 없음).
-            어드민 화면 안쪽만 담기며 다른 탭·다른 앱은 담기지 않습니다. <b>하루가 지난 이미지는 자동으로 지워집니다</b>.
-          </p>
-        </section>
-      )}
-
-      {owner && pageByName.size > 0 && (
-        <section className="mt-10">
-          <SectionTitle count={pageByName.size}>화면별 사용 시간 (최근 7일)</SectionTitle>
+      <SettingsTabs
+        sections={[
+          { id: 'profile', label: '프로필', node: <AvatarUploader name={admin} initialUrl={profile?.avatar_url ?? null} initialPosition={profile?.position ?? null} /> },
+          { id: 'theme', label: '테마', node: <ThemePicker initial={theme.id} /> },
+          ...(approver ? [{ id: 'members', label: pendingCount ? `팀원 승인 ${pendingCount}` : '팀원 승인', node: <MembersApproval members={members} /> }] : []),
+          { id: 'categories', label: '일정 카테고리', node: <CategoryEditor categories={categories} usage={usage} /> },
+          { id: 'statuses', label: '타임라인 태그', node: <TimelineStatusEditor statuses={statuses} usage={statusUsage} /> },
+          { id: 'accounts', label: '계정 종류', node: <AccountCategoryEditor categories={acctCategories} usage={acctUsage} /> },
+          ...(owner
+            ? [{
+                id: 'log',
+                label: '접속 기록',
+                node: (
+                  <>
+                    <AccessLogTable summary={summaryRows as AccessSummary[]} days={dayRows as AccessDay[]} />
+                    {pageByName.size > 0 && (
+                      <section className="mt-10">
+                        <SectionTitle count={pageByName.size}>화면별 사용 시간 (최근 7일)</SectionTitle>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {[...pageByName.entries()].map(([name, rows]) => (
-              <div key={name} className="rounded-xl border border-line bg-surface px-4 py-3.5">
+              <div key={name} className="border-t border-line py-3">
                 <div className="mb-2 text-sm font-semibold text-ink">{name}</div>
                 <ul className="flex flex-col gap-1">
                   {rows.slice(0, 8).map(r => (
@@ -159,8 +114,15 @@ export default async function SettingsPage() {
               </div>
             ))}
           </div>
-        </section>
-      )}
+                      </section>
+                    )}
+                  </>
+                ),
+              }]
+            : []),
+          ...(screenViewer ? [{ id: 'screen', label: '원격 화면', node: <RemoteScreen /> }] : []),
+        ]}
+      />
     </PageContainer>
   )
 }

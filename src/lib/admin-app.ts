@@ -7,6 +7,8 @@ import { isOwnerAdmin, isRestrictedAdmin } from './session'
 import { encrypt, decrypt } from './crypto'
 import { sanitizeHtml } from './sanitize'
 import { buildMonth, parseYm, todayIso } from './calendar'
+import { leaveOf, leaveReport, leaveYear, paintLeave } from './leave'
+import { aiReady, sortAccounts, type SortFolder, type SortImage } from './account-sort'
 import { CONTRACT_CHAPTERS, FEE_GUIDE, STATEMENT_PARAGRAPHS, pledge } from './contract-content'
 import {
   ALL_DEFAULT_TITLES,
@@ -95,12 +97,12 @@ async function eventById(eventId: number): Promise<ScheduleEvent | null> {
            to_char(e.event_date, 'YYYY-MM-DD') AS event_date,
            to_char(e.end_date, 'YYYY-MM-DD')   AS end_date,
            to_char(e.event_time, 'HH24:MI')    AS event_time,
-           to_char(e.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at,
-           c.name AS category_name, coalesce(c.color, 'gray') AS color
+           to_char(e.updated_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at,
+           e.leave_of, c.name AS category_name, coalesce(c.color, 'gray') AS color
     FROM schedule_events e LEFT JOIN event_categories c ON c.id = e.category_id
     WHERE e.id = ${eventId}
   `) as ScheduleEvent[]
-  return rows[0] ?? null
+  return rows[0] ? paintLeave(rows[0]) : null
 }
 
 async function timelineList(): Promise<Timeline[]> {
@@ -167,6 +169,7 @@ export async function handleAdminApp(ctx: Ctx): Promise<unknown> {
     case 'schedule':
       if (method === 'GET' && a === 'month') return scheduleMonth(ctx)
       if (method === 'GET' && a === 'meta') return scheduleMeta(ctx.admin)
+      if (method === 'GET' && a === 'report') return { report: await leaveReport(Number(ctx.query.get('year')) || Number(todayIso().slice(0, 4)), todayIso()) }
       break
     case 'events':
       return events(ctx, a, b)
@@ -227,6 +230,7 @@ async function scheduleMeta(admin: string) {
     statuses: statuses as TimelineStatusDef[],
     timelines: list,
     admins: adminNames(),
+    leave: await leaveYear(Number(todayIso().slice(0, 4))),
     me: admin,
     today: todayIso(),
   }
@@ -237,13 +241,14 @@ async function events({ admin, method, body, pushToken }: Ctx, a?: string, b?: s
     const date = s(body, 'event_date')
     if (!isDate(date)) throw new ApiError(400, '날짜를 골라 주세요.')
     const tail = SILLY_TAILS[Math.floor(Math.random() * SILLY_TAILS.length)]
-    const title = s(body, 'title') || `${admin}${tail}`
+    const leave = leaveOf(s(body, 'leave_of'))
+    const title = s(body, 'title') || (leave ? `${leave} 휴가` : `${admin}${tail}`)
     const time = s(body, 'event_time')
     const end = endDateOf(date, s(body, 'end_date'))
     const categoryId = n(body, 'category_id', 0)
     const rows = (await sql`
-      INSERT INTO schedule_events (title, event_date, end_date, event_time, category_id, updated_by)
-      VALUES (${title}, ${date}, ${end}, ${time || null}, ${categoryId || null}, ${admin})
+      INSERT INTO schedule_events (title, event_date, end_date, event_time, category_id, leave_of, updated_by)
+      VALUES (${title}, ${date}, ${end}, ${time || null}, ${categoryId || null}, ${leave}, ${admin})
       RETURNING id
     `) as { id: number }[]
     revalidatePath('/admin/schedule')
@@ -274,6 +279,7 @@ async function events({ admin, method, body, pushToken }: Ctx, a?: string, b?: s
         event_date = ${date},
         event_time = ${s(body, 'event_time') || null},
         category_id = ${categoryId || null},
+        leave_of = CASE WHEN ${'leave_of' in body}::boolean THEN ${leaveOf(s(body, 'leave_of'))} ELSE leave_of END,
         updated_at = now(),
         updated_by = ${admin}
       WHERE id = ${eventId}
@@ -289,7 +295,7 @@ async function events({ admin, method, body, pushToken }: Ctx, a?: string, b?: s
       UPDATE schedule_events
       SET body_html = ${clean || null}, updated_at = now(), updated_by = ${admin}
       WHERE id = ${eventId}
-      RETURNING to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
+      RETURNING to_char(updated_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
     `) as { updated_at: string }[]
     return { updated_at: rows[0]?.updated_at ?? '' }
   }
@@ -532,7 +538,56 @@ async function clients({ method, body }: Ctx, a?: string, b?: string) {
   throw new ApiError(404, '없는 주소예요.')
 }
 
+/** AI 칸: 대충 적은 글·사진 → 나눠서 바로 넣는다. 넣은 줄 번호를 돌려줘 화면이 되돌릴 수 있다. */
+async function sortIn(body: Body) {
+  const text = s(body, 'text').slice(0, 20_000)
+  const images = (Array.isArray(body.images) ? body.images : []).slice(0, 6).flatMap((x): SortImage[] => {
+    const v = x as Partial<SortImage>
+    return typeof v?.data === 'string' && ['image/jpeg', 'image/png', 'image/webp'].includes(v.media_type ?? '') ? [v as SortImage] : []
+  })
+  // 기기가 사진에서 읽은 글자(맥·아이폰) — AI 열쇠가 없을 때 이걸로 나눈다
+  const seen = s(body, 'seen').slice(0, 20_000)
+  if (!text && !images.length && !seen) throw new ApiError(400, '글이나 사진을 넣어 주세요.')
+  const [folderRows, categories] = await Promise.all([sql`SELECT id, name FROM clients ORDER BY position ASC NULLS FIRST, created_at DESC`, accountCategories()])
+  const folders = folderRows as SortFolder[]
+  const current = folders.find(f => f.id === n(body, 'client_id', 0))?.name ?? null
+  if (!aiReady() && !text && !seen) throw new ApiError(400, '사진을 읽으려면 AI 열쇠가 필요해요. 글로 붙여 넣어 주세요.')
+  const { items, by } = await sortAccounts({ text: aiReady() && images.length ? text : [text, seen].filter(Boolean).join('\n'), images, folders, categories, current })
+  if (!items.length) throw new ApiError(422, '계정을 찾지 못했어요. 아이디나 비밀번호가 보이게 넣어 주세요.')
+
+  const byName = new Map(folders.map(f => [f.name, f.id]))
+  const made: number[] = []
+  const added: { id: number; client_id: number; folder: string }[] = []
+  for (const x of items.slice(0, 50)) {
+    let to = byName.get(x.folder)
+    if (!to) {
+      const [row] = (await sql`INSERT INTO clients (name, color) VALUES (${x.folder}, 'blue') RETURNING id`) as { id: number }[]
+      to = row.id
+      made.push(to)
+      byName.set(x.folder, to)
+    }
+    const label = categories.find(c => c.key === x.category)?.label ?? CATEGORY_LABEL[x.category] ?? x.category
+    const [row] = (await sql`
+      INSERT INTO client_accounts (client_id, category, label, url, username, password_enc, memo)
+      VALUES (${to}, ${x.category}, ${label}, ${x.url || null}, ${x.username || null}, ${x.password ? encrypt(x.password) : null}, ${x.memo || null})
+      RETURNING id
+    `) as { id: number }[]
+    added.push({ id: row.id, client_id: to, folder: x.folder })
+  }
+  revalidatePath('/admin/clients')
+  return { added, made, by }
+}
+
 async function accounts({ method, body }: Ctx, a?: string) {
+  if (method === 'POST' && a === 'sort') return sortIn(body)
+  if (method === 'POST' && a === 'unsort') {
+    const list = (key: string) => (Array.isArray(body[key]) ? (body[key] as unknown[]) : []).map(Number).filter(Number.isInteger)
+    await sql`DELETE FROM client_accounts WHERE id = ANY(${list('ids')}::int[])`
+    // 같이 만든 폴더는 그 사이 다른 계정이 안 들어왔을 때만
+    await sql`DELETE FROM clients c WHERE id = ANY(${list('made')}::int[]) AND NOT EXISTS (SELECT 1 FROM client_accounts a WHERE a.client_id = c.id)`
+    revalidatePath('/admin/clients')
+    return { ok: true }
+  }
   if (!a) throw new ApiError(404, '없는 주소예요.')
   const aid = id(a)
   if (method === 'PATCH') {

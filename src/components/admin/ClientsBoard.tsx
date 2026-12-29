@@ -1,241 +1,253 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import Icon from './Icon'
-import { Button, Input } from './ui'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import PageHead from './PageHead'
+import AccountSorter, { type Sorted } from './AccountSorter'
+import { api, Copy, copyText, Detail, F, Grp, Rows, Search, Split, useAutosave } from './desk'
+import { Button, EmptyState, Input, Select, Textarea } from './ui'
 import { CATEGORY_LABEL, type AccountCategory, type AccountView, type Client } from '@/lib/types'
-import { addAccount, createClient, deleteAccount, deleteClient, renameClient, updateAccount } from '@/app/admin/actions'
 
-export type ClientWithAccounts = Client & { accounts: AccountView[] }
+export type Account = AccountView & { url: string | null; memo: string | null }
+export type ClientWithAccounts = Client & { accounts: Account[] }
 
-/**
- * 종류 드롭다운 옵션. 설정에 등록된 종류를 쓰고, 예전 데이터의 종류(aws 등)가 현재 값이면
- * 목록에 끼워 넣어 사라지지 않게 한다.
- */
-function kindOptions(categories: AccountCategory[], current: string): { key: string; label: string }[] {
+type Open = { kind: 'account'; id: number } | { kind: 'folder'; id: number } | { kind: 'new' } | { kind: 'new-folder' } | null
+
+/** 설정에서 지운 종류라도 이미 쓰고 있으면 선택지에 남긴다 */
+function kindOptions(categories: AccountCategory[], current: string) {
   const opts = categories.map(c => ({ key: c.key, label: c.label }))
-  if (current && !opts.some(o => o.key === current)) {
-    opts.unshift({ key: current, label: CATEGORY_LABEL[current] ?? current })
-  }
+  if (current && !opts.some(o => o.key === current)) opts.unshift({ key: current, label: CATEGORY_LABEL[current] ?? current })
   return opts
 }
 
-/** 입력을 멈추면 자동 저장. (프로젝트 보드에서도 쓴다) */
-export function SaveHint({ state }: { state: 'idle' | 'saving' | 'saved' }) {
-  if (state === 'idle') return <span className="text-xs text-ink-muted">수정하면 자동 저장됩니다</span>
-  if (state === 'saving') return <span className="text-xs text-ink-muted">저장 중…</span>
-  return <span className="text-xs text-brand">저장됨</span>
-}
-
-/** 계정 한 줄: [종류▾] 아이디 · 비밀번호(원문) — 값을 바꾸면 자동 저장된다. */
-function AccountRow({ account, categories }: { account: AccountView; categories: AccountCategory[] }) {
-  const formRef = useRef<HTMLFormElement>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [saved, setSaved] = useState(false)
-
-  /** 입력을 멈추면(또는 종류를 바꾸면) 폼 전체를 모아 저장한다. */
-  const save = (immediate = false) => {
-    setSaved(false)
-    if (timer.current) clearTimeout(timer.current)
-    const run = async () => {
-      if (!formRef.current) return
-      await updateAccount(new FormData(formRef.current))
-      setSaved(true)
+/** 계정 상세 — 고치는 대로 저장된다. account 가 없으면 새 계정. */
+function AccountDetail({ account, folder, clients, categories, onClose, onMade }: {
+  account: Account | null
+  folder: number | null
+  clients: ClientWithAccounts[]
+  categories: AccountCategory[]
+  onClose: () => void
+  onMade: () => void
+}) {
+  const router = useRouter()
+  const [v, setV] = useState({
+    client_id: String(account?.client_id ?? folder ?? clients[0]?.id ?? ''),
+    category: account?.category ?? categories[0]?.key ?? 'etc',
+    username: account?.username ?? '',
+    password: account?.password ?? '',
+    url: account?.url ?? '',
+    memo: account?.memo ?? '',
+  })
+  const changed = useRef<Partial<typeof v>>({})
+  const { touch, note } = useAutosave(async () => {
+    const body = changed.current
+    changed.current = {}
+    await api('PATCH', `accounts/${account!.id}`, body)
+    router.refresh()
+  })
+  const set = (patch: Partial<typeof v>) => {
+    setV(x => ({ ...x, ...patch }))
+    if (!account) return
+    Object.assign(changed.current, patch)
+    touch()
+  }
+  const make = async () => {
+    try {
+      await api('POST', `clients/${v.client_id}/accounts`, v)
+      onMade()
+      router.refresh()
+    } catch (e) {
+      toast.error((e as Error).message)
     }
-    timer.current = setTimeout(run, immediate ? 0 : 700)
+  }
+  const remove = async () => {
+    if (!window.confirm('이 계정을 지울까요? 되돌릴 수 없어요.')) return
+    await api('DELETE', `accounts/${account!.id}`)
+    onClose()
+    router.refresh()
   }
 
-  const cell =
-    'h-8 rounded-lg border border-transparent bg-canvas/50 px-2 text-xs text-ink outline-none transition hover:border-line focus:border-brand focus:bg-surface'
-
   return (
-    <li className="group/acc flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
-      <form ref={formRef} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        <input type="hidden" name="id" value={account.id} />
-        <input type="hidden" name="client_id" value={account.client_id} />
-        <select
-          name="category"
-          defaultValue={account.category}
-          onChange={() => save(true)}
-          className={`w-[116px] shrink-0 font-medium text-ink-soft ${cell}`}
-        >
-          {kindOptions(categories, account.category).map(o => (
-            <option key={o.key} value={o.key}>{o.label}</option>
-          ))}
-        </select>
-        <input
-          name="username"
-          defaultValue={account.username ?? ''}
-          onInput={() => save()}
-          placeholder="아이디 / 이메일 / 번호"
-          autoComplete="off"
-          className={`min-w-[130px] flex-1 font-mono select-all ${cell}`}
-        />
-        <input
-          name="password"
-          defaultValue={account.password ?? ''}
-          onInput={() => save()}
-          placeholder="비밀번호"
-          autoComplete="off"
-          className={`min-w-[110px] flex-1 font-mono select-all ${cell}`}
-        />
-      </form>
-      {saved && <span className="shrink-0 text-[11px] text-brand">저장됨</span>}
-      <button
-        onClick={() => {
-          const fd = new FormData()
-          fd.set('id', String(account.id))
-          fd.set('client_id', String(account.client_id))
-          void deleteAccount(fd)
-        }}
-        aria-label="계정 삭제"
-        className="shrink-0 text-ink-muted opacity-0 transition group-hover/acc:opacity-100 hover:text-red-600"
-      >
-        <Icon name="bin" className="size-3.5" />
-      </button>
-    </li>
-  )
-}
-
-/** + 를 누르면 그 자리에 펼쳐지는 계정 추가 줄 */
-function AddAccountRow({ clientId, categories, onDone }: { clientId: number; categories: AccountCategory[]; onDone: () => void }) {
-  return (
-    <form
-      action={async fd => {
-        await addAccount(fd)
-        onDone()
-      }}
-      className="animate-fade-up flex flex-wrap items-center gap-2 border-t border-dashed border-line bg-canvas/40 px-3 py-2.5"
+    <Detail
+      title={account ? '계정' : '새 계정'}
+      note={note}
+      onClose={onClose}
+      onDelete={account ? () => void remove() : undefined}
+      foot={
+        account ? (
+          <>
+            <button type="button" onClick={() => void copyText(v.username)} disabled={!v.username} className="disabled:opacity-40">아이디 복사</button>
+            <button type="button" onClick={() => void copyText(v.password)} disabled={!v.password} >비밀번호 복사</button>
+          </>
+        ) : (
+          <button type="button" onClick={() => void make()} disabled={!v.client_id || !(v.username || v.password)} >추가</button>
+        )
+      }
     >
-      <input type="hidden" name="client_id" value={clientId} />
-      <select
-        name="category"
-        defaultValue={categories[0]?.key ?? 'etc'}
-        className="h-8 w-[116px] shrink-0 rounded-lg border border-line bg-surface px-1.5 text-xs text-ink outline-none transition focus:border-brand"
-      >
-        {categories.map(c => (
-          <option key={c.key} value={c.key}>{c.label}</option>
-        ))}
-      </select>
-      <Input name="username" autoFocus placeholder="아이디 / 이메일 / 번호" autoComplete="off" className="!h-8 min-w-[140px] flex-1 !text-xs" />
-      <Input name="password" type="text" placeholder="비밀번호" autoComplete="off" className="!h-8 min-w-[100px] flex-1 !text-xs" />
-      <Button type="submit" className="!h-8 shrink-0 !px-2.5 !text-xs">추가</Button>
-    </form>
+      <div className="ad-form">
+        <div className="ad-form two">
+          <F label="폴더">
+            <Select value={v.client_id} onChange={e => set({ client_id: e.target.value })}>
+              {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+          </F>
+          <F label="종류">
+            <Select value={v.category} onChange={e => set({ category: e.target.value })}>
+              {kindOptions(categories, v.category).map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+            </Select>
+          </F>
+        </div>
+        <F label="아이디"><Input value={v.username} onChange={e => set({ username: e.target.value })} autoFocus={!account} autoComplete="off" /></F>
+        <F label="비밀번호"><Input value={v.password} onChange={e => set({ password: e.target.value })} autoComplete="off" className="ad-pw" /></F>
+        <F label="주소"><Input value={v.url} onChange={e => set({ url: e.target.value })} autoComplete="off" /></F>
+        <F label="메모"><Textarea rows={4} value={v.memo} onChange={e => set({ memo: e.target.value })} /></F>
+      </div>
+    </Detail>
   )
 }
 
-function ClientRow({ client, categories }: { client: ClientWithAccounts; categories: AccountCategory[] }) {
-  const [addingAccount, setAddingAccount] = useState(false)
-  const nameTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [saved, setSaved] = useState(false)
-
-  const onNameInput = (e: React.FormEvent<HTMLInputElement>) => {
-    const value = e.currentTarget.value
-    setSaved(false)
-    if (nameTimer.current) clearTimeout(nameTimer.current)
-    nameTimer.current = setTimeout(async () => {
-      const fd = new FormData()
-      fd.set('id', String(client.id))
-      fd.set('name', value)
-      await renameClient(fd)
-      setSaved(true)
-    }, 800)
+function FolderDetail({ client, onClose, onMade }: { client: ClientWithAccounts | null; onClose: () => void; onMade: (id: number) => void }) {
+  const router = useRouter()
+  const [name, setName] = useState(client?.name ?? '')
+  const { touch, note } = useAutosave(async () => {
+    if (!name.trim()) return
+    await api('PATCH', `clients/${client!.id}`, { name })
+    router.refresh()
+  })
+  const make = async () => {
+    try {
+      const r = await api<{ id: number }>('POST', 'clients', { name })
+      onMade(r.id)
+      router.refresh()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
-
+  const remove = async () => {
+    if (!window.confirm(`${client!.name} 폴더와 안에 든 계정 ${client!.accounts.length}개를 지울까요? 되돌릴 수 없어요.`)) return
+    await api('DELETE', `clients/${client!.id}`)
+    onClose()
+    router.refresh()
+  }
   return (
-    <li className="group overflow-hidden rounded-xl border border-line bg-surface">
-      <div className="flex items-center gap-2 px-3 py-2.5">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-canvas text-sm font-semibold text-ink-soft">
-          {client.name.slice(0, 1)}
-        </span>
-        <input
-          defaultValue={client.name}
-          onInput={onNameInput}
-          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 text-sm font-semibold text-ink outline-none transition hover:border-line focus:border-brand"
-        />
-        {saved && <span className="shrink-0 text-[11px] text-brand">저장됨</span>}
-        <button
-          onClick={() => setAddingAccount(v => !v)}
-          aria-label="계정 추가"
-          className={`flex size-7 shrink-0 items-center justify-center rounded-md transition hover:bg-hover ${addingAccount ? 'bg-hover text-ink' : 'text-ink-muted hover:text-ink'}`}
-        >
-          <Icon name={addingAccount ? 'x' : 'plus'} className="size-4" />
-        </button>
-        <button
-          onClick={() => {
-            const fd = new FormData()
-            fd.set('id', String(client.id))
-            void deleteClient(fd)
-          }}
-          aria-label="클라이언트 삭제"
-          className="shrink-0 text-ink-muted opacity-0 transition group-hover:opacity-100 hover:text-red-600"
-        >
-          <Icon name="bin" className="size-4" />
-        </button>
-      </div>
-
-      {client.accounts.length > 0 && (
-        <ul className="divide-y divide-line border-t border-line">
-          {client.accounts.map(a => (
-            <AccountRow key={a.id} account={a} categories={categories} />
-          ))}
-        </ul>
-      )}
-
-      {addingAccount && <AddAccountRow clientId={client.id} categories={categories} onDone={() => setAddingAccount(false)} />}
-
-      {client.accounts.length === 0 && !addingAccount && (
-        <p className="border-t border-dashed border-line px-3 py-2.5 text-xs text-ink-muted">
-          + 를 누르면 구글·애플·네이버·사업자 등록번호·신용카드 등을 바로 등록할 수 있습니다.
-        </p>
-      )}
-    </li>
+    <Detail
+      title={client ? '폴더' : '새 폴더'}
+      note={note}
+      onClose={onClose}
+      onDelete={client ? () => void remove() : undefined}
+      foot={!client && <button type="button" onClick={() => void make()} disabled={!name.trim()} >추가</button>}
+    >
+      <form className="ad-form" onSubmit={e => { e.preventDefault(); if (!client && name.trim()) void make() }}>
+        <F label="이름"><Input value={name} autoFocus onChange={e => { setName(e.target.value); if (client) touch() }} /></F>
+      </form>
+    </Detail>
   )
 }
 
 export default function ClientsBoard({ clients, categories }: { clients: ClientWithAccounts[]; categories: AccountCategory[] }) {
-  const [creating, setCreating] = useState(false)
+  const [folder, setFolder] = useState('all')
+  const [kind, setKind] = useState('all')
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<Open>(null)
+  /** AI 가 방금 넣은 줄 */
+  const [fresh, setFresh] = useState<Set<number>>(new Set())
+  const firstFresh = useRef<HTMLTableRowElement>(null)
+  const picked = clients.some(c => String(c.id) === folder) ? folder : 'all'
+
+  const all = clients.flatMap(c => c.accounts.map(a => ({ ...a, folder: c.name })))
+  const used = categories.filter(c => all.some(a => a.category === c.key))
+  const word = q.trim().toLowerCase()
+  const shown = all.filter(
+    a =>
+      (picked === 'all' || String(a.client_id) === picked) &&
+      (kind === 'all' || a.category === kind) &&
+      (!word || [a.folder, a.label, a.username, a.memo, a.url].some(t => t?.toLowerCase().includes(word))),
+  )
+  const account = open?.kind === 'account' ? all.find(a => a.id === open.id) : undefined
+  const folderOpen = open?.kind === 'folder' ? clients.find(c => c.id === open.id) : undefined
+
+  const newest = shown.find(a => fresh.has(a.id))?.id
+  useEffect(() => {
+    if (newest) firstFresh.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [newest])
+
+  const onSorted = (r: Sorted | null) => {
+    setFresh(new Set(r?.added.map(x => x.id)))
+    if (!r) return
+    // 새 줄이 보이게
+    const folders = [...new Set(r.added.map(x => String(x.client_id)))]
+    setKind('all')
+    setQ('')
+    if (picked !== 'all' && !folders.includes(picked)) setFolder(folders.length === 1 ? folders[0] : 'all')
+  }
+
+  const close = () => setOpen(null)
+  const detail =
+    account || open?.kind === 'new' ? (
+      <AccountDetail key={account?.id ?? 'new'} account={account ?? null} folder={picked === 'all' ? null : Number(picked)} clients={clients} categories={categories} onClose={close} onMade={close} />
+    ) : folderOpen || open?.kind === 'new-folder' ? (
+      <FolderDetail key={folderOpen?.id ?? 'new-folder'} client={folderOpen ?? null} onClose={close} onMade={id => { setFolder(String(id)); close() }} />
+    ) : null
 
   return (
     <>
-      <header className="mb-6 flex flex-col items-start justify-between gap-3 sm:mb-7 sm:flex-row sm:items-start sm:gap-4">
-        <div>
-          <h1 className="text-[22px] leading-tight font-semibold tracking-tight text-ink sm:text-[26px]">계정</h1>
-          <p className="mt-1 text-sm text-ink-muted">클라이언트 이름 아래에 계정·사업자 등록번호·신용카드를 + 로 쌓아두세요.</p>
-        </div>
-        <button
-          onClick={() => setCreating(v => !v)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3 text-sm font-medium text-canvas transition hover:brightness-90"
-        >
-          <Icon name={creating ? 'x' : 'plus'} className="size-4" />
-          새 클라이언트
-        </button>
-      </header>
+      <PageHead title="계정" tabs={[{ id: 'all', label: '전체' }, ...used.map(c => ({ id: c.key, label: c.label }))]} now={kind} onTab={setKind}>
+        <Button onClick={() => setOpen(clients.length ? { kind: 'new' } : { kind: 'new-folder' })}>새 계정</Button>
+      </PageHead>
 
-      {creating && (
-        <form
-          action={async fd => {
-            await createClient(fd)
-            setCreating(false)
-          }}
-          className="animate-fade-up mb-4 flex items-center gap-2 rounded-xl border border-dashed border-line bg-canvas/50 p-3"
-        >
-          <Input name="name" autoFocus required placeholder="클라이언트 이름" className="flex-1" />
-          <Button type="submit">추가</Button>
-        </form>
-      )}
-
-      {clients.length === 0 && !creating ? (
-        <div className="rounded-xl border border-dashed border-line py-12 text-center text-sm text-ink-muted">
-          등록된 클라이언트가 없습니다.
+      <Split
+        detail={detail}
+        ctl={
+          <>
+            <Grp title="찾기"><Search value={q} onChange={setQ} placeholder="폴더 · 아이디 · 메모" /></Grp>
+            <Grp title="폴더" more={<button type="button" onClick={() => setOpen({ kind: 'new-folder' })}>새 폴더</button>}>
+              <Rows
+                now={picked}
+                onPick={setFolder}
+                items={[{ id: 'all', label: '전체', count: all.length }, ...clients.map(c => ({ id: String(c.id), label: c.name, count: c.accounts.length }))]}
+              />
+            </Grp>
+          </>
+        }
+      >
+        <div className="ad-count">
+          <b>{shown.length}</b>개
+          {picked !== 'all' && <Button variant="ghost" onClick={() => setOpen({ kind: 'folder', id: Number(picked) })}>폴더 고치기</Button>}
         </div>
-      ) : (
-        <ul className="flex flex-col gap-2.5">
-          {clients.map(c => (
-            <ClientRow key={c.id} client={c} categories={categories} />
-          ))}
-        </ul>
-      )}
+        {shown.length === 0 ? (
+          <EmptyState>계정이 없어요</EmptyState>
+        ) : (
+          <table className="ad-table">
+            <thead>
+              <tr><th style={{ width: '30%' }}>폴더</th><th>아이디</th><th>비밀번호</th><th data-p="3" style={{ width: '22%' }}>메모</th></tr>
+            </thead>
+            <tbody>
+              {shown.map((a, i) => (
+                <tr
+                  key={a.id}
+                  ref={a.id === newest ? firstFresh : undefined}
+                  onClick={() => setOpen({ kind: 'account', id: a.id })}
+                  data-on={account?.id === a.id ? '' : undefined}
+                  data-new={fresh.has(a.id) ? '' : undefined}
+                  style={{ '--r': Math.min(i, 14) } as React.CSSProperties}
+                >
+                  <td>
+                    <div className="ad-who">
+                      <span className="ad-ava">{a.folder.slice(0, 1)}</span>
+                      <div><span className="ad-c1">{a.folder}</span><span className="ad-c2">{a.label}</span></div>
+                    </div>
+                  </td>
+                  <td><Copy>{a.username}</Copy></td>
+                  <td><Copy className="ad-pw">{a.password}</Copy></td>
+                  <td data-p="3"><span className="ad-c2 two">{a.memo || a.url}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <AccountSorter clientId={picked === 'all' ? null : Number(picked)} onSorted={onSorted} />
+      </Split>
     </>
   )
 }

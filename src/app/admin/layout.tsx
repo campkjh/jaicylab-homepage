@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next'
+import { cookies } from 'next/headers'
 import { Toaster } from 'sonner'
+import { THEME_COOKIE, themeOf } from '@/lib/admin-theme'
 import './admin.css'
 
 export const metadata: Metadata = {
@@ -7,18 +9,19 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export const viewport: Viewport = {
-  themeColor: '#0b1226',
-  width: 'device-width',
-  initialScale: 1,
+const pickedTheme = async () => themeOf((await cookies()).get(THEME_COOKIE)?.value)
+
+export async function generateViewport(): Promise<Viewport> {
+  return { themeColor: (await pickedTheme()).bar, width: 'device-width', initialScale: 1 }
 }
 
-export default function AdminRootLayout({ children }: { children: React.ReactNode }) {
+export default async function AdminRootLayout({ children }: { children: React.ReactNode }) {
+  const theme = await pickedTheme()
   return (
-    <html lang="ko" suppressHydrationWarning>
+    <html lang="ko" data-theme={theme.id} data-tone={theme.tone} data-kind={theme.kind} suppressHydrationWarning>
       <body>
         {children}
-        <Toaster theme="light" position="bottom-center" />
+        <Toaster theme={theme.tone} position="top-center" />
       </body>
     </html>
   )

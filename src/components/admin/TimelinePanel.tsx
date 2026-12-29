@@ -63,7 +63,7 @@ function TagPicker({
       <div>
         <div className="mb-1 text-[10px] font-medium text-ink-muted">상태</div>
         {statuses.length === 0 ? (
-          <p className="text-[11px] text-ink-muted">설정에서 상태 태그를 추가하세요.</p>
+          <p className="text-[11px] text-ink-muted">상태 태그가 없어요</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {statuses.map(s => {
@@ -114,7 +114,7 @@ function ArchiveSection() {
       {open && (
         <ul className="mt-1 flex max-h-[200px] flex-col gap-0.5 overflow-y-auto">
           {pending && items === null && <li className="px-1 py-2 text-[11px] text-ink-muted">불러오는 중…</li>}
-          {items?.length === 0 && <li className="px-1 py-2 text-[11px] text-ink-muted">아직 완료한 기록이 없습니다.</li>}
+          {items?.length === 0 && <li className="px-1 py-2 text-[11px] text-ink-muted">기록이 없어요</li>}
           {items?.map(t => (
             <li key={t.id} className="flex items-center gap-1.5 rounded px-1 py-1 text-[11px] text-ink-soft">
               <span className="shrink-0 tabular-nums text-ink-muted">{t.done_at?.slice(5).replace('-', '/')}</span>
@@ -212,25 +212,25 @@ export default function TimelinePanel({
   return (
     <div className="flex min-h-0 flex-col">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-[13px] font-semibold text-ink">타임라인</h2>
+        <h2 className="text-[14px] font-semibold text-ink">타임라인</h2>
         <button
           onClick={() => setAdding(v => !v)}
           aria-label="할 일 추가"
-          className={`flex size-6 items-center justify-center rounded-md transition hover:bg-hover ${adding ? 'bg-hover text-ink' : 'text-ink-muted hover:text-ink'}`}
+          className={`flex size-7 items-center justify-center rounded-md transition hover:bg-hover ${adding ? 'bg-hover text-ink' : 'text-ink-muted hover:text-ink'}`}
         >
           <Icon name="plus" className="size-4" />
         </button>
       </div>
 
       {adding && (
-        <div className="animate-fade-up mb-3 flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3">
+        <div className="animate-fade-up mb-3 flex flex-col gap-2">
           <input
             autoFocus
             value={title}
             onChange={e => setTitle(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && submit()}
             placeholder="어떤 일을 하나요?"
-            className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink outline-none transition placeholder:text-ink-muted focus:border-brand"
+            className="glass-input"
           />
           {/* 태그 선택: 누르면 리스트가 펼쳐지고, 고른 태그가 버튼에 표시된다 */}
           <button
@@ -268,26 +268,20 @@ export default function TimelinePanel({
           <button
             onClick={submit}
             disabled={pending || !title.trim()}
-            className="inline-flex h-8 items-center justify-center rounded-lg bg-ink text-xs font-medium text-canvas transition hover:brightness-90 disabled:opacity-50"
+            className="glass-btn"
           >
             추가
           </button>
         </div>
       )}
 
-      {timelines.length === 0 && !adding && (
-        <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs leading-relaxed text-ink-muted">
-          + 를 누르고 할 일을 적은 뒤
-          <br />
-          담당자·상태 태그를 붙이세요.
-        </p>
-      )}
+      {timelines.length === 0 && !adding && <p className="py-6 text-center text-[13px] text-ink-muted">할 일이 없어요</p>}
 
-      <ul ref={listRef} className="flex min-h-0 flex-col gap-1 overflow-y-auto">
+      <ul ref={listRef} className="flex min-h-0 flex-col overflow-y-auto">
         {timelines.map(t => (
           <li
             key={t.id}
-            className={`group relative rounded-lg border border-line bg-surface px-2.5 py-2 transition hover:border-ink-muted/40 ${t.status_is_done ? 'opacity-55' : ''}`}
+            className={`group relative border-t border-line px-1 py-2.5 first:border-t-0 ${t.status_is_done ? 'opacity-55' : ''}`}
           >
             <div className="flex items-start gap-1.5">
               {editingTitle?.id === t.id ? (
@@ -306,7 +300,7 @@ export default function TimelinePanel({
                 <button
                   onClick={() => setEditingTitle({ id: t.id, value: t.title })}
                   title="제목 수정"
-                  className={`min-w-0 flex-1 text-left text-xs font-medium break-keep text-ink transition hover:text-brand ${t.status_is_done ? 'line-through' : ''}`}
+                  className={`min-w-0 flex-1 text-left text-[13px] font-medium break-keep text-ink transition hover:text-brand ${t.status_is_done ? 'line-through' : ''}`}
                 >
                   {t.title}
                 </button>

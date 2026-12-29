@@ -106,6 +106,8 @@ const DDL = [
   `ALTER TABLE schedule_events ADD COLUMN IF NOT EXISTS updated_by text`,
   // 여러 날 일정(띠). event_date = 시작일, end_date = 종료일. 하루짜리는 null.
   `ALTER TABLE schedule_events ADD COLUMN IF NOT EXISTS end_date date`,
+  // 휴가면 쓰는 사람 이름(1년 12개에서 빠진다). 보통 일정은 null.
+  `ALTER TABLE schedule_events ADD COLUMN IF NOT EXISTS leave_of text`,
 
   `CREATE TABLE IF NOT EXISTS admin_profiles (
     name       text PRIMARY KEY,

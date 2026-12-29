@@ -58,7 +58,7 @@ export default function AvatarUploader({
   const busy = uploading || pending
 
   return (
-    <div className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-surface p-5">
+    <div className="flex flex-wrap items-center gap-5 py-2">
       <Avatar name={name} url={url} size="lg" />
 
       <div className="min-w-0">

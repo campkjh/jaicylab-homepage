@@ -1,5 +1,6 @@
 'use server'
 
+import { leaveOf, leaveReport, paintLeave, type LeaveReport } from '@/lib/leave'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { notifyNewMeal } from '@/lib/push'
@@ -13,7 +14,7 @@ import { sanitizeHtml } from '@/lib/sanitize'
 import { CATEGORY_LABEL } from '@/lib/types'
 import { endDateOf } from '@/lib/event-span'
 import type { EventColor, MealSlot, PresenceUser, ScheduleEvent, Timeline } from '@/lib/types'
-import { buildMonth, parseYm, type MonthData } from '@/lib/calendar'
+import { buildMonth, parseYm, todayIso, type MonthData } from '@/lib/calendar'
 
 function str(fd: FormData, k: string): string {
   const v = fd.get(k)
@@ -158,31 +159,40 @@ const SILLY_TAILS = [
   '팔랑팔랑', '도리도리', '냠냠타임', '총총총',
 ]
 
+/** 쉰 날 분석 — 해마다 */
+export async function loadLeaveReport(year: number): Promise<LeaveReport> {
+  await requireAdmin()
+  await ensureSchema()
+  const today = todayIso()
+  return leaveReport(Math.trunc(year) || Number(today.slice(0, 4)), today)
+}
+
 /**
  * 팝업을 여는 순간 곧바로 저장되는 초안을 만든다.
  * 이후의 모든 편집은 autosaveEventMeta / autosaveEventBody 로 이어진다.
  */
-export async function createEventDraft(date: string): Promise<ScheduleEvent> {
+export async function createEventDraft(date: string, leave?: string): Promise<ScheduleEvent> {
   const admin = await requireAdmin()
   await ensureSchema()
   const tail = SILLY_TAILS[Math.floor(Math.random() * SILLY_TAILS.length)]
+  const who = leaveOf(leave)
   const rows = (await sql`
-    INSERT INTO schedule_events (title, event_date, updated_by)
-    VALUES (${`${admin}${tail}`}, ${date}, ${admin})
-    RETURNING id, category_id, title, memo, body_html, updated_by,
+    INSERT INTO schedule_events (title, event_date, leave_of, updated_by)
+    VALUES (${who ? `${who} 휴가` : `${admin}${tail}`}, ${date}, ${who}, ${admin})
+    RETURNING id, category_id, title, memo, body_html, updated_by, leave_of,
               to_char(event_date, 'YYYY-MM-DD') AS event_date,
               to_char(end_date, 'YYYY-MM-DD')   AS end_date,
               to_char(event_time, 'HH24:MI')    AS event_time,
-              to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
+              to_char(updated_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
   `) as (Omit<ScheduleEvent, 'color' | 'category_name'>)[]
   revalidatePath('/admin/schedule')
-  return { ...rows[0], color: 'gray', category_name: null }
+  return paintLeave({ ...rows[0], color: 'gray', category_name: null })
 }
 
 /** 제목·날짜·시간·카테고리를 입력하는 즉시 저장한다. 저장 버튼은 없다. */
 export async function autosaveEventMeta(
   id: number,
-  meta: { title: string; event_date: string; end_date: string | null; event_time: string | null; category_id: number | null },
+  meta: { title: string; event_date: string; end_date: string | null; event_time: string | null; category_id: number | null; leave_of: string | null },
 ): Promise<void> {
   const admin = await requireAdmin()
   await ensureSchema()
@@ -194,6 +204,7 @@ export async function autosaveEventMeta(
       end_date = ${endDateOf(meta.event_date, meta.end_date)},
       event_time = ${meta.event_time || null},
       category_id = ${meta.category_id || null},
+      leave_of = ${leaveOf(meta.leave_of)},
       updated_at = now(),
       updated_by = ${admin}
     WHERE id = ${id}
@@ -210,7 +221,7 @@ export async function autosaveEventBody(id: number, html: string): Promise<strin
     UPDATE schedule_events
     SET body_html = ${clean || null}, updated_at = now(), updated_by = ${admin}
     WHERE id = ${id}
-    RETURNING to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
+    RETURNING to_char(updated_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
   `) as { updated_at: string }[]
   return rows[0]?.updated_at ?? ''
 }
@@ -221,7 +232,7 @@ export async function fetchEventBody(id: number): Promise<{ html: string; update
   await ensureSchema()
   const rows = (await sql`
     SELECT coalesce(body_html, '') AS body_html, updated_by,
-           to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
+           to_char(updated_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
     FROM schedule_events WHERE id = ${id}
   `) as { body_html: string; updated_at: string; updated_by: string | null }[]
   const r = rows[0]

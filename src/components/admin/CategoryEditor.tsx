@@ -31,11 +31,10 @@ function CategoryRow({ category, usage }: { category: EventCategory; usage: numb
   const [color, setColor] = useState<EventColor>(category.color)
 
   return (
-    <li className="group flex items-center gap-3 px-4 py-2.5">
+    <li className="group flex items-center gap-3 py-2.5">
       <form action={updateCategory} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
         <input type="hidden" name="id" value={category.id} />
         <input type="hidden" name="color" value={color} />
-        <span className={`size-2.5 shrink-0 rounded-full ${EVENT_COLOR[color].dot}`} />
         <Input name="name" defaultValue={category.name} className="min-w-[140px] max-w-[220px] flex-1" />
         <ColorDots value={color} onChange={setColor} />
         <Button type="submit" variant="ghost" className="shrink-0">저장</Button>
@@ -61,9 +60,8 @@ function NewCategoryForm() {
   const [color, setColor] = useState<EventColor>('blue')
 
   return (
-    <form action={createCategory} className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+    <form action={createCategory} className="flex flex-wrap items-center gap-3 border-t border-line py-3">
       <input type="hidden" name="color" value={color} />
-      <span className={`size-2.5 shrink-0 rounded-full ${EVENT_COLOR[color].dot}`} />
       <Input name="name" required placeholder="새 카테고리 이름" className="min-w-[140px] max-w-[220px] flex-1" />
       <ColorDots value={color} onChange={setColor} />
       <Button type="submit" className="shrink-0">
@@ -82,7 +80,7 @@ export default function CategoryEditor({
   usage: Record<number, number>
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="">
       <ul className="divide-y divide-line">
         {categories.map(c => (
           <CategoryRow key={c.id} category={c} usage={usage[c.id] ?? 0} />

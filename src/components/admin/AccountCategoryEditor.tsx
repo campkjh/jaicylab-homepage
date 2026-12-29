@@ -12,7 +12,7 @@ import { Button, Input } from './ui'
 
 function CategoryRow({ category, usage, first, last }: { category: AccountCategory; usage: number; first: boolean; last: boolean }) {
   return (
-    <li className="group flex items-center gap-2 px-4 py-2.5">
+    <li className="group flex items-center gap-2 py-2.5">
       <div className="flex shrink-0 flex-col">
         <form action={moveAccountCategory}>
           <input type="hidden" name="id" value={category.id} />
@@ -64,7 +64,7 @@ function CategoryRow({ category, usage, first, last }: { category: AccountCatego
 
 function NewCategoryForm() {
   return (
-    <form action={createAccountCategory} className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+    <form action={createAccountCategory} className="flex flex-wrap items-center gap-3 border-t border-line py-3">
       <Input name="label" required placeholder="새 계정 종류 이름 (예: 카카오계정)" className="min-w-[160px] max-w-[280px] flex-1" />
       <Button type="submit" className="shrink-0">
         <Icon name="plus" className="size-4" />
@@ -82,7 +82,7 @@ export default function AccountCategoryEditor({
   usage: Record<string, number>
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="">
       <ul className="divide-y divide-line">
         {categories.map((c, i) => (
           <CategoryRow

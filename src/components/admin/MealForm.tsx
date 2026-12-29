@@ -70,9 +70,8 @@ export default function MealForm({
                 key={s}
                 type="button"
                 onClick={() => setSlot(s)}
-                className={`flex-1 rounded-lg border py-1.5 text-xs transition ${
-                  slot === s ? 'border-brand bg-brand-soft font-medium text-ink' : 'border-line text-ink-soft hover:bg-hover'
-                }`}
+                aria-pressed={slot === s}
+                className="glass-btn !flex-1"
               >
                 {MEAL_SLOT[s].label}
               </button>
