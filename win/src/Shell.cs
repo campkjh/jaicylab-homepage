@@ -72,7 +72,7 @@ namespace JaicyDesk
             Updater.Changed += () => { if (Ready) Side(); };
         }
         /// <summary>누른 곳이 글 칸 안인가 — 비밀번호 칸은 TextBoxBase 가 아니라 따로 본다</summary>
-        static System.Windows.Controls.Control Up(object o) => o is DependencyObject d ? (System.Windows.Controls.Control)U.Up<TextBoxBase>(d) ?? U.Up<Secret>(d)?.Box ?? U.Up<Field>(d)?.Box : null;
+        static System.Windows.Controls.Control Up(object o) => o is DependencyObject d ? (System.Windows.Controls.Control)U.Up<TextBoxBase>(d) ?? (System.Windows.Controls.Control)U.Up<Secret>(d)?.Box ?? U.Up<Field>(d)?.Box : null;
 
         // ─────────── 창 단추
 
