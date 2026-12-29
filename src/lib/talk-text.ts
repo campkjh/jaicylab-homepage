@@ -10,6 +10,32 @@ const PC = /^\[(.+?)\] \[(?:오전|오후)?\s*\d{1,2}:\d{2}\] ?([\s\S]*)$/
 const TITLE = /^\uFEFF?\s*(.+?) ?님과 카카오톡 대화\s*$/
 const NOISE = /^(?:사진(?: \d+장)?|동영상|이모티콘|음성메시지|삭제된 메시지입니다\.?|보이스톡.*|페이스톡.*|<(?:사진|동영상).*)$/
 
+const CARD = /(?<!\d)(?:\d{4}[ -]?){3}\d{4}(?!\d)/g
+const RRN = /(?<!\d)\d{6}[ -]?[1-4]\d{6}(?!\d)/g
+
+/** 카드번호와 바로 뒤에 이어 적은 유효기간·CVC·앞자리, 주민번호는 AI 로 보내지 않는다 */
+function hide(texts: string[]): string[] {
+  let near = 0
+  return texts.map(t => {
+    const next = t.replace(RRN, '[주민번호]').replace(CARD, '[카드번호]')
+    if (next.includes('[카드번호]')) near = 20
+    if (near-- <= 0) return next
+    return next.replace(/(?<!\d)(?:0[1-9]|1[0-2]) ?\/ ?\d{2}(?!\d)/g, '[가림]').replace(/^\s*\d{3,4}\s*$/gm, '[가림]').replace(/((?:앞\s?자리|cvc|cvv)\D{0,6})\d[\d ]*(?:\s*(?:아니면|또는|이나|or)\s*\d+)?/gi, '$1[가림]')
+  })
+}
+
+/** 한 사람이 같은 날 줄줄이 올린 파일은 첫 이름 하나로 묶는다(이름만 수백 줄이면 정작 대화가 잘린다) */
+function foldFiles(said: Line[]) {
+  for (let i = 0; i < said.length; i++) {
+    let j = i
+    while (j < said.length && said[j].text.startsWith('파일: ') && said[j].who === said[i].who && said[j].day === said[i].day) j++
+    if (j - i < 5) continue
+    said[i].text += ` 외 ${j - i - 1}개`
+    for (let k = i + 1; k < j; k++) said[k].text = ''
+    i = j - 1
+  }
+}
+
 function csvRows(raw: string): string[][] {
   const rows: string[][] = []
   let row: string[] = [], cell = '', quoted = false
@@ -61,12 +87,14 @@ export function readTalk(raw: string, file = '', limit = 150_000): Talk {
   const { room, lines } = linesOf(raw)
   const said = lines.map(x => ({ ...x, text: x.text.trim() })).filter(x => x.text && !NOISE.test(x.text))
   if (!said.length) {
-    const text = raw.trim()
+    const text = hide(raw.trim().split('\n')).join('\n')
     return { room: room ?? roomOfFile(file), from: null, to: null, total: 0, read: 0, text: text.length > limit ? `(앞부분 생략)\n${text.slice(-limit)}` : text }
   }
+  hide(said.map(x => x.text)).forEach((t, i) => { said[i].text = t })
+  foldFiles(said)
   // 다 들어가면 그대로, 넘치면 긴 말부터 600자에서 끊는다
   const cap = said.reduce((a, x) => a + x.text.length + x.who.length + 3, 0) > limit ? 600 : Infinity
-  const size = said.map(x => Math.min(x.text.length, cap) + x.who.length + 3)
+  const size = said.map(x => (x.text ? Math.min(x.text.length, cap) + x.who.length + 3 : 0))
   let head = 0, tail = said.length, left = limit
   if (size.reduce((a, b) => a + b, 0) > limit) {
     for (let room = limit * 0.12; head < said.length && room - size[head] > 0; head++) { room -= size[head]; left -= size[head] }
@@ -75,7 +103,7 @@ export function readTalk(raw: string, file = '', limit = 150_000): Talk {
   const out: string[] = []
   let day = ''
   said.forEach((x, i) => {
-    if (i >= head && i < tail) return
+    if ((i >= head && i < tail) || !x.text) return
     if (i === tail && tail > head) out.push('(중간 생략)')
     if (x.day !== day) { day = x.day; out.push(`## ${day}`) }
     out.push(`${x.who}: ${x.text.slice(0, cap)}`)

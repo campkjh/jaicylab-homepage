@@ -601,16 +601,18 @@ async function contacts({ method, body }: Ctx, a?: string) {
 
 type Had = { id: number; client_id: number; category: string; url: string | null; memo: string | null; password_enc: string | null }
 const host = (url: string | null) => (url ?? '').toLowerCase().replace(/^\w+:\/\/(www\.)?/, '').replace(/\/+$/, '')
+/** 같은 회사 주소인지(developer.apple.com 과 appstoreconnect.apple.com) */
+const site = (url: string | null) => host(url).split(/[/:?#]/)[0].match(/[^.]+\.(?:(?:co|or|go|ne|re|pe|ac)\.)?[^.]+$/)?.[0] ?? host(url)
 const wordsOf = (t: string | null) => new Set((t ?? '').toLowerCase().split(/[\s·,()/]+/).filter(w => w.length > 1))
 
 /** 아이디가 같고 비밀번호가 빈 줄 중 이 계정의 자리. 주소·종류·메모가 비슷한 쪽으로, 어느 쪽인지 모르면 없음 */
 function blankFor(x: { category: string; url: string; memo: string }, folder: number, had: Had[]): Had | undefined {
   const mine = wordsOf(x.memo)
   const ranked = had
-    .filter(r => !r.password_enc && !(x.url && r.url && host(x.url) !== host(r.url)))
+    .filter(r => !r.password_enc && !(x.url && r.url && site(x.url) !== site(r.url)))
     .map(r => {
       const same = [...wordsOf(r.memo)].filter(w => [...mine].some(v => v.includes(w) || w.includes(v)) || host(x.url).includes(w)).length
-      return { r, score: (x.url && r.url ? 6 : x.url || r.url ? -1 : 0) + same * 2 + (r.category === x.category ? 1 : 0) + (r.client_id === folder ? 1 : 0) }
+      return { r, score: (x.url && r.url ? (host(x.url) === host(r.url) ? 6 : 1) : x.url || r.url ? -1 : 0) + same * 2 + (r.category === x.category ? 1 : 0) + (r.client_id === folder ? 1 : 0) }
     })
     .sort((a, b) => b.score - a.score)
   return ranked.length > 1 && ranked[0].score === ranked[1].score ? undefined : ranked[0]?.r
