@@ -51,7 +51,7 @@ enum AdminPush {
         req.timeoutInterval = 15
         req.httpShouldHandleCookies = false
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let cookie = await AdminSession.cookie() { req.setValue("jl_admin=\(cookie.value)", forHTTPHeaderField: "Cookie") }
+        if let cookie = await AdminToken.read() { req.setValue("jl_admin=\(cookie)", forHTTPHeaderField: "Cookie") }
         #if DEBUG
         let env = "sandbox"
         #else

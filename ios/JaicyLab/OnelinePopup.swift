@@ -1,5 +1,6 @@
 import UIKit
 
+/// iOS 26부터는 시스템 알림창·고르기 창(애플 리퀴드 글래스)으로 뜬다(사장 261229 "흉내 말고 네이티브로"). 아래 카드는 iOS 25 이하에서만 쓴다.
 /// 앱의 모든 팝업(확인창·알림·입력창·고르기 목록)과 토스트는 이 두 타입으로만 띄운다.
 /// 팝업 = 원라인 네이티브 카드 팝업(onelineCard, NativeSheet.swift) 그대로:
 ///   바깥 살짝 어둡게(검정 28% · 다크 45%) · 가운데 유리 판(iOS 26 Liquid Glass + 흰 10%, 그 전 = 얇은 흐림) r34 · 너비 = 화면 −24(최대 416)
@@ -54,7 +55,7 @@ enum OLPopup {
 
     /// 제목·설명·단추(둘까지는 가로 나란히 · cancel 은 왼쪽, 셋부터는 세로)
     static func show(_ title: String, message: String? = nil, buttons: [Button], from vc: UIViewController? = nil) {
-        present(OLCardController(spec: .init(title: title, message: message, buttons: buttons)), from: vc)
+        open(.init(title: title, message: message, buttons: buttons), from: vc)
     }
 
     /// 단추 하나짜리 알림
@@ -80,14 +81,43 @@ enum OLPopup {
         ])
         spec.fields = fields
         spec.onSubmit = onSubmit
-        present(OLCardController(spec: spec), from: vc)
+        open(spec, from: vc)
     }
 
     /// 고르기 목록 — 카드 안 줄 목록(아이콘 + 글) + 아래 취소
     static func menu(_ title: String?, message: String? = nil, items: [MenuItem], cancel: String = "취소", from vc: UIViewController? = nil) {
         var spec = OLCardController.Spec(title: title, message: message, buttons: [Button(cancel, role: .cancel)])
         spec.items = items
-        present(OLCardController(spec: spec), from: vc)
+        open(spec, from: vc)
+    }
+
+    private static func open(_ spec: OLCardController.Spec, from vc: UIViewController?) {
+        if #available(iOS 26.0, *) { present(system(spec), from: vc) } else { present(OLCardController(spec: spec), from: vc) }
+    }
+
+    private static func system(_ spec: OLCardController.Spec) -> UIAlertController {
+        let sheet = UIAlertController(title: spec.title, message: spec.message, preferredStyle: spec.items.isEmpty ? .alert : .actionSheet)
+        for f in spec.fields {
+            sheet.addTextField { t in
+                t.placeholder = f.placeholder
+                t.text = f.text
+                t.isSecureTextEntry = f.secure
+                t.keyboardType = f.keyboard
+                t.textContentType = f.contentType
+                t.clearButtonMode = .whileEditing
+            }
+        }
+        for item in spec.items {
+            sheet.addAction(UIAlertAction(title: item.title, style: item.destructive ? .destructive : .default) { _ in item.action() })
+        }
+        for b in spec.buttons {
+            let action = UIAlertAction(title: b.title, style: b.role == .cancel ? .cancel : b.role == .destructive ? .destructive : .default) { [weak sheet] _ in
+                if b.role != .cancel, let submit = spec.onSubmit { submit(sheet?.textFields?.map { $0.text ?? "" } ?? []) } else { b.action?() }
+            }
+            sheet.addAction(action)
+            if b.role == .primary { sheet.preferredAction = action }
+        }
+        return sheet
     }
 
     static func present(_ controller: UIViewController, from vc: UIViewController?) {
@@ -96,8 +126,9 @@ enum OLPopup {
         while let next = host?.presentedViewController, !next.isBeingDismissed { host = next }
         guard let host else { return }
         if let pop = controller.popoverPresentationController {
+            // 누른 단추·줄에서 펼친다(모르면 화면 아래 가운데)
             pop.sourceView = host.view
-            pop.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.maxY - 40, width: 1, height: 1)
+            pop.sourceRect = OLTouchSpy.source(in: host.view) ?? CGRect(x: host.view.bounds.midX, y: host.view.bounds.maxY - 40, width: 1, height: 1)
         }
         // 팝업 밝기 = 띄운 화면 밝기(창은 고객 화면 때문에 다크 고정 — 라이트 어드민·로그인 위에서 검은 팝업이 뜨던 것)
         if controller.overrideUserInterfaceStyle == .unspecified {
@@ -119,6 +150,35 @@ enum OLPopup {
         let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
         return scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first
     }
+}
+
+/// 마지막에 손댄 자리만 적어 둔다(누르기를 가로채지 않는다) — 시스템 메뉴가 누른 곳에서 펼쳐지게
+final class OLTouchSpy: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    private static weak var target: UIView?
+
+    static func attach(to window: UIWindow?) {
+        guard let window, !(window.gestureRecognizers ?? []).contains(where: { $0 is OLTouchSpy }) else { return }
+        let spy = OLTouchSpy()
+        spy.cancelsTouchesInView = false
+        spy.delaysTouchesEnded = false
+        spy.delegate = spy
+        window.addGestureRecognizer(spy)
+    }
+
+    static func source(in view: UIView) -> CGRect? {
+        guard let target, target.window != nil, target.window === view.window else { return nil }
+        let rect = target.convert(target.bounds, to: view).intersection(view.bounds)
+        return rect.isEmpty ? nil : rect
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        var v = touches.first?.view
+        while let now = v, !(now is UIControl), !(now is UITableViewCell), !(now is UICollectionViewCell) { v = now.superview }
+        Self.target = v ?? touches.first?.view
+        state = .failed
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 
 // MARK: - 강조색(어드민 테마가 바꿔 끼운다 — 없으면 원라인 파랑)

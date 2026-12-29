@@ -13,7 +13,68 @@ enum AppMode {
     }
 }
 
-/// 웹뷰의 팀 어드민 로그인(jl_admin 쿠키)을 네이티브 화면에서도 쓴다.
+/// 팀 로그인 표(서버의 jl_admin 값) — 이 기기 키체인에만, 서버 주소마다 하나.
+/// 예전에는 웹뷰 쿠키함에 뒀는데, 그러면 앱을 켤 때마다 WebKit 이 뜨기를 기다려 첫 화면이 늦었다.
+@MainActor
+enum AdminToken {
+    private static let service = "com.jaicylab.app.admin-session"
+    private static let movedKey = "JaicyLabAdminTokenMoved"
+    private static var cached: String?
+    private static var moving: Task<Void, Never>?
+
+    private static var host: String { Site.origin.host?.lowercased() ?? "" }
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: host]
+    }
+
+    static func read() async -> String? {
+        if !UserDefaults.standard.bool(forKey: movedKey) {
+            let task = moving ?? Task { await move() }   // 여럿이 한꺼번에 물어도 한 번만
+            moving = task
+            await task.value
+        }
+        if let cached { return cached }
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        cached = String(data: data, encoding: .utf8)
+        return cached
+    }
+
+    @discardableResult
+    static func save(_ value: String) -> Bool {
+        SecItemDelete(query as CFDictionary)
+        var q = query
+        q[kSecValueData as String] = Data(value.utf8)
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        cached = value
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func delete() {
+        cached = nil
+        SecItemDelete(query as CFDictionary)
+    }
+
+    /// 처음 한 번 — 웹뷰 쿠키함의 로그인을 옮기고 거기서는 지운다. 지웠다 다시 깐 앱이면 앞에 남은 표도 여기서 버린다.
+    /// 키체인에 못 넣었으면 쿠키를 그대로 두고 다음에 다시 옮긴다(로그인이 사라지지 않게).
+    private static func move() async {
+        delete()
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        let old = await store.allCookies().filter { $0.name == "jl_admin" || $0.name == "jl_member" }
+        let mine = old.first { c in
+            let domain = c.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return c.name == "jl_admin" && (host == domain || host.hasSuffix("." + domain))
+        }
+        if let mine, !save(mine.value) { return }
+        for c in old { await store.deleteCookie(c) }
+        UserDefaults.standard.set(true, forKey: movedKey)
+    }
+}
+
+/// 팀 어드민 로그인.
 enum AdminSession {
     struct Me: Decodable {
         let name: String
@@ -21,24 +82,14 @@ enum AdminSession {
         let avatarUrl: String?
     }
 
-    @MainActor
-    static func cookie() async -> HTTPCookie? {
-        let host = Site.origin.host?.lowercased() ?? ""
-        let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
-        return cookies.first { c in
-            let domain = c.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-            return c.name == "jl_admin" && (host == domain || host.hasSuffix("." + domain))
-        }
-    }
-
-    /// 로그인한 팀원 정보. 쿠키가 없거나 풀렸으면 401.
+    /// 로그인한 팀원 정보. 로그인 표가 없거나 풀렸으면 401.
     @MainActor
     static func me() async throws -> Me {
-        guard let cookie = await cookie() else { throw APIError.http(401, nil) }
+        guard let token = await AdminToken.read() else { throw APIError.http(401, nil) }
         var req = URLRequest(url: Site.url("/api/admin/me", localized: false))
         req.timeoutInterval = 15
         req.httpShouldHandleCookies = false
-        req.setValue("jl_admin=\(cookie.value)", forHTTPHeaderField: "Cookie")
+        req.setValue("jl_admin=\(token)", forHTTPHeaderField: "Cookie")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         let data: Data
         let response: URLResponse
@@ -52,9 +103,6 @@ enum AdminSession {
         return try JSONDecoder().decode(Me.self, from: data)
     }
 
-    /// 네이티브 로그인: 비밀번호를 서버(/api/admin/login)에 보내고, 받은 jl_admin 쿠키를
-    /// 웹뷰 쿠키 저장소에 넣는다(어드민 웹 화면이 그대로 로그인된다). 돌려주는 값 = 팀원 이름.
-    @MainActor
     /// 승인 대기(가입 신청만 됐거나, 처음 소셜 로그인으로 신청이 만들어짐) — 화면은 안내 팝업으로 보여 준다
     struct PendingApproval: LocalizedError {
         let message: String
@@ -96,7 +144,7 @@ enum AdminSession {
         guard (200..<300).contains(code) else { throw APIError.http(code, (try? JSONDecoder().decode(Body.self, from: data))?.error) }
     }
 
-    /// 로그인 응답 공통 — { name } + Set-Cookie(jl_admin) 를 웹뷰 쿠키 저장소로 옮긴다
+    /// 로그인 응답 공통 — { name } + Set-Cookie(jl_admin) 값을 키체인에 넣는다
     @MainActor
     private static func postForSession(_ path: String, json: [String: Any], bearer: String?) async throws -> String {
         let url = Site.url(path, localized: false)
@@ -129,19 +177,17 @@ enum AdminSession {
         guard let cookie = HTTPCookie.cookies(withResponseHeaderFields: headers, for: url).first(where: { $0.name == "jl_admin" }) else {
             throw APIError.http(code, "로그인 정보를 받지 못했어요. 다시 시도해 주세요.")
         }
-        await WKWebsiteDataStore.default().httpCookieStore.setCookie(cookie)
+        _ = await AdminToken.read()   // 예전 쿠키를 옮기는 일이 아직이면 먼저 끝낸다(나중에 새 표를 덮지 않게)
+        guard AdminToken.save(cookie.value) else { throw APIError.http(code, "로그인 정보를 저장하지 못했어요. 다시 시도해 주세요.") }
         return name
     }
 
-    /// 앱의 어드민 로그인 쿠키를 지운다(서명 쿠키라 지우면 끝).
+    /// 이 기기의 로그인 표를 지운다(서명 값이라 지우면 끝).
     @MainActor
     static func signOut() async {
-        await MainActor.run { AdmWork.forget() }
+        AdmWork.forget()
         await AdminPush.didLogout()
-        let store = WKWebsiteDataStore.default().httpCookieStore
-        for c in await store.allCookies() where c.name == "jl_admin" {
-            await store.deleteCookie(c)
-        }
+        AdminToken.delete()
     }
 }
 

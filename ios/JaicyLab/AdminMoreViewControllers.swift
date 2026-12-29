@@ -346,15 +346,14 @@ final class AdminProjectDetailViewController: AdmTableController, UITextFieldDel
             let cell = field()
             cell.setup("클라이언트", kind: .button)
             let id = form["client_id"] as? Int ?? 0
-            cell.valueButton.setTitle(clients.first { $0.id == id }?.name ?? "없음", for: .normal)
+            cell.choose(clients.first { $0.id == id }?.name ?? "없음")
             cell.valueButton.addAction(UIAction { [weak self] _ in self?.chooseClient() }, for: .touchUpInside)
             return cell
         case .status:
             let cell = field()
             cell.setup("상태", kind: .button)
             let chip = AdmProject.chip(str("status"))
-            cell.valueButton.setTitle(chip.0, for: .normal)
-            cell.valueButton.setTitleColor(chip.1.text, for: .normal)
+            cell.choose(chip.0, ink: chip.1.text)
             cell.valueButton.addAction(UIAction { [weak self] _ in self?.chooseStatus() }, for: .touchUpInside)
             return cell
         case .progress:
@@ -399,7 +398,7 @@ final class AdminProjectDetailViewController: AdmTableController, UITextFieldDel
             let current = str(key)
             if current.isEmpty {
                 cell.setup(isStart ? "시작일" : "마감일", kind: .button)
-                cell.valueButton.setTitle("정하기", for: .normal)
+                cell.choose("정하기")
                 cell.valueButton.addAction(UIAction { [weak self] _ in
                     self?.edit(key, AdmTheme.todayISO())
                     self?.tableView.reloadRows(at: [indexPath], with: .none)
@@ -458,7 +457,7 @@ final class AdminProjectDetailViewController: AdmTableController, UITextFieldDel
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             admRun(nil, { try await AdmAPI.call("POST", "tasks/\(id)/toggle") }, then: { [weak self] in self?.refresh(silent: true) })
         case .addTask:
-            OLPopup.prompt("할 일 추가", message: "마감일은 선택이에요.", fields: [
+            OLPopup.prompt("할 일 추가", fields: [
                 OLPopup.Field("할 일"),
                 OLPopup.Field("마감일 (예: \(AdmTheme.todayISO()))", keyboard: .numbersAndPunctuation),
             ], confirm: "추가", cancel: "취소", from: self, onCancel: nil) { [weak self] values in
@@ -618,15 +617,6 @@ final class AdminSettingsViewController: AdmTableController {
         }
     }
 
-    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        switch sections[section] {
-        case .members: return canApprove || members.isEmpty ? "앱·웹에서 가입 신청한 팀원을 승인하면 팀 어드민에 들어올 수 있어요." : "승인은 대표 계정만 할 수 있어요."
-        case .statuses: return "‘완료’로 표시한 상태를 고르면 그날 지나 지난 완료로 옮겨져요."
-        case .accountCategories: return "지우면 그 종류의 계정은 ‘기타’로 옮겨져요."
-        default: return nil
-        }
-    }
-
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         switch sections[indexPath.section] {
         case .profile:
@@ -726,7 +716,7 @@ final class AdminSettingsViewController: AdmTableController {
     }
 
     private func changePosition() {
-        OLPopup.prompt("직책", message: "비우면 지워져요.", fields: [OLPopup.Field("예: 디자이너", text: profile["position"].text)], confirm: "저장", cancel: "취소", from: self, onCancel: nil) { [weak self] values in
+        OLPopup.prompt("직책", fields: [OLPopup.Field("예: 디자이너", text: profile["position"].text)], confirm: "저장", cancel: "취소", from: self, onCancel: nil) { [weak self] values in
             let position = values.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             self?.admRun("저장했어요", { try await AdmAPI.call("PATCH", "settings/profile", body: ["position": position]) }, then: { self?.refresh(silent: true) })
         }
@@ -762,7 +752,7 @@ final class AdminSettingsViewController: AdmTableController {
     // MARK: 일정 카테고리 · 타임라인 상태 · 계정 종류
 
     private func chooseColor(_ title: String, then: @escaping (String) -> Void) {
-        OLPopup.menu(title, message: "색을 골라 주세요.", items: AdmTheme.colorChoices.map { c in OLPopup.MenuItem(c.label) { then(c.key) } }, cancel: "취소", from: self)
+        OLPopup.menu(title, items: AdmTheme.colorChoices.map { c in OLPopup.MenuItem(c.label) { then(c.key) } }, cancel: "취소", from: self)
     }
 
     private func send(_ method: String, _ path: String, _ body: [String: Any]? = nil, done: String? = nil) {

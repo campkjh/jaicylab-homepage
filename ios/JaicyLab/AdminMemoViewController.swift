@@ -94,47 +94,18 @@ enum AdmMemoStyle {
     static let yellow = UIColor(admHex: 0xF2B705)
     static let thumb = AdmTheme.dyn(0x172038, 0xFFFFFF)
 
-    /// 유리 알약 판(검색·도구)
-    static func glassView() -> UIVisualEffectView {
-        let v: UIVisualEffectView
-        if #available(iOS 26.0, *) {
-            let g = UIGlassEffect()
-            g.isInteractive = true
-            v = UIVisualEffectView(effect: g)
-            v.cornerConfiguration = .capsule()
-        } else {
-            v = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
-            v.layer.cornerRadius = 24
-            v.layer.cornerCurve = .continuous
-            v.clipsToBounds = true
-        }
-        return v
-    }
-
     /// 유리 동그라미 단추(새 메모·휴지통)
     static func circleButton(_ icon: String, label: String, action: @escaping () -> Void) -> UIButton {
-        var c: UIButton.Configuration
-        if #available(iOS 26.0, *) { c = .glass() } else {
-            c = .filled()
-            c.baseBackgroundColor = AdmTheme.dyn(0x1E2740, 0xFFFFFF, darkAlpha: 0.92, lightAlpha: 0.94)
-        }
-        c.cornerStyle = .capsule
-        c.image = AdmTheme.icon(icon)
-        c.baseForegroundColor = AdmTheme.ink
-        c.contentInsets = .zero
-        let b = UIButton(configuration: c)
+        let b = UIButton(configuration: AdmGlass.config(icon: AdmTheme.icon(icon), side: 0))
         b.accessibilityLabel = label
         b.addAction(UIAction { _ in action() }, for: .touchUpInside)
         return b
     }
 
-    /// 머리 노란 ✓(끝내기)
+    /// 머리 ✓(끝내기)
     static func doneItem(target: Any, action: Selector) -> UIBarButtonItem {
         let item = UIBarButtonItem(image: AdmTheme.icon("AdmCheck"), style: .plain, target: target, action: action)
-        if #available(iOS 26.0, *) {
-            item.style = .prominent
-        }
-        item.tintColor = yellow
+        item.tintColor = AdmTheme.ink
         item.accessibilityLabel = "완료"
         return item
     }
@@ -151,7 +122,7 @@ final class AdminMemoViewController: UIViewController, Reselectable, UICollectio
     private var picked = Set<Int>()
 
     private var collection: UICollectionView!
-    private let searchPill = AdmMemoStyle.glassView()
+    private let searchPill = AdmGlass.panel(radius: AdmMetric.inputR)
     private let searchField = UITextField()
     private var composeButton: UIButton!
     private var trashButton: UIButton!
@@ -740,7 +711,7 @@ final class AdminMemoEditorViewController: UIViewController, UITextViewDelegate 
     var onChange: (() -> Void)?
     private var memo: AdmMemo?
     private let textView = UITextView()
-    private let tools = AdmMemoStyle.glassView()
+    private let tools = AdmGlass.panel(fallback: 24)
     private var composeButton: UIButton!
     private var debounce: Timer?
     private var saving = false

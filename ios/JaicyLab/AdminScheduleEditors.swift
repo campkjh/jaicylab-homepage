@@ -117,18 +117,15 @@ final class AdminMealComposer: UIViewController, UITextViewDelegate, UITextField
         navigationItem.compactAppearance = appearance
         navigationItem.leftBarButtonItem = cancelItem
         navigationItem.rightBarButtonItem = doneItem
-        if #available(iOS 26.0, *) { doneItem.style = .prominent }
-        doneItem.tintColor = AdmThemes.solid
+        doneItem.tintColor = AdmTheme.ink
         cancelItem.tintColor = AdmTheme.ink
         keyboardItem.tintColor = AdmTheme.ink
         keyboardItem.accessibilityLabel = "키보드 내리기"
 
-        var c = UIButton.Configuration.plain()
-        c.image = UIImage(systemName: "arrowtriangle.down.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold))
+        var c = AdmGlass.config(icon: AdmGlass.symbol("chevron.down", 12, .semibold))
         c.imagePlacement = .trailing
-        c.imagePadding = 7
-        c.baseForegroundColor = AdmTheme.ink
-        c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8)
+        c.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 14)
+        c.titleTextAttributesTransformer = nil   // 글마다 크기가 다르다(refreshMeta)
         titleButton.configuration = c
         titleButton.showsMenuAsPrimaryAction = true
         titleButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.slotMenu() ?? []) }])
@@ -175,12 +172,7 @@ final class AdminMealComposer: UIViewController, UITextViewDelegate, UITextField
         let divider = UIView()
         divider.backgroundColor = AdmTheme.line
 
-        var c = UIButton.Configuration.plain()
-        c.image = UIImage(systemName: "calendar", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium))
-        c.imagePadding = 6
-        c.baseForegroundColor = AdmTheme.inkSoft
-        c.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 4)
-        dateButton.configuration = c
+        dateButton.configuration = AdmGlass.config(icon: AdmGlass.symbol("calendar"), font: .systemFont(ofSize: 15, weight: .medium), ink: AdmTheme.inkSoft)
         dateButton.addAction(UIAction { [weak self] _ in self?.pickDate() }, for: .touchUpInside)
 
         // 칼로리 = 줄 안에서 바로 적는 숫자 칸(불꽃 · 숫자 · kcal)
@@ -210,9 +202,12 @@ final class AdminMealComposer: UIViewController, UITextViewDelegate, UITextField
         kcal.setCustomSpacing(3, after: kcalField)
         kcal.alignment = .center
         kcal.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(focusKcal)))
-        let meta = UIStackView(arrangedSubviews: [dateButton, kcal, UIView()])
+        let kcalBox = AdmGlass.panel(fallback: 22)   // 옆 날짜 단추와 같은 알약
+        kcalBox.contentView.admPin(kcal, UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14))
+        let meta = UIStackView(arrangedSubviews: [dateButton, kcalBox, UIView()])
+        [dateButton, kcalBox].forEach { $0.heightAnchor.constraint(equalToConstant: AdmMetric.inputH).isActive = true }
         meta.axis = .horizontal
-        meta.spacing = 16
+        meta.spacing = 8
         meta.alignment = .center
 
         note.font = .systemFont(ofSize: 12, weight: .medium)
@@ -261,16 +256,7 @@ final class AdminMealComposer: UIViewController, UITextViewDelegate, UITextField
         photoSpinner.color = .white
         photoSpinner.hidesWhenStopped = true
 
-        var x: UIButton.Configuration
-        if #available(iOS 26.0, *) { x = .glass() } else {
-            x = .filled()
-            x.baseBackgroundColor = UIColor.black.withAlphaComponent(0.45)
-        }
-        x.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .bold))
-        x.baseForegroundColor = .white
-        x.cornerStyle = .capsule
-        x.contentInsets = .zero
-        photoRemove.configuration = x
+        photoRemove.configuration = AdmGlass.config(icon: AdmGlass.symbol("xmark", 12, .bold), side: 0)
         photoRemove.accessibilityLabel = "사진 빼기"
         photoRemove.addAction(UIAction { [weak self] _ in self?.removePhoto() }, for: .touchUpInside)
 
@@ -322,7 +308,7 @@ final class AdminMealComposer: UIViewController, UITextViewDelegate, UITextField
         hairline.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(hairline)
 
-        let group = Self.glassGroup()
+        let group = AdmGlass.panel()
         group.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(group)
         let tools = UIStackView(arrangedSubviews: [photoButton, moreButton])
@@ -345,16 +331,7 @@ final class AdminMealComposer: UIViewController, UITextViewDelegate, UITextField
         moreButton.showsMenuAsPrimaryAction = true
         moreButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.moreMenu() ?? []) }])
 
-        var s: UIButton.Configuration
-        if #available(iOS 26.0, *) { s = .glass() } else {
-            s = .filled()
-            s.baseBackgroundColor = AdmTheme.fill
-        }
-        s.cornerStyle = .capsule
-        s.baseForegroundColor = AdmTheme.inkSoft
-        s.attributedTitle = AttributedString("저장", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 16, weight: .semibold)]))
-        s.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18)
-        saveButton.configuration = s
+        saveButton.configuration = AdmGlass.config("저장", font: .systemFont(ofSize: 16, weight: .semibold), side: 18)
         saveButton.translatesAutoresizingMaskIntoConstraints = false
         saveButton.addAction(UIAction { [weak self] _ in self?.save(close: false) }, for: .touchUpInside)
         bar.addSubview(saveButton)
@@ -376,22 +353,6 @@ final class AdminMealComposer: UIViewController, UITextViewDelegate, UITextField
         ])
     }
 
-    private static func glassGroup() -> UIVisualEffectView {
-        let v: UIVisualEffectView
-        if #available(iOS 26.0, *) {
-            let g = UIGlassEffect()
-            g.isInteractive = true
-            v = UIVisualEffectView(effect: g)
-            v.cornerConfiguration = .capsule()
-        } else {
-            v = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
-            v.layer.cornerRadius = 22
-            v.layer.cornerCurve = .continuous
-            v.clipsToBounds = true
-        }
-        return v
-    }
-
     // MARK: 머리 줄·상태
 
     private func refreshMeta() {
@@ -401,11 +362,9 @@ final class AdminMealComposer: UIViewController, UITextViewDelegate, UITextField
         titleButton.configuration?.attributedTitle = title
         titleButton.accessibilityLabel = "때 \(AdmMealSlot.label(meal.slot))"
 
-        dateButton.configuration?.attributedTitle = AttributedString(AdmTheme.dayLabel(meal.date), attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .medium)]))
+        dateButton.configuration?.title = AdmTheme.dayLabel(meal.date)
 
-        if mealId == nil {
-            note.text = "올리면 팀원들에게 '새 식단' 알림이 가요."
-        } else if let by = meal.createdBy {
+        if mealId != nil, let by = meal.createdBy {
             note.text = "올린 사람 · \(by)"
         } else {
             note.text = nil
@@ -726,7 +685,7 @@ final class AdminTimelinesViewController: AdmTableController {
     private func done() { refresh(silent: true) }
 
     private func newTimeline() {
-        OLPopup.prompt("타임라인 추가", message: "할 일을 적으면 내 담당으로 들어가요.", fields: [OLPopup.Field("할 일")], confirm: "추가", cancel: "취소", from: self, onCancel: nil) { [weak self] values in
+        OLPopup.prompt("타임라인 추가", fields: [OLPopup.Field("할 일")], confirm: "추가", cancel: "취소", from: self, onCancel: nil) { [weak self] values in
             let title = values.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !title.isEmpty else { return }
             var body: [String: Any] = ["title": title]
@@ -785,10 +744,6 @@ final class AdminTimelinesViewController: AdmTableController {
     override func numberOfSections(in tableView: UITableView) -> Int { 2 }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { section == 0 ? timelines.count + 1 : 1 }
-
-    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        section == 0 ? "누르면 상태·담당자를 바꿔요 · 왼쪽으로 밀면 완료" : nil
-    }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if indexPath.section == 1 {

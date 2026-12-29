@@ -383,18 +383,13 @@ final class AdminLookSheet: UIViewController {
     }
 
     private func buildFontGrid() {
-        let note = UILabel()
-        note.text = "어드민 화면 글꼴을 골라 보세요."
-        note.font = .systemFont(ofSize: 14, weight: .regular)
-        note.textColor = AdmTheme.inkMuted
-        note.textAlignment = .center
         let cells: [UIView] = AdmFonts.all.map { font in
             let card = LookFontCard(font: font)
             card.addAction(UIAction { [weak self] _ in self?.pick(font: font) }, for: .touchUpInside)
             fontCards[font.id] = card
             return card
         }
-        grid(in: fontScroll, columns: 2, spacing: 14, top: note, cells: cells)
+        grid(in: fontScroll, columns: 2, spacing: 14, top: nil, cells: cells)
     }
 
     private func switchTab(_ next: Pane, animated: Bool = true) {
@@ -432,14 +427,7 @@ final class AdminLookSheet: UIViewController {
         let accent = UIColor(admHex: draftTheme.accent)
         themeCards.forEach { $0.value.setOn($0.key == draftTheme.id) }
         fontCards.forEach { $0.value.setOn($0.key == draftFont.id, accent: accent) }
-        var c: UIButton.Configuration
-        if #available(iOS 26.0, *) { c = .prominentGlass() } else { c = .filled() }
-        c.cornerStyle = .fixed
-        c.background.cornerRadius = AdmMetric.buttonR
-        c.baseBackgroundColor = changed ? accent : accent.withAlphaComponent(0.45)
-        c.baseForegroundColor = .white
-        c.attributedTitle = AttributedString("적용", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]))
-        applyButton.configuration = c
+        applyButton.configuration = AdmGlass.config("적용", font: .systemFont(ofSize: 17, weight: .semibold), ink: changed ? AdmTheme.ink : AdmTheme.inkMuted)
         applyButton.isUserInteractionEnabled = changed
         applyButton.accessibilityTraits = changed ? .button : [.button, .notEnabled]
     }

@@ -7,7 +7,7 @@ import UIKit
 /// 아이디·비밀번호 둥근 칸(초점 파란 2px 테두리·테두리를 끊고 올라앉는 라벨·눈 단추) · 파란 그라데이션 로그인 단추 ·
 /// 보조 한 줄 [생체 로그인 | Apple | 카카오](원라인 .ol-login__alt) · "계정이 없으신가요? 회원가입" · 맨 아래 개인정보·문의.
 /// 아이디 로그인 = 팀원 계정(승인돼야 통과) 또는 기존 팀 계정(아이디 = 이름). Apple·카카오 = 고객 로그인 → 팀원 연결(처음이면 승인 대기 신청).
-/// 성공하면 jl_admin 쿠키를 웹뷰 저장소에 넣고 "환영합니다 ○○님" 뒤 어드민 탭바로 바꾼다.
+/// 성공하면 로그인 표를 키체인에 넣고 "환영합니다 ○○님" 뒤 어드민 탭바로 바꾼다.
 final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIGestureRecognizerDelegate {
     // 원라인 로그인 색(토스 회색 계열)
     enum Palette {
@@ -21,7 +21,6 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         static let weak = UIColor(rgb: 0xF2F4F6)
         static let weakText = UIColor(rgb: 0x4E5968)
         static let heroBack = UIColor(rgb: 0xEBEBEE)
-        static let ring = UIColor(red: 0, green: 27 / 255, blue: 55 / 255, alpha: 0.1)
         static let logo = UIColor(rgb: 0x202632)
         static let kakao = UIColor(rgb: 0xFEE500)
     }
@@ -123,26 +122,16 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         submit.addTarget(self, action: #selector(submitTapped), for: .touchUpInside)
 
         // 보조 한 줄: [생체 로그인(약한 단추 · 남는 폭)] [Apple] [카카오]
-        var bio = UIButton.Configuration.filled()
-        bio.baseBackgroundColor = Palette.weak
-        bio.baseForegroundColor = Palette.weakText
-        bio.image = UIImage(systemName: BiometricLogin.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
-        bio.imagePadding = 8
-        bio.attributedTitle = AttributedString("생체 로그인", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 17, weight: OLFont.w560), .kern: -0.19]))
-        bio.cornerStyle = .fixed
-        bio.background.cornerRadius = 17
-        bioButton.configuration = bio
+        bioButton.configuration = AdmGlass.config("생체 로그인", icon: AdmGlass.symbol(BiometricLogin.symbol, 18), font: .systemFont(ofSize: 17, weight: OLFont.w560), ink: Palette.weakText, radius: AdmMetric.inputR)
         bioButton.accessibilityLabel = "\(BiometricLogin.name)로 로그인"
         bioButton.addTarget(self, action: #selector(bioTapped), for: .touchUpInside)
 
         // Apple·카카오 아이콘 = 생체 로그인과 같은 회색(weakText, 사장 261209)
-        appleButton.configuration = Self.squareConfig(background: Palette.weak, foreground: Palette.weakText,
-                                                      image: UIImage(systemName: "apple.logo", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)))
+        appleButton.configuration = AdmGlass.config(icon: AdmGlass.symbol("apple.logo", 20), ink: Palette.weakText, radius: AdmMetric.inputR, side: 0)
         appleButton.accessibilityLabel = "Apple로 로그인"
         appleButton.addTarget(self, action: #selector(appleTapped), for: .touchUpInside)
         // 카카오 = 흑백아이콘 말풍선(사장 지정 261209, '문의하기'와 같은 그림)
-        kakaoButton.configuration = Self.squareConfig(background: Palette.weak, foreground: Palette.weakText,
-                                                      image: UIImage(named: "LoginChat")?.withRenderingMode(.alwaysTemplate).resized(to: 22))
+        kakaoButton.configuration = AdmGlass.config(icon: UIImage(named: "LoginChat")?.withRenderingMode(.alwaysTemplate).resized(to: 22), ink: Palette.weakText, radius: AdmMetric.inputR, side: 0)
         kakaoButton.accessibilityLabel = "카카오로 로그인"
         kakaoButton.addTarget(self, action: #selector(kakaoTapped), for: .touchUpInside)
 
@@ -262,17 +251,6 @@ final class AdminLoginViewController: UIViewController, UITextFieldDelegate, UIG
         bioButton.isHidden = false
         squareWidths.forEach { $0.isActive = true }
         altRow.distribution = .fill
-    }
-
-    private static func squareConfig(background: UIColor, foreground: UIColor, image: UIImage?) -> UIButton.Configuration {
-        var c = UIButton.Configuration.filled()
-        c.baseBackgroundColor = background
-        c.baseForegroundColor = foreground
-        c.image = image
-        c.cornerStyle = .fixed
-        c.background.cornerRadius = 17
-        c.contentInsets = .zero
-        return c
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -740,28 +718,20 @@ private final class PlayerView: UIView {
 
 // MARK: - 원라인 입력칸
 
-/// 흰 바탕 · 모서리 17 · 1px 옅은 테두리, 초점이면 파란 2px. 값이 있거나 초점이면 테두리를 끊고 라벨이 올라앉는다.
-/// 테두리는 CALayer.border 대신 맨 아래 CAShapeLayer 로 그린다 — layer.border 는 하위 뷰 위에 그려져 라벨을 가로질렀다.
+/// 시스템 유리 칸 · 높이 52 · 모서리 14. 값이 있거나 초점이면 라벨이 칸 안 위쪽에 앉고 글이 아래로 내려간다.
 final class OLField: UIView {
     let textField = UITextField()
-    private let ring = CAShapeLayer()
-    private let label = OLFloatLabel()
+    private let label = UILabel()
     private let eye = UIButton(type: .system)
     private let secure: Bool
     private var editingNow = false
-    private var ringWidth: CGFloat = 1
+
+    private var hint: NSAttributedString?
 
     init(label text: String, placeholder: String, secure: Bool) {
         self.secure = secure
         super.init(frame: .zero)
-        backgroundColor = .white
-        // 입력칸 = 로그인 단추와 같은 높이 52 · 모서리 16(사장 261209)
-        layer.cornerRadius = 16
-        layer.cornerCurve = .continuous
-        ring.fillColor = UIColor.clear.cgColor
-        ring.strokeColor = AdminLoginViewController.Palette.ring.cgColor
-        ring.lineWidth = 1
-        layer.addSublayer(ring)
+        admPin(AdmGlass.panel(radius: AdmMetric.inputR))
 
         textField.font = .systemFont(ofSize: 17)
         textField.textColor = AdminLoginViewController.Palette.ink
@@ -772,9 +742,10 @@ final class OLField: UIView {
         textField.autocorrectionType = .no
         textField.spellCheckingType = .no
         textField.keyboardAppearance = .light
-        textField.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [
+        hint = NSAttributedString(string: placeholder, attributes: [
             .foregroundColor: AdminLoginViewController.Palette.placeholder, .kern: -0.19,
         ])
+        textField.attributedPlaceholder = hint
         textField.addTarget(self, action: #selector(began), for: .editingDidBegin)
         textField.addTarget(self, action: #selector(ended), for: .editingDidEnd)
         textField.addTarget(self, action: #selector(changed), for: .editingChanged)
@@ -782,11 +753,8 @@ final class OLField: UIView {
         label.text = text
         label.font = .systemFont(ofSize: 12, weight: OLFont.w470)
         label.textColor = AdminLoginViewController.Palette.gray
-        label.backgroundColor = .white
-        label.layer.cornerRadius = 4
-        label.clipsToBounds = true
         label.alpha = 0
-        label.transform = CGAffineTransform(translationX: 0, y: 6)
+        label.transform = CGAffineTransform(translationX: 0, y: 8)
 
         eye.tintColor = AdminLoginViewController.Palette.faint
         eye.setImage(UIImage(named: "LoginEye"), for: .normal)
@@ -808,27 +776,14 @@ final class OLField: UIView {
             eye.centerYAnchor.constraint(equalTo: centerYAnchor),
             eye.widthAnchor.constraint(equalToConstant: 40),
             eye.heightAnchor.constraint(equalToConstant: 40),
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            label.centerYAnchor.constraint(equalTo: topAnchor),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            label.topAnchor.constraint(equalTo: topAnchor, constant: 7),
         ])
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(focus)))
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ring.frame = bounds
-        ring.path = ringPath(width: ringWidth)
-        CATransaction.commit()
-    }
-
-    private func ringPath(width: CGFloat) -> CGPath {
-        UIBezierPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2), cornerRadius: 16 - width / 2).cgPath
-    }
 
     @objc private func focus() { textField.becomeFirstResponder() }
     @objc private func began() { editingNow = true; refresh() }
@@ -847,131 +802,34 @@ final class OLField: UIView {
 
     func refresh() {
         let up = editingNow || !(textField.text ?? "").isEmpty
-        let color = (editingNow ? AdminLoginViewController.Palette.blue : AdminLoginViewController.Palette.ring).cgColor
-        let width: CGFloat = editingNow ? 2 : 1
-        let path = ringPath(width: width)
-        let anim = CAAnimationGroup()
-        let c = CABasicAnimation(keyPath: "strokeColor"); c.fromValue = ring.strokeColor; c.toValue = color
-        let w = CABasicAnimation(keyPath: "lineWidth"); w.fromValue = ring.lineWidth; w.toValue = width
-        let p = CABasicAnimation(keyPath: "path"); p.fromValue = ring.path; p.toValue = path
-        anim.animations = [c, w, p]
-        anim.duration = 0.2
-        ring.add(anim, forKey: "ring")
-        ringWidth = width
-        ring.strokeColor = color
-        ring.lineWidth = width
-        ring.path = path
+        textField.attributedPlaceholder = up ? nil : hint   // 이름이 위로 올라가면 안내 글은 지운다(두 번 보이지 않게)
         UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState]) {
             self.label.alpha = up ? 1 : 0
-            self.label.transform = up ? .identity : CGAffineTransform(translationX: 0, y: 6)
+            self.label.transform = up ? .identity : CGAffineTransform(translationX: 0, y: 8)
+            self.textField.transform = up ? CGAffineTransform(translationX: 0, y: 8) : .identity
             self.label.textColor = self.editingNow ? AdminLoginViewController.Palette.blue : AdminLoginViewController.Palette.gray
         }
     }
 }
 
 
-/// 좌우 4pt 여백이 있는 라벨(테두리를 끊고 올라앉는 입력칸 라벨)
-private final class OLFloatLabel: UILabel {
-    override var intrinsicContentSize: CGSize {
-        let s = super.intrinsicContentSize
-        return CGSize(width: s.width + 8, height: 16)
-    }
-    override func drawText(in rect: CGRect) { super.drawText(in: rect.insetBy(dx: 4, dy: 0)) }
-}
-
 // MARK: - 원라인 로그인 단추
 
-/// 높이 52 · 모서리 16 · 파란 선형(100°) 위에 왼쪽 아래에서 번지는 밝은 방사 그라데이션. 누르면 살짝 어둡고 작아진다.
-final class OLSubmitButton: UIControl {
-    private let base = CAGradientLayer()
-    private let glow = CAGradientLayer()
-    private let dim = UIView()
-    private let label = UILabel()
-    private let spinner = UIActivityIndicatorView(style: .medium)
-
+/// 높이 52 · 모서리는 위 입력칸과 같게 · 시스템 유리
+final class OLSubmitButton: UIButton {
     init(title: String) {
         super.init(frame: .zero)
-        layer.cornerRadius = 16
-        layer.cornerCurve = .continuous
-        clipsToBounds = true
-        backgroundColor = UIColor(rgb: 0x4880EC)
-
-        // linear-gradient(100deg, #5c92f2 0%, #4b83ee 34%, #4880ec 100%)
-        base.colors = [UIColor(rgb: 0x5C92F2).cgColor, UIColor(rgb: 0x4B83EE).cgColor, UIColor(rgb: 0x4880EC).cgColor]
-        base.locations = [0, 0.34, 1]
-        base.startPoint = CGPoint(x: 0, y: 0.41)
-        base.endPoint = CGPoint(x: 1, y: 0.59)
-        layer.addSublayer(base)
-        // radial-gradient(42% 170% at 6% 100%, #80b0fbf2 0%, #7aaafa99 45%, #7aaafa00 100%)
-        glow.type = .radial
-        glow.colors = [UIColor(rgb: 0x80B0FB, alpha: 0.95).cgColor, UIColor(rgb: 0x7AAAFA, alpha: 0.6).cgColor, UIColor(rgb: 0x7AAAFA, alpha: 0).cgColor]
-        glow.locations = [0, 0.45, 1]
-        glow.startPoint = CGPoint(x: 0.06, y: 1)
-        glow.endPoint = CGPoint(x: 0.48, y: 2.7)
-        layer.addSublayer(glow)
-
-        dim.backgroundColor = UIColor(white: 0, alpha: 0.07)
-        dim.alpha = 0
-        dim.isUserInteractionEnabled = false
-        dim.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(dim)
-
-        label.text = title
-        label.font = .systemFont(ofSize: 17, weight: .bold)
-        label.textColor = .white
-        spinner.color = .white
-        spinner.hidesWhenStopped = true
-        let row = UIStackView(arrangedSubviews: [spinner, label])
-        row.spacing = 8
-        row.isUserInteractionEnabled = false
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 52),
-            dim.topAnchor.constraint(equalTo: topAnchor),
-            dim.bottomAnchor.constraint(equalTo: bottomAnchor),
-            dim.leadingAnchor.constraint(equalTo: leadingAnchor),
-            dim.trailingAnchor.constraint(equalTo: trailingAnchor),
-            row.centerXAnchor.constraint(equalTo: centerXAnchor),
-            row.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        isAccessibilityElement = true
-        accessibilityTraits = .button
-        accessibilityLabel = title
-        addTarget(self, action: #selector(down), for: [.touchDown, .touchDragEnter])
-        addTarget(self, action: #selector(up), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+        configuration = AdmGlass.config(title, font: .systemFont(ofSize: 17, weight: .bold), ink: AdminLoginViewController.Palette.strong, radius: AdmMetric.inputR)
+        heightAnchor.constraint(equalToConstant: 52).isActive = true
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        base.frame = bounds
-        glow.frame = bounds
-        CATransaction.commit()
-    }
-
     func setLoading(_ loading: Bool, title: String) {
-        label.text = title
-        isEnabled = !loading
-        if loading { spinner.startAnimating() } else { spinner.stopAnimating() }
-    }
-
-    @objc private func down() {
-        UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-            self.transform = CGAffineTransform(scaleX: 0.98, y: 0.98)
-            self.dim.alpha = 1
-        }
-    }
-
-    @objc private func up() {
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-            self.transform = .identity
-            self.dim.alpha = 0
-        }
+        configuration?.title = title
+        configuration?.showsActivityIndicator = loading
+        isUserInteractionEnabled = !loading
     }
 }
 

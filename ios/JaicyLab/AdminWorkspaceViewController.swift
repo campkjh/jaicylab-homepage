@@ -314,9 +314,9 @@ extension AdmTableController {
         return cell
     }
 
-    func accountCell(_ indexPath: IndexPath, _ a: AdmWorkAccount, work: AdmWork) -> UITableViewCell {
+    func accountCell(_ indexPath: IndexPath, _ a: AdmWorkAccount, work: AdmWork, fresh: Bool = false) -> UITableViewCell {
         let cell = themed(tableView.dequeueReusableCell(withIdentifier: AdmAccountCell.id, for: indexPath)) as! AdmAccountCell
-        cell.configure(label: work.label(a.category, fallback: a.label), username: a.username, password: a.password)
+        cell.configure(label: work.label(a.category, fallback: a.label), username: a.username, password: a.password, fresh: fresh)
         cell.accessoryView = AdmTheme.chevron()
         return cell
     }
@@ -380,10 +380,10 @@ final class AdmAccountCell: UITableViewCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(label: String, username: String?, password: String) {
-        chip.apply(label, tone: AdmTheme.tone("gray"))
+    func configure(label: String, username: String?, password: String, fresh: Bool) {
+        chip.apply(label, tone: AdmTheme.tone(fresh ? "blue" : "gray"))
         user.text = username ?? "아이디 없음"
-        user.textColor = username == nil ? AdmTheme.inkMuted : AdmTheme.ink
+        user.textColor = fresh ? AdmTheme.brand : username == nil ? AdmTheme.inkMuted : AdmTheme.ink
         pass.text = password.isEmpty ? "비밀번호 없음" : password
     }
 }
@@ -414,17 +414,9 @@ final class AdmTilesCell: UITableViewCell, AdmCardless {
     func configure(_ tiles: [(title: String, icon: String, action: () -> Void)]) {
         row.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for t in tiles {
-            var c = UIButton.Configuration.filled()
-            c.baseBackgroundColor = AdmTheme.surface
-            c.baseForegroundColor = AdmTheme.ink
-            c.background.cornerRadius = AdmMetric.cardRadius
-            c.cornerStyle = .fixed
-            c.image = UIImage(systemName: t.icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+            var c = AdmGlass.config(t.title, icon: AdmGlass.symbol(t.icon, 18), radius: AdmMetric.cardRadius, side: 4)
             c.imagePlacement = .top
             c.imagePadding = 7
-            c.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4)
-            c.attributedTitle = AttributedString(t.title, attributes: AttributeContainer([.font: AdmType.chip]))
-            c.titleLineBreakMode = .byTruncatingTail
             row.addArrangedSubview(UIButton(configuration: c, primaryAction: UIAction { _ in t.action() }))
         }
     }
@@ -721,7 +713,10 @@ final class AdminContractListViewController: AdmTableController {
 
 // MARK: - 계정 목록(폴더 안 · 전체 = 폴더별 묶음)
 
-final class AdminAccountListViewController: AdmTableController {
+/// 계정 표 — 화면은 AdminAccountListViewController(아래 AI 칸과 함께)
+final class AdminAccountTable: AdmTableController {
+    /// AI 가 방금 넣은 계정(강조)
+    var fresh: Set<Int> = []
     private let folderId: Int?
     private var work = AdmWork.latest
     private var sections: [(AdmWorkFolder, [AdmWorkAccount])] = []
@@ -752,7 +747,17 @@ final class AdminAccountListViewController: AdmTableController {
             return
         }
         rebuild()
+        // 방금 넣은 줄이 보이게
+        guard !fresh.isEmpty, fresh != shown else { return }
+        shown = fresh
+        for (s, section) in sections.enumerated() {
+            if let row = section.1.firstIndex(where: { fresh.contains($0.id) }) {
+                return tableView.scrollToRow(at: IndexPath(row: row, section: s), at: .middle, animated: true)
+            }
+        }
     }
+
+    private var shown: Set<Int> = []
 
     private func rebuild() {
         guard let work else { return }
@@ -778,7 +783,8 @@ final class AdminAccountListViewController: AdmTableController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].1.count }
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { folderId == nil ? sections[section].0.name : nil }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        accountCell(indexPath, sections[indexPath.section].1[indexPath.row], work: work!)
+        let a = sections[indexPath.section].1[indexPath.row]
+        return accountCell(indexPath, a, work: work!, fresh: fresh.contains(a.id))
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -804,7 +810,7 @@ final class AdminAccountListViewController: AdmTableController {
             done(true)
             AdmWorkActions.copyPassword(a)
         }
-        copy.backgroundColor = AdmThemes.solid
+        copy.backgroundColor = .systemGray
         return UISwipeActionsConfiguration(actions: [delete, copy])
     }
 }
@@ -899,7 +905,7 @@ class AdmAutosaveController: AdmTableController, UITextFieldDelegate {
         let cell = themed(tableView.dequeueReusableCell(withIdentifier: "field", for: indexPath)) as! AdmFieldCell
         cell.setup(name, kind: .button)
         cell.selectionStyle = .none
-        cell.valueButton.setTitle(options.first { $0.value == current }?.title ?? empty, for: .normal)
+        cell.choose(options.first { $0.value == current }?.title ?? empty)
         cell.valueButton.menu = UIMenu(children: options.map { o in
             UIAction(title: o.title, image: o.image, state: o.value == current ? .on : .off) { [weak self] _ in
                 guard o.value != current else { return }

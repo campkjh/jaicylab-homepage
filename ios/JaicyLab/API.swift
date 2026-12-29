@@ -89,7 +89,7 @@ enum APIError: LocalizedError {
 }
 
 enum API {
-    /// 로그인했으면 Bearer 토큰을 붙인다(쿠키 대신 — 웹뷰와 따로 놀아도 되도록).
+    /// 로그인했으면 Bearer 토큰을 붙인다.
     static func request<T: Decodable>(_ path: String, method: String = "GET", json: [String: Any]? = nil) async throws -> T {
         var req = URLRequest(url: Site.url(path, localized: false))
         req.httpMethod = method

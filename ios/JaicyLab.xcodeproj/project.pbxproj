@@ -44,6 +44,12 @@
 		A10000000000000000000120 /* HomeChainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000120 /* HomeChainView.swift */; };
 		A10000000000000000000110 /* AdminContractViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000110 /* AdminContractViewController.swift */; };
 		A10000000000000000000109 /* AdminWorkspaceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000109 /* AdminWorkspaceViewController.swift */; };
+		A10000000000000000000124 /* AdminBodyCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000124 /* AdminBodyCodec.swift */; };
+		A10000000000000000000125 /* AdminGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000125 /* AdminGlass.swift */; };
+		A10000000000000000000126 /* AdminLeaveViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000126 /* AdminLeaveViewController.swift */; };
+		A10000000000000000000127 /* AdminAccountSorter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000127 /* AdminAccountSorter.swift */; };
+		A10000000000000000000123 /* AdminContractPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000123 /* AdminContractPDF.swift */; };
+		A10000000000000000000122 /* AdminJSON.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000122 /* AdminJSON.swift */; };
 		A10000000000000000000022 /* AdminPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000022 /* AdminPush.swift */; };
 		A10000000000000000000023 /* AdminSignupViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000023 /* AdminSignupViewController.swift */; };
 /* End PBXBuildFile section */
@@ -85,6 +91,12 @@
 		A20000000000000000000120 /* HomeChainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeChainView.swift; sourceTree = "<group>"; };
 		A20000000000000000000110 /* AdminContractViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminContractViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000109 /* AdminWorkspaceViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWorkspaceViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000124 /* AdminBodyCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminBodyCodec.swift; sourceTree = "<group>"; };
+		A20000000000000000000125 /* AdminGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminGlass.swift; sourceTree = "<group>"; };
+		A20000000000000000000126 /* AdminLeaveViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminLeaveViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000127 /* AdminAccountSorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminAccountSorter.swift; sourceTree = "<group>"; };
+		A20000000000000000000123 /* AdminContractPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminContractPDF.swift; sourceTree = "<group>"; };
+		A20000000000000000000122 /* AdminJSON.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminJSON.swift; sourceTree = "<group>"; };
 		A20000000000000000000022 /* AdminPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPush.swift; sourceTree = "<group>"; };
 		A20000000000000000000023 /* AdminSignupViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminSignupViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000018 /* AdminLoginHero.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = AdminLoginHero.mp4; sourceTree = "<group>"; };
@@ -146,6 +158,12 @@
 				A20000000000000000000120 /* HomeChainView.swift */,
 				A20000000000000000000110 /* AdminContractViewController.swift */,
 				A20000000000000000000109 /* AdminWorkspaceViewController.swift */,
+				A20000000000000000000124 /* AdminBodyCodec.swift */,
+				A20000000000000000000125 /* AdminGlass.swift */,
+				A20000000000000000000126 /* AdminLeaveViewController.swift */,
+				A20000000000000000000127 /* AdminAccountSorter.swift */,
+				A20000000000000000000123 /* AdminContractPDF.swift */,
+				A20000000000000000000122 /* AdminJSON.swift */,
 				A20000000000000000000022 /* AdminPush.swift */,
 				A20000000000000000000023 /* AdminSignupViewController.swift */,
 				A20000000000000000000018 /* AdminLoginHero.mp4 */,
@@ -273,6 +291,12 @@
 				A10000000000000000000120 /* HomeChainView.swift in Sources */,
 				A10000000000000000000110 /* AdminContractViewController.swift in Sources */,
 				A10000000000000000000109 /* AdminWorkspaceViewController.swift in Sources */,
+				A10000000000000000000124 /* AdminBodyCodec.swift in Sources */,
+				A10000000000000000000125 /* AdminGlass.swift in Sources */,
+				A10000000000000000000126 /* AdminLeaveViewController.swift in Sources */,
+				A10000000000000000000127 /* AdminAccountSorter.swift in Sources */,
+				A10000000000000000000123 /* AdminContractPDF.swift in Sources */,
+				A10000000000000000000122 /* AdminJSON.swift in Sources */,
 				A10000000000000000000022 /* AdminPush.swift in Sources */,
 				A10000000000000000000023 /* AdminSignupViewController.swift in Sources */,
 			);

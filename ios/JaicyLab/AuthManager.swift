@@ -1,15 +1,13 @@
 import AuthenticationServices
 import Security
 import UIKit
-import WebKit
 
 extension Notification.Name {
     /// 로그인·로그아웃·관심 저장이 바뀌면 화면들이 다시 그린다.
     static let jlAuthChanged = Notification.Name("JLAuthChanged")
 }
 
-/// 고객 회원 로그인(카카오·Apple). 토큰은 Keychain 에, 같은 값을 웹뷰 쿠키(jl_member)로도 넣어
-/// 웹 문의 양식이 회원 문의로 남게 한다.
+/// 고객 회원 로그인(카카오·Apple). 토큰은 Keychain 에만 둔다.
 @MainActor
 final class AuthManager: NSObject {
     static let shared = AuthManager()
@@ -27,7 +25,6 @@ final class AuthManager: NSObject {
     private weak var anchor: UIWindow?
 
     func restore() {
-        syncCookie()
         Task { await loadProviders() }
         guard Self.token != nil else { return }
         Task { await refresh() }
@@ -104,7 +101,6 @@ final class AuthManager: NSObject {
         }
         guard let token = items.first(where: { $0.name == "token" })?.value else { throw APIError.http(0, "카카오 로그인에 실패했어요.") }
         Keychain.save(token)
-        syncCookie()
         await refresh()
     }
 
@@ -146,7 +142,6 @@ final class AuthManager: NSObject {
     private func store(_ res: AuthResponse) {
         Keychain.save(res.token)
         member = res.member
-        syncCookie()
         notify()
         Task { await refresh() }
     }
@@ -155,28 +150,10 @@ final class AuthManager: NSObject {
         Keychain.delete()
         member = nil
         savedProgramIds = []
-        syncCookie()
         notify()
     }
 
     private func notify() { NotificationCenter.default.post(name: .jlAuthChanged, object: nil) }
-
-    /// 웹뷰(같은 기본 저장소)에 회원 쿠키를 맞춰 둔다.
-    private func syncCookie() {
-        guard let host = Site.origin.host else { return }
-        let store = WKWebsiteDataStore.default().httpCookieStore
-        store.getAllCookies { cookies in
-            for cookie in cookies where cookie.name == "jl_member" { store.delete(cookie) }
-            guard let token = Self.token else { return }
-            var props: [HTTPCookiePropertyKey: Any] = [
-                .domain: host, .path: "/", .name: "jl_member", .value: token,
-                .expires: Date().addingTimeInterval(60 * 60 * 24 * 400),
-                HTTPCookiePropertyKey("HttpOnly"): "TRUE",
-            ]
-            if Site.origin.scheme == "https" { props[.secure] = "TRUE" }
-            if let cookie = HTTPCookie(properties: props) { store.setCookie(cookie) }
-        }
-    }
 }
 
 extension AuthManager: ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding, ASWebAuthenticationPresentationContextProviding {

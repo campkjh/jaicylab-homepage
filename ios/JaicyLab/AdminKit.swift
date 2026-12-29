@@ -1,6 +1,5 @@
 import PhotosUI
 import UIKit
-import WebKit
 
 // 팀 어드민 네이티브 화면 공용 도구: 테마(웹 어드민 '설원 밤' 색·글꼴) · JSON API(jl_admin 쿠키) · 목록 화면 바탕 · 칩·빈 화면.
 // 팝업·토스트는 전부 OLPopup / OLToast(OnelinePopup.swift)로만 띄운다.
@@ -43,7 +42,7 @@ enum AdmMetric {
     static let buttonH: CGFloat = 52, buttonR: CGFloat = 16
     static let smallH: CGFloat = 36, smallR: CGFloat = 12
     static let chipH: CGFloat = 30, chipR: CGFloat = 14, chipPad: CGFloat = 12
-    static let inputH: CGFloat = 50, inputR: CGFloat = 14
+    static let inputH: CGFloat = 44, inputR: CGFloat = 14   // 입력칸 모양(사장 261229 사진 그대로)
     static let emptyIcon: CGFloat = 48
     /// 카드 안 글 시작 = 화면 좌우 + 카드 안쪽
     static var inset: CGFloat { side + cardPad }
@@ -201,68 +200,18 @@ extension UIColor {
     }
 }
 
-// MARK: - 느슨한 JSON (서버 숫자가 문자열로 와도 깨지지 않게)
-
-struct AdmJSON {
-    let raw: Any?
-
-    init(_ raw: Any?) { self.raw = raw is NSNull ? nil : raw }
-
-    subscript(_ key: String) -> AdmJSON { AdmJSON((raw as? [String: Any])?[key]) }
-    var array: [AdmJSON] { (raw as? [Any])?.map { AdmJSON($0) } ?? [] }
-    var object: [String: AdmJSON] { ((raw as? [String: Any]) ?? [:]).mapValues { AdmJSON($0) } }
-    var isNull: Bool { raw == nil }
-    var exists: Bool { raw != nil }
-
-    var string: String? {
-        if let s = raw as? String { return s }
-        if let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { return n.stringValue }
-        return nil
-    }
-
-    /// 비었으면 nil
-    var text: String? {
-        guard let s = string?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
-        return s
-    }
-
-    var str: String { string ?? "" }
-
-    var int: Int? {
-        if let n = raw as? NSNumber { return n.intValue }
-        if let s = raw as? String { return Int(s) ?? Double(s).map { Int($0) } }
-        return nil
-    }
-
-    var bool: Bool {
-        if let n = raw as? NSNumber { return n.boolValue }
-        if let s = raw as? String { return s == "true" || s == "t" || s == "1" }
-        return false
-    }
-}
-
 // MARK: - API
 
 enum AdmAPI {
-    @MainActor
-    static func cookieValue() async -> String? {
-        let host = Site.origin.host?.lowercased() ?? ""
-        let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
-        return cookies.first { c in
-            let domain = c.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-            return c.name == "jl_admin" && (host == domain || host.hasSuffix("." + domain))
-        }?.value
-    }
-
     /// path 가 '/' 로 시작하면 그대로, 아니면 /api/admin/app/ 아래.
     @MainActor
     @discardableResult
-    static func call(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> AdmJSON {
-        guard let cookie = await cookieValue() else { throw APIError.http(401, "로그인이 필요해요.") }
+    static func call(_ method: String, _ path: String, body: [String: Any]? = nil, timeout: TimeInterval = 20) async throws -> AdmJSON {
+        guard let cookie = await AdminToken.read() else { throw APIError.http(401, "로그인이 필요해요.") }
         let full = path.hasPrefix("/") ? path : "/api/admin/app/" + path
         var req = URLRequest(url: Site.url(full, localized: false))
         req.httpMethod = method
-        req.timeoutInterval = 20
+        req.timeoutInterval = timeout
         req.httpShouldHandleCookies = false
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("jl_admin=\(cookie)", forHTTPHeaderField: "Cookie")
@@ -294,7 +243,7 @@ enum AdmAPI {
     /// 그림 올리기(웹과 같은 /api/admin/upload — Vercel Blob). folder = event | avatar. 돌려주는 값 = 공개 URL
     @MainActor
     static func upload(_ image: UIImage, folder: String) async throws -> String {
-        guard let cookie = await cookieValue() else { throw APIError.http(401, "로그인이 필요해요.") }
+        guard let cookie = await AdminToken.read() else { throw APIError.http(401, "로그인이 필요해요.") }
         let resized = image.admResized(maxSide: 1600)
         guard let data = resized.jpegData(compressionQuality: 0.82) else { throw APIError.http(400, "그림을 읽지 못했어요.") }
         let boundary = "jl-\(UUID().uuidString)"
@@ -1004,26 +953,27 @@ final class AdmRowCell: UITableViewCell {
 final class AdmFieldCell: UITableViewCell {
     let nameLabel = UILabel()
     let field = UITextField()
-    let valueButton = UIButton(type: .system)
+    let valueButton = UIButton(configuration: AdmGlass.config(icon: AdmGlass.symbol("chevron.up.chevron.down", 11, .semibold), font: AdmType.sub))
     let picker = UIDatePicker()
     let toggle = UISwitch()
+    private let box = AdmGlass.panel(radius: AdmMetric.inputR)
     private let stack = UIStackView()
+
+    private static let glass = AdmGlass.panel().effect
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
         nameLabel.font = AdmType.sub
         nameLabel.textColor = AdmTheme.inkSoft
-        nameLabel.setContentHuggingPriority(.required, for: .horizontal)
         nameLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         field.font = AdmType.body
         field.textColor = AdmTheme.ink
-        field.textAlignment = .right
         field.clearButtonMode = .whileEditing
         field.returnKeyType = .done
-        valueButton.contentHorizontalAlignment = .trailing
-        valueButton.titleLabel?.font = AdmType.body
-        valueButton.setTitleColor(AdmTheme.brand, for: .normal)
+        box.contentView.admPin(field, UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 8))
+        valueButton.configuration?.imagePlacement = .trailing
+        valueButton.setContentHuggingPriority(.required, for: .horizontal)
         picker.preferredDatePickerStyle = .compact
         picker.locale = Locale(identifier: "ko_KR")
         picker.timeZone = TimeZone(identifier: "Asia/Seoul")
@@ -1033,25 +983,39 @@ final class AdmFieldCell: UITableViewCell {
         stack.spacing = 12
         stack.alignment = .center
         stack.translatesAutoresizingMaskIntoConstraints = false
-        [nameLabel, field, valueButton, picker, toggle].forEach { stack.addArrangedSubview($0) }
+        [nameLabel, box, valueButton, picker, toggle].forEach { stack.addArrangedSubview($0) }
         contentView.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
-            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
+            nameLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 72),
+            box.heightAnchor.constraint(equalToConstant: AdmMetric.inputH),
+            valueButton.heightAnchor.constraint(equalToConstant: 36),
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
+            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
             stack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
-            stack.heightAnchor.constraint(greaterThanOrEqualToConstant: 36),
+            stack.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
         ])
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    enum Kind { case text, button, date, time, toggle }
+    /// fixed = 고칠 수 없는 값(유리 칸 없이 글만)
+    enum Kind { case text, fixed, button, date, time, toggle }
+
+    /// 고르는 칸의 지금 값
+    func choose(_ title: String, ink: UIColor = AdmTheme.ink) {
+        valueButton.configuration?.title = title
+        valueButton.configuration?.baseForegroundColor = ink
+    }
 
     func setup(_ name: String, kind: Kind) {
         nameLabel.text = name
-        field.isHidden = kind != .text
+        let typed = kind == .text || kind == .fixed
+        nameLabel.setContentHuggingPriority(typed ? .required : .defaultLow, for: .horizontal)
+        box.isHidden = !typed
+        box.effect = kind == .text ? Self.glass : nil
+        field.textAlignment = kind == .fixed ? .right : .natural
         valueButton.isHidden = kind != .button
         picker.isHidden = kind != .date && kind != .time
         toggle.isHidden = kind != .toggle
@@ -1063,18 +1027,20 @@ final class AdmFieldCell: UITableViewCell {
         [field, valueButton, picker, toggle].forEach { $0.admRemoveAllHandlers() }
         field.keyboardType = .default
         field.isSecureTextEntry = false
-        field.isEnabled = true
+        field.isEnabled = kind == .text
         field.font = AdmType.body
         field.inputAccessoryView = nil
         field.delegate = nil
+        choose("")
         valueButton.menu = nil
         valueButton.showsMenuAsPrimaryAction = false
     }
 }
 
 /// 여러 줄 글 입력 칸
-final class AdmTextViewCell: UITableViewCell, UITextViewDelegate {
+final class AdmTextViewCell: UITableViewCell, UITextViewDelegate, AdmCardless {
     let textView = UITextView()
+    private let box = AdmGlass.panel(radius: AdmMetric.inputR)
     private let placeholder = UILabel()
     var onChange: ((String) -> Void)?
     var onEnd: ((String) -> Void)?
@@ -1087,22 +1053,18 @@ final class AdmTextViewCell: UITableViewCell, UITextViewDelegate {
         textView.backgroundColor = .clear
         textView.isScrollEnabled = false
         textView.delegate = self
-        textView.textContainerInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
+        textView.textContainerInset = UIEdgeInsets(top: 11, left: 14, bottom: 11, right: 14)
         textView.textContainer.lineFragmentPadding = 0
-        textView.translatesAutoresizingMaskIntoConstraints = false
         placeholder.font = AdmType.body
         placeholder.textColor = AdmTheme.inkMuted
         placeholder.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(textView)
-        contentView.addSubview(placeholder)
+        contentView.admPin(box, UIEdgeInsets(top: 0, left: AdmMetric.side, bottom: 0, right: AdmMetric.side))
+        box.contentView.admPin(textView)
+        box.contentView.addSubview(placeholder)
         NSLayoutConstraint.activate([
-            textView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 2),
-            textView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -2),
-            textView.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
-            textView.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
             textView.heightAnchor.constraint(greaterThanOrEqualToConstant: 96),
-            placeholder.topAnchor.constraint(equalTo: textView.topAnchor, constant: 10),
-            placeholder.leadingAnchor.constraint(equalTo: textView.leadingAnchor),
+            placeholder.topAnchor.constraint(equalTo: textView.topAnchor, constant: 11),
+            placeholder.leadingAnchor.constraint(equalTo: textView.leadingAnchor, constant: 14),
         ])
     }
 
@@ -1340,8 +1302,4 @@ final class AdmFolderChip: UIControl {
         accessibilityTraits = isOn ? [.button, .selected] : .button
         isAccessibilityElement = true
     }
-}
-
-extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

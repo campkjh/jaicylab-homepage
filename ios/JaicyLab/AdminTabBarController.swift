@@ -1,5 +1,4 @@
 import UIKit
-import WebKit
 
 /// 팀 어드민 탭바(전부 네이티브). 홈 = 캘린더. 홈·워크스페이스(계약서·계정 폴더)·메모·견적함·마이페이지.
 /// 데이터는 /api/admin/app/**(웹 어드민과 같은 DB·같은 규칙)라 앱에서 바꾸면 웹에, 웹에서 바꾸면 앱에(진입·당겨서·20초마다) 보인다.
@@ -52,7 +51,7 @@ final class AdminTabBarController: GlassTabBarController {
         guard let item = viewControllers?[Tab.my.rawValue].tabBarItem else { return }
         guard let photo = profilePhoto else {
             item.image = UIImage(named: "AdmTabMyLine") ?? UIImage(named: "AdmTabMy")
-            item.selectedImage = UIImage(named: "AdmTabMy")
+            updateTabBarTone()
             return
         }
         let traits = overrideUserInterfaceStyle == .unspecified ? traitCollection : UITraitCollection(userInterfaceStyle: overrideUserInterfaceStyle)
@@ -90,6 +89,7 @@ final class AdminTabBarController: GlassTabBarController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        OLTouchSpy.attach(to: view.window)
         followSystemStyle()
         // 창은 고객 화면 때문에 다크로 고정돼 있어(SceneDelegate) 어드민은 장면(시스템) 설정을 직접 따라간다
         if #available(iOS 17.0, *), !observingScene, let scene = view.window?.windowScene {
@@ -113,7 +113,13 @@ final class AdminTabBarController: GlassTabBarController {
     }
 
     override func updateTabBarTone() {
-        tabBar.overrideUserInterfaceStyle = overrideUserInterfaceStyle == .light ? .light : .dark
+        let style: UIUserInterfaceStyle = overrideUserInterfaceStyle == .light ? .light : .dark
+        tabBar.overrideUserInterfaceStyle = style
+        // 고른 탭 그림은 강조색으로 직접 칠한다 — 듀오 세로 막대는 tintColor 를 안 쓰고 하얗게 그려 밝은 화면에서 안 보였다
+        let color = AdmThemes.tab.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+        for (vc, icon) in zip(viewControllers ?? [], ["AdmTabCalendar", "AdmTabFolder", "AdmTabMemo", "AdmTabQuote", "AdmTabMy"]) where vc.tabBarItem.tag != Tab.my.rawValue || profilePhoto == nil {
+            vc.tabBarItem.selectedImage = UIImage(named: icon)?.withTintColor(color, renderingMode: .alwaysOriginal)
+        }
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -228,10 +234,10 @@ final class AdminMyViewController: AdmTableController {
             ]),
         ]
         if BiometricLogin.isAvailable {
-            sections.append(("로그인", "켜 두면 로그아웃한 뒤에도 비밀번호 없이 \(BiometricLogin.name)로 바로 로그인해요. 비밀번호는 이 기기에만 잠가 둬요.", [.biometric]))
+            sections.append(("로그인", nil, [.biometric]))
         }
         sections += [
-            (nil, "제이씨랩 홈페이지 화면(고객용 탭)으로 돌아가요. 팀 로그인은 그대로 남아요.", [
+            (nil, nil, [
                 .link("고객 화면 보기", "AdmSwitch", nil, { [weak self] in self?.sceneDelegate?.exitAdmin(openLogin: false) }),
             ]),
             (nil, versionText, [.signOut]),

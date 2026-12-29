@@ -245,7 +245,6 @@ final class AdminQuoteDetailViewController: AdmTableController {
             cell.contentConfiguration = nil
             let seg = UISegmentedControl(items: AdmQuote.statuses.map(\.label))
             seg.selectedSegmentIndex = AdmQuote.statuses.firstIndex { $0.key == quote.status } ?? 0
-            seg.selectedSegmentTintColor = AdmTheme.brandSoft
             seg.setTitleTextAttributes([.foregroundColor: AdmTheme.ink, .font: AdmType.chip], for: .normal)
             seg.addAction(UIAction { [weak self, weak seg] _ in
                 guard let self, let i = seg?.selectedSegmentIndex, i >= 0 else { return }
@@ -351,10 +350,14 @@ final class AdminQuoteDetailViewController: AdmTableController {
 
 // MARK: - 만들어진 홈페이지 미리보기
 
-/// 메디니티 견적으로 만들어 본 병원 홈페이지. 보는 것 자체가 웹사이트라 앱에서 유일하게 웹으로 띄운다(어드민 로그인 쿠키로 열린다).
+/// 메디니티 견적으로 만들어 본 병원 홈페이지. 보는 것 자체가 웹사이트라 앱에서 유일하게 웹으로 띄운다(로그인 표를 이 창에만 넣어 연다).
 final class SitePreviewViewController: UIViewController, WKNavigationDelegate {
     private let path: String
-    private let web = WKWebView()
+    private let web: WKWebView = {
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = .nonPersistent()   // 닫으면 로그인도 함께 사라진다
+        return WKWebView(frame: .zero, configuration: c)
+    }()
     private let spinner = UIActivityIndicatorView(style: .medium)
 
     init(path: String) {
@@ -387,7 +390,14 @@ final class SitePreviewViewController: UIViewController, WKNavigationDelegate {
 
     private func load() {
         spinner.startAnimating()
-        web.load(URLRequest(url: Site.url(path, localized: false)))
+        Task {
+            if let token = await AdminToken.read(), let host = Site.origin.host {
+                var props: [HTTPCookiePropertyKey: Any] = [.domain: host, .path: "/", .name: "jl_admin", .value: token, HTTPCookiePropertyKey("HttpOnly"): "TRUE"]
+                if Site.origin.scheme == "https" { props[.secure] = "TRUE" }
+                if let cookie = HTTPCookie(properties: props) { await web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie) }
+            }
+            web.load(URLRequest(url: Site.url(path, localized: false)))
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

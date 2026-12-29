@@ -16,6 +16,8 @@ struct AdmEvent {
     var time: String?
     var categoryId: Int?
     var categoryName: String?
+    /// 휴가 쓰는 사람
+    var leaveOf: String?
     var color: String
     var bodyHTML: String?
     var updatedBy: String?
@@ -29,6 +31,7 @@ struct AdmEvent {
         time = j["event_time"].text
         categoryId = j["category_id"].int
         categoryName = j["category_name"].text
+        leaveOf = j["leave_of"].text
         color = j["color"].text ?? "gray"
         bodyHTML = j["body_html"].string
         updatedBy = j["updated_by"].text
@@ -193,6 +196,7 @@ enum AdmScheduleMeta {
     static var categories: [AdmCategory] = []
     static var statuses: [AdmStatus] = []
     static var admins: [String] = []
+    static var leave: [AdmLeavePerson] = []
     static var me: String?
 
     @MainActor
@@ -201,6 +205,7 @@ enum AdmScheduleMeta {
         categories = meta["categories"].array.map(AdmCategory.init)
         statuses = meta["statuses"].array.map(AdmStatus.init)
         admins = meta["admins"].array.compactMap { $0.text }
+        leave = AdmLeavePerson.list(meta["leave"])
         me = meta["me"].text
         return meta["timelines"].array.map(AdmTimeline.init)
     }
@@ -433,17 +438,22 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     private var staleNeighbors = false
     private let backdropVeil = UIView()
     private let sheet = AdmDaySheetView()
+    /// 목록이 전체 화면이 되면 머리 뒤까지 목록 바탕으로 채운다
+    private let sheetCap = UIView()
     private let todayButton = UIButton(type: .system)
     private let addButton = UIButton(type: .system)
     private let monthButton = UIButton(type: .system)
     private var toggleItem: UIBarButtonItem!
 
+    /// 0 = 달 전체 · 1 = 접힌 달 + 그날 목록 · 2 = 그날 목록이 화면 전체
     private var p: CGFloat = 0
     private var compact = false
+    private var full = false
     private var sheetOn = false
     private var spring: AdmSpring?
-    private var dragStart: (y: CGFloat, p: CGFloat)?
+    private var dragStart: (y: CGFloat, p: CGFloat, stop: CGFloat)?
     private var listDrag = false
+    private var listFromTop = false
 
     private var timer: Timer?
     private var loading = false
@@ -496,11 +506,14 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         pill.baseForegroundColor = AdmTheme.ink
         pill.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 6)
         monthButton.configuration = pill
-        monthButton.addAction(UIAction { [weak self] _ in self?.pickMonth() }, for: .touchUpInside)
+        monthButton.showsMenuAsPrimaryAction = true
+        monthButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.monthMenu() ?? []) }])
         navigationItem.leftBarButtonItem = UIBarButtonItem(customView: monthButton)
         toggleItem = AdmTheme.iconButton("AdmDocument", label: "그날 일정 보기", target: self, action: #selector(toggleFold))
         let timeline = AdmTheme.iconButton("AdmTimeline", label: "타임라인", target: self, action: #selector(openTimelines))
-        navigationItem.rightBarButtonItems = [timeline, toggleItem]
+        let leave = UIBarButtonItem(image: AdmGlass.symbol("beach.umbrella", 17), style: .plain, target: self, action: #selector(openLeave))
+        leave.accessibilityLabel = "휴가"
+        navigationItem.rightBarButtonItems = [timeline, leave, toggleItem]
 
         // 요일 줄
         dow.axis = .horizontal
@@ -532,6 +545,11 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         sheet.onAdd = { [weak self] in self?.addTapped() }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         sheet.handleZone.addGestureRecognizer(pan)
+        sheet.handleZone.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapHandle)))
+        sheetCap.backgroundColor = AdmCal.sheet
+        sheetCap.isUserInteractionEnabled = false
+        sheetCap.alpha = 0
+        view.addSubview(sheetCap)
         sheet.table.panGestureRecognizer.addTarget(self, action: #selector(listPan(_:)))
         let rowHold = UILongPressGestureRecognizer(target: self, action: #selector(holdOnRow(_:)))
         rowHold.minimumPressDuration = 0.35
@@ -539,11 +557,13 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         view.addSubview(sheet)
 
         // 떠 있는 단추(오늘 · +)
-        todayButton.configuration = Self.glass(title: "오늘", image: nil, round: false)
+        todayButton.configuration = AdmGlass.config("오늘")
         todayButton.addAction(UIAction { [weak self] _ in self?.goToday() }, for: .touchUpInside)
-        addButton.configuration = Self.glass(title: nil, image: AdmTheme.icon("AdmPlus"), round: true)
+        addButton.configuration = AdmGlass.config(icon: AdmTheme.icon("AdmPlus"), side: 0)
         addButton.accessibilityLabel = "일정·식단 추가"
-        addButton.addAction(UIAction { [weak self] _ in self?.addTapped() }, for: .touchUpInside)
+        // 누르면 단추에서 시스템 유리 메뉴가 펼쳐진다
+        addButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.addMenu() ?? []) }])
+        addButton.showsMenuAsPrimaryAction = true
         view.addSubview(todayButton)
         view.addSubview(addButton)
 
@@ -551,25 +571,6 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         NotificationCenter.default.addObserver(self, selector: #selector(liveChanged(_:)), name: .admLiveChanged, object: nil)
         updateHead()
         applyMonths()
-    }
-
-    private static func glass(title: String?, image: UIImage?, round: Bool) -> UIButton.Configuration {
-        var c: UIButton.Configuration
-        if #available(iOS 26.0, *) { c = .glass() } else {
-            c = .filled()
-            c.baseBackgroundColor = AdmTheme.dyn(0x1E2740, 0xFFFFFF, darkAlpha: 0.92, lightAlpha: 0.94)
-        }
-        c.cornerStyle = .capsule
-        c.title = title
-        c.image = image
-        c.baseForegroundColor = AdmTheme.ink
-        c.contentInsets = round ? .zero : NSDirectionalEdgeInsets(top: 0, leading: 15, bottom: 0, trailing: 15)
-        c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
-            var a = a
-            a.font = AdmType.chip
-            return a
-        }
-        return c
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -639,6 +640,8 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     private var rows: Int { max(1, (cache[month] ?? AdmCal.localGrid(month, today: today)).count / 7) }
     private var compactH: CGFloat { CGFloat(rows) * AdmCal.rowCompact + AdmCal.compactGap }
     private var travel: CGFloat { max(80, gridH - compactH) }
+    /// 반쯤 열린 목록 → 전체 화면까지 올라가는 길이
+    private var rise: CGFloat { max(80, AdmCal.dowH + compactH) }
 
     /// 달력 칸·단추를 놓는 가로 범위 = 안전 영역 안(듀오: 오른쪽 세로 막대 띠 · 상세 칸이 열리면 접는 선 왼쪽까지). 바탕 그림은 끝까지.
     private var contentX: CGFloat { view.safeAreaInsets.left }
@@ -667,9 +670,14 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
 
     private func layoutSheet() {
         let pc = min(1, max(0, p))
-        let lift = p > 1 ? min(90, (p - 1) * 260) : 0
-        let y = gridTop + gridH * (1 - pc) + compactH * pc - lift
+        let up = min(1, max(0, p - 1))
+        let lift = p > 2 ? min(24, (p - 2) * rise) : 0
+        let y = gridTop + gridH * (1 - pc) + compactH * pc - rise * up - lift
         sheet.frame = CGRect(x: 0, y: y, width: view.bounds.width, height: max(0, view.bounds.height - y))
+        let cover = max(0, (up - 0.6) / 0.4)
+        sheetCap.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: max(0, y))
+        sheetCap.alpha = cover
+        sheet.layer.shadowOpacity = Float(0.06 * (1 - cover))
     }
 
     // MARK: 접기(pc) — 손가락·스프링이 직접 움직인다
@@ -682,14 +690,17 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
 
     private func animTo(_ target: CGFloat, velocity: CGFloat = 0) {
         spring?.stop()
-        if target == 1 {
+        if target > 0 {
+            let opening = !compact
             compact = true
             sheetOn = true
             sheet.isHidden = false
-            reloadSheet(animated: true)
+            if opening { reloadSheet(animated: true) }
         } else {
             compact = false
         }
+        full = target == 2
+        sheet.expanded = full
         updateHead()
         spring = AdmSpring(from: p, to: target, velocity: velocity, stiffness: 330, damping: 33, update: { [weak self] x in self?.setP(x) }) { [weak self] in
             guard let self else { return }
@@ -718,9 +729,13 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         switch g.state {
         case .began:
             listDrag = false
+            listFromTop = table.contentOffset.y <= top + 0.5
         case .changed:
             let ty = g.translation(in: view).y
-            if !listDrag, ty > 0, table.contentOffset.y <= top + 0.5 {
+            // 맨 위에서 아래로 = 접기 · 맨 위에서 위로 = 전체 화면으로 한 번 더 올리기(다 올라간 뒤에는 목록이 스크롤된다)
+            let down = ty > 0 && table.contentOffset.y <= top + 0.5
+            let up = ty < 0 && listFromTop && !full
+            if !listDrag, down || up {
                 listDrag = true
                 dragBegin(g.location(in: view).y - ty)
             }
@@ -738,21 +753,47 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
     private func dragBegin(_ y: CGFloat) {
         spring?.stop()
         spring = nil
-        dragStart = (y, p)
+        dragStart = (y, p, full ? 2 : 1)
+    }
+
+    /// 접힘 값 ↔ 올라간 높이(단계마다 길이가 달라 손가락과 똑같이 움직이게 px 로 셈한다)
+    private func height(_ p: CGFloat) -> CGFloat { p <= 1 ? p * travel : travel + (p - 1) * rise }
+    private func fold(_ h: CGFloat) -> CGFloat { h <= travel ? h / travel : 1 + (h - travel) / rise }
+
+    /// 손잡이를 누르면 반 ↔ 전체 화면
+    @objc private func tapHandle() {
+        guard compact, dragStart == nil else { return }
+        animTo(full ? 1 : 2)
+    }
+
+    /// 목록을 끌어 판을 옮긴 때에는 손을 떼도 목록이 미끄러지지 않게
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        guard listDrag, scrollView === sheet.table else { return }
+        targetContentOffset.pointee.y = -scrollView.adjustedContentInset.top
     }
 
     private func dragMove(_ y: CGFloat) {
         guard let d = dragStart else { return }
-        var next = d.p - (y - d.y) / travel
-        if next > 1 { next = 1 + (next - 1) * 0.3 }
+        var next = fold(height(d.p) - (y - d.y))
+        if next > 2 { next = 2 + (next - 2) * 0.3 }
         setP(max(0, next))
     }
 
     private func dragEnd(_ vy: CGFloat) {
-        guard dragStart != nil else { return }
+        guard let d = dragStart else { return }
         dragStart = nil
-        let v = -vy / travel  // p/초
-        let target: CGFloat = v > 1.1 ? 1 : v < -1.1 ? 0 : (p > 0.7 ? 1 : 0)
+        let v = -vy / (p > 1 ? rise : travel)  // p/초
+        // 휙 밀면 그쪽 다음 단계, 천천히 놓으면 처음 자리에서 30% 넘게 움직였을 때만 넘어간다
+        let target: CGFloat
+        if v > 1.1 {
+            target = p > 1 ? 2 : 1
+        } else if v < -1.1 {
+            target = p > 1 ? 1 : 0
+        } else if p > 1 {
+            target = p - 1 > (d.stop == 2 ? 0.7 : 0.3) ? 2 : 1
+        } else {
+            target = p > 0.7 ? 1 : 0
+        }
         animTo(target, velocity: max(-6, min(6, v)))
     }
 
@@ -775,7 +816,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         monthButton.sizeToFit()
         navigationController?.navigationBar.setNeedsLayout()
         monthButton.accessibilityLabel = "\(AdmCal.title(month, today: today)) — 달 고르기"
-        toggleItem?.image = AdmTheme.icon(compact ? "AdmTabCalendar" : "AdmDocument")
+        toggleItem?.image = compact ? AdmGlass.symbol("calendar", 17) : AdmTheme.icon("AdmDocument")
         toggleItem?.accessibilityLabel = compact ? "달 전체 보기" : "그날 일정 보기"
     }
 
@@ -865,16 +906,21 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         navigationController?.pushViewController(AdminTimelinesViewController(), animated: true)
     }
 
-    private func pickMonth() {
-        let items = (-6...6).map { offset -> OLPopup.MenuItem in
+    /// 달 알약을 누르면 유리 메뉴 — 앞뒤 여섯 달 · 오늘
+    private func monthMenu() -> [UIMenuElement] {
+        let months = (-6...6).map { offset -> UIAction in
             let ym = AdmCal.shift(month, offset)
-            return OLPopup.MenuItem(AdmCal.title(ym, today: "") + (offset == 0 ? " ✓" : "")) { [weak self] in
+            return UIAction(title: AdmCal.title(ym, today: ""), state: offset == 0 ? .on : .off) { [weak self] _ in
                 guard let self else { return }
                 if self.compact { self.selected = self.firstOrToday(ym) }
                 self.setMonth(ym, slide: true)
             }
         }
-        OLPopup.menu("달 고르기", message: nil, items: items + [OLPopup.MenuItem("오늘로", symbol: "calendar") { [weak self] in self?.goToday() }], cancel: "닫기", from: self)
+        return [UIMenu(options: .displayInline, children: months), UIAction(title: "오늘로", image: UIImage(systemName: "calendar")) { [weak self] _ in self?.goToday() }]
+    }
+
+    @objc private func openLeave() {
+        navigationController?.pushViewController(AdminLeaveViewController(), animated: true)
     }
 
     // MARK: 불러오기(진입·20초마다·앱 복귀)
@@ -907,6 +953,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
 
     private func fetch(_ ym: String) async throws -> [AdmDay] {
         let json = try await AdmAPI.call("GET", "schedule/month?ym=\(ym)")
+        if ym == month { AdmScheduleMeta.leave = AdmLeavePerson.list(json["month"]["leave"]) }
         return json["month"]["cells"].array.map(AdmDay.init)
     }
 
@@ -1188,19 +1235,30 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
 
     /// + — host 는 메뉴·글쓰기를 띄울 화면(달력 또는 듀오 오른쪽 칸 그날 목록). 펼친 듀오에서 달력이 열면 글쓰기는 오른쪽 칸에.
     fileprivate func addTapped(date given: String? = nil, from given2: UIViewController? = nil) {
-        let date = given ?? newDate
         let host = given2 ?? self
-        OLPopup.menu(AdmTheme.dayLabel(date), message: nil, items: [
-            OLPopup.MenuItem("일정 추가", symbol: "calendar.badge.plus") { [weak self, weak host] in
+        let date = given ?? newDate
+        OLPopup.menu(AdmTheme.dayLabel(date), message: nil, items: addActions(date, host).map { a in OLPopup.MenuItem(a.0, symbol: a.1, action: a.2) }, cancel: "취소", from: host)
+    }
+
+    private func addMenu() -> [UIMenuElement] {
+        let date = newDate
+        return [UIMenu(title: AdmTheme.dayLabel(date), options: .displayInline, children: addActions(date, self).map { a in
+            UIAction(title: a.0, image: UIImage(systemName: a.1)) { _ in a.2() }
+        })]
+    }
+
+    private func addActions(_ date: String, _ host: UIViewController) -> [(String, String, () -> Void)] {
+        [
+            ("일정 추가", "calendar.badge.plus", { [weak self, weak host] in
                 guard let host else { return }
                 AdminEventComposer.present(eventId: nil, date: date, from: host) { [weak self] in self?.changed() }
-            },
-            OLPopup.MenuItem("식단 추가", symbol: "fork.knife") { [weak self, weak host] in
+            }),
+            ("식단 추가", "fork.knife", { [weak self, weak host] in
                 guard let host else { return }
                 AdminMealComposer.present(meal: AdmMeal(date: date, slot: "lunch"), from: host) { [weak self] in self?.changed() }
-            },
-            OLPopup.MenuItem("타임라인", symbol: "list.bullet") { [weak self] in self?.openTimelines() },
-        ], cancel: "취소", from: host)
+            }),
+            ("타임라인", "list.bullet", { [weak self] in self?.openTimelines() }),
+        ]
     }
 }
 
@@ -1781,6 +1839,7 @@ final class AdmDaySheetView: UIView {
     var onAdd: (() -> Void)?
     /// 듀오 오른쪽 칸(그날 목록)에서는 끌 손잡이를 감춘다
     var showsHandle = true { didSet { handle.isHidden = !showsHandle } }
+    var expanded = false { didSet { handle.accessibilityLabel = expanded ? "목록 줄이기" : "목록 전체 화면" } }
     private let handle = UIView()
     private let titleLabel = UILabel()
     private let subLabel = UILabel()
@@ -1797,6 +1856,9 @@ final class AdmDaySheetView: UIView {
 
         handle.backgroundColor = AdmCal.handle
         handle.layer.cornerRadius = 2
+        handle.isAccessibilityElement = true
+        handle.accessibilityTraits = .button
+        handle.accessibilityLabel = "목록 전체 화면"
         titleLabel.font = AdmType.title
         titleLabel.textColor = AdmTheme.ink
         subLabel.font = AdmType.caption
@@ -1817,20 +1879,9 @@ final class AdmDaySheetView: UIView {
         emptyLabel.text = "등록된 일정이 없어요"
         emptyLabel.font = AdmType.headline
         emptyLabel.textColor = AdmTheme.inkMuted
-        var add = UIButton.Configuration.plain()
-        add.title = "일정 추가"
-        add.image = AdmTheme.icon("AdmPlus")
-        add.imagePadding = 4
-        add.baseForegroundColor = AdmTheme.inkSoft
-        add.background.strokeColor = AdmCal.chipLine
-        add.background.strokeWidth = 1
-        add.cornerStyle = .capsule
-        add.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 14, bottom: 7, trailing: 14)
-        add.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
-            var a = a
-            a.font = AdmType.chip
-            return a
-        }
+        var add = AdmGlass.config("일정 추가", icon: AdmTheme.icon("AdmPlus"))
+        add.contentInsets.top = 10
+        add.contentInsets.bottom = 10
         let addButton = UIButton(configuration: add)
         addButton.addAction(UIAction { [weak self] _ in self?.onAdd?() }, for: .touchUpInside)
         empty.axis = .vertical
@@ -1861,7 +1912,7 @@ final class AdmDaySheetView: UIView {
         titleLabel.frame.origin = CGPoint(x: cx + AdmMetric.side, y: 24)
         subLabel.sizeToFit()
         subLabel.frame.origin = CGPoint(x: titleLabel.frame.maxX + 8, y: titleLabel.frame.maxY - subLabel.bounds.height - 1)
-        line.frame = CGRect(x: 0, y: 65, width: w, height: 1)
+        line.frame = CGRect(x: 0, y: 65, width: cx + cw, height: 1)
         table.frame = CGRect(x: 0, y: 66, width: w, height: max(0, bounds.height - 66))
         let size = empty.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
         empty.frame = CGRect(x: cx + (cw - size.width) / 2, y: 66 + 34, width: size.width, height: size.height)
