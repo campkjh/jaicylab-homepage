@@ -10,11 +10,14 @@ struct AdmWorkFolder {
     let id: Int
     let name: String
     let color: String
+    /// 이모지 한 글자나 사진 주소
+    let icon: String?
 
     init(_ j: AdmJSON) {
         id = j["id"].int ?? 0
         name = j["name"].str
         color = j["color"].text ?? "blue"
+        icon = j["icon"].text
     }
 }
 
@@ -72,9 +75,10 @@ struct AdmWork {
     var contracts: [AdmWorkContract]
     var accountFolders: [AdmWorkFolder]
     var accounts: [AdmWorkAccount]
+    var contacts: [AdmWorkContact]
     var categories: [(key: String, label: String)]
 
-    static let tables: Set<String> = ["contract_folders", "contracts", "clients", "client_accounts", "account_categories"]
+    static let tables: Set<String> = ["contract_folders", "contracts", "clients", "client_accounts", "client_contacts", "account_categories"]
     private(set) static var latest: AdmWork?
 
     init(_ j: AdmJSON) {
@@ -82,6 +86,7 @@ struct AdmWork {
         contracts = j["contracts"].array.map(AdmWorkContract.init)
         accountFolders = j["clients"].array.map(AdmWorkFolder.init)
         accounts = j["clients"].array.flatMap { $0["accounts"].array.map(AdmWorkAccount.init) }
+        contacts = j["clients"].array.flatMap { $0["contacts"].array.map(AdmWorkContact.init) }
         categories = j["categories"].array.map { ($0["key"].str, $0["label"].str) }
     }
 
@@ -109,6 +114,7 @@ struct AdmWork {
     }
 
     func accounts(in folder: Int) -> [AdmWorkAccount] { accounts.filter { $0.folderId == folder } }
+    func contacts(in folder: Int) -> [AdmWorkContact] { contacts.filter { $0.folderId == folder } }
     func label(_ key: String, fallback: String) -> String { categories.first { $0.key == key }?.label ?? fallback }
 }
 
@@ -152,13 +158,18 @@ enum AdmFolderKind {
         let delete = UIAction(title: "폴더 삭제", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak host] _ in
             confirmDelete(f, count: count, from: host, onDelete: onDelete)
         }
-        return UIMenu(children: [rename, colors, UIMenu(options: .displayInline, children: [delete])])
+        let icon = self == .contract ? nil : AdmMark.menu(has: f.icon != nil, from: host) { [weak host] v in
+            host?.admRun(nil, { try await AdmAPI.call("PATCH", "\(path)/\(f.id)", body: ["icon": v ?? ""]) }, then: { AdmWork.changed() })
+        }
+        return UIMenu(children: [rename, icon, colors, UIMenu(options: .displayInline, children: [delete])].compactMap { $0 })
     }
 
     func confirmDelete(_ f: AdmWorkFolder, count: Int, from host: UIViewController?, onDelete: (() -> Void)? = nil) {
-        let message: String? = count == 0 ? nil : (self == .contract
-            ? "안의 계약서 \(count)개는 지워지지 않고 ‘폴더 없음’에 남아요."
-            : "안의 계정 \(count)개도 같이 지워져요. 되돌릴 수 없어요.")
+        let people = self == .account ? AdmWork.latest?.contacts(in: f.id).count ?? 0 : 0
+        let inside = [count > 0 ? "계정 \(count)개" : "", people > 0 ? "연락처 \(people)개" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        let message: String? = self == .contract
+            ? (count == 0 ? nil : "안의 계약서 \(count)개는 지워지지 않고 ‘폴더 없음’에 남아요.")
+            : (inside.isEmpty ? nil : "안의 \(inside)도 같이 지워져요. 되돌릴 수 없어요.")
         host?.admConfirmDelete("‘\(f.name)’ 폴더를 지울까요?", message: message) { [weak host] in
             host?.admRun("지웠어요", { try await AdmAPI.call("DELETE", "\(path)/\(f.id)") }, then: {
                 onDelete?()
@@ -291,11 +302,12 @@ enum AdmWorkActions {
 // MARK: - 공용 칸
 
 extension AdmTableController {
-    /// 폴더 줄: 색 폴더 그림 · 이름 · 오른쪽 개수 · 꺾쇠
-    func folderCell(_ indexPath: IndexPath, name: String, count: Int, color: String?, icon: String = "AdmProject") -> UITableViewCell {
+    /// 폴더 줄: 색 폴더 그림(아이콘을 달았으면 그것) · 이름 · 오른쪽 개수 · 꺾쇠
+    func folderCell(_ indexPath: IndexPath, name: String, count: Int, color: String?, icon: String = "AdmProject", mark: String? = nil) -> UITableViewCell {
         let cell = listCell(indexPath, text: name, secondary: "\(count)", icon: icon, subtitle: false)
         if var c = cell.contentConfiguration as? UIListContentConfiguration {
             c.imageProperties.tintColor = color.map { AdmTheme.tone($0).dot } ?? AdmTheme.inkMuted
+            if let image = AdmMark.image(mark, loaded: { [weak self] in if self?.tableView.isDragging == false { self?.tableView.reloadData() } }) { c.image = image }
             c.secondaryTextProperties.font = AdmType.digits(AdmType.sub)
             c.textProperties.numberOfLines = 1
             c.prefersSideBySideTextAndSecondaryText = true
@@ -311,6 +323,12 @@ extension AdmTableController {
         let kind = [c.kindLabel, c.typeLabel].filter { !$0.isEmpty }.joined(separator: " ")
         cell.configure(title: c.name, sub: "\(AdmTheme.won(c.total)) · \(AdmTheme.dayLabel(c.date))", chips: [status] + (kind.isEmpty ? [] : [(kind, AdmTheme.tone("gray"))]))
         cell.accessoryView = AdmTheme.chevron()
+        return cell
+    }
+
+    func contactCell(_ indexPath: IndexPath, _ c: AdmWorkContact, folder: String?, fresh: Bool = false) -> UITableViewCell {
+        let cell = themed(tableView.dequeueReusableCell(withIdentifier: AdmContactCell.id, for: indexPath)) as! AdmContactCell
+        cell.configure(c, folder: folder, fresh: fresh)
         return cell
     }
 
@@ -342,6 +360,7 @@ extension AdmTableController {
     func registerWorkCells() {
         tableView.register(AdmRowCell.self, forCellReuseIdentifier: AdmRowCell.id)
         tableView.register(AdmAccountCell.self, forCellReuseIdentifier: AdmAccountCell.id)
+        tableView.register(AdmContactCell.self, forCellReuseIdentifier: AdmContactCell.id)
         tableView.register(AdmFieldCell.self, forCellReuseIdentifier: "field")
         tableView.register(AdmTextViewCell.self, forCellReuseIdentifier: "text")
         tableView.register(AdmTilesCell.self, forCellReuseIdentifier: "tiles")
@@ -432,6 +451,7 @@ final class AdminWorkspaceViewController: AdmTableController, UITableViewDragDel
         case add(AdmFolderKind)
         case contract(AdmWorkContract)
         case account(AdmWorkAccount)
+        case contact(AdmWorkContact)
     }
 
     private var work = AdmWork.latest
@@ -458,6 +478,7 @@ final class AdminWorkspaceViewController: AdmTableController, UITableViewDragDel
         let add = UIBarButtonItem(image: AdmTheme.icon("AdmPlus"), menu: UIMenu(children: [
             UIAction(title: "계약서", image: UIImage(systemName: "doc.badge.plus")) { [weak self] _ in if let self { AdmWorkActions.newContract(folder: nil, from: self) } },
             UIAction(title: "계정", image: UIImage(systemName: "person.badge.key")) { [weak self] _ in if let self { AdmWorkActions.newAccount(folder: nil, from: self) } },
+            UIAction(title: "연락처", image: UIImage(systemName: "person.crop.circle.badge.plus")) { [weak self] _ in if let self { AdmWorkActions.newContact(folder: nil, from: self) } },
             UIMenu(options: .displayInline, children: [
                 UIAction(title: "계약서 폴더", image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in if let self { AdmFolderKind.contract.add(from: self) } },
                 UIAction(title: "계정 폴더", image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in if let self { AdmFolderKind.account.add(from: self) } },
@@ -465,21 +486,10 @@ final class AdminWorkspaceViewController: AdmTableController, UITableViewDragDel
         ]))
         add.accessibilityLabel = "새로 만들기"
         navigationItem.rightBarButtonItem = add
-        let search = AdmSearchBox("계약서 · 계정 검색") { [weak self] text in
+        searchHead("계약서 · 계정 · 연락처 검색") { [weak self] text in
             self?.query = text.lowercased()
             self?.rebuild()
         }
-        let head = UIView(frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: AdmMetric.inputH + 12))
-        head.autoresizingMask = .flexibleWidth
-        search.translatesAutoresizingMaskIntoConstraints = false
-        head.addSubview(search)
-        NSLayoutConstraint.activate([
-            search.topAnchor.constraint(equalTo: head.topAnchor, constant: 4),
-            search.heightAnchor.constraint(equalToConstant: AdmMetric.inputH),
-            search.leadingAnchor.constraint(equalTo: head.safeAreaLayoutGuide.leadingAnchor, constant: AdmMetric.side),
-            search.trailingAnchor.constraint(equalTo: head.safeAreaLayoutGuide.trailingAnchor, constant: -AdmMetric.side),
-        ])
-        tableView.tableHeaderView = head
         rebuild()
     }
 
@@ -508,7 +518,9 @@ final class AdminWorkspaceViewController: AdmTableController, UITableViewDragDel
                 + work.accountFolders.filter { hit($0.name) }.map { f in Row.folder(.account, f, work.accounts(in: f.id).count) }
             let contracts = work.contracts.filter { hit($0.company, $0.title) }.map(Row.contract)
             let accounts = work.accounts.filter { hit($0.username, work.label($0.category, fallback: $0.label), $0.url, $0.memo) }.map(Row.account)
-            sections = [("폴더", folders), ("계약서", contracts), ("계정", accounts)].filter { !$0.1.isEmpty }
+            let digits = query.filter(\.isNumber)
+            let people = work.contacts.filter { hit($0.name, $0.role, $0.phone, $0.email, $0.memo) || (digits.count >= 3 && $0.phone.filter(\.isNumber).contains(digits)) }.map(Row.contact)
+            sections = [("폴더", folders), ("연락처", people), ("계약서", contracts), ("계정", accounts)].filter { !$0.1.isEmpty }
             showEmpty(sections.isEmpty ? "검색 결과가 없어요." : nil, icon: "AdmSearch")
         }
         tableView.reloadData()
@@ -521,11 +533,12 @@ final class AdminWorkspaceViewController: AdmTableController, UITableViewDragDel
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         switch sections[indexPath.section].1[indexPath.row] {
         case .all(let kind, let count): return folderCell(indexPath, name: kind == .contract ? "전체 계약서" : "전체 계정", count: count, color: nil, icon: kind == .contract ? "AdmContract" : "AdmLock")
-        case .folder(_, let f, let count): return folderCell(indexPath, name: f.name, count: count, color: f.color)
+        case .folder(_, let f, let count): return folderCell(indexPath, name: f.name, count: count, color: f.color, mark: f.icon)
         case .loose(let count): return folderCell(indexPath, name: "폴더 없음", count: count, color: nil, icon: "AdmTabFolderLine")
         case .add: return actionCell(indexPath, "새 폴더")
         case .contract(let c): return contractCell(indexPath, c)
         case .account(let a): return accountCell(indexPath, a, work: work!)
+        case .contact(let c): return contactCell(indexPath, c, folder: work?.accountFolders.first { $0.id == c.folderId }?.name)
         }
     }
 
@@ -539,6 +552,7 @@ final class AdminWorkspaceViewController: AdmTableController, UITableViewDragDel
         case .add(let kind): return kind.add(from: self)
         case .contract(let c): next = AdminContractViewController(contractId: c.id)
         case .account(let a): next = AdminAccountViewController(account: a)
+        case .contact(let c): next = AdminContactViewController(contact: c)
         }
         navigationController?.pushViewController(next, animated: true)
     }
@@ -550,6 +564,7 @@ final class AdminWorkspaceViewController: AdmTableController, UITableViewDragDel
         case .folder(let kind, let f, let count): menu = kind.menu(f, count: count, from: self)
         case .contract(let c): menu = AdmWorkActions.contractMenu(c, from: self)
         case .account(let a): menu = AdmWorkActions.accountMenu(a, from: self)
+        case .contact(let c): menu = AdmWorkActions.contactMenu(c, from: self)
         default: return nil
         }
         return rowMenu(indexPath, menu)
@@ -720,8 +735,11 @@ final class AdminAccountTable: AdmTableController {
     /// AI 가 방금 넣은 계정(강조)
     var fresh: Set<Int> = []
     private let folderId: Int?
+    private enum Row { case contact(AdmWorkContact), account(AdmWorkAccount) }
     private var work = AdmWork.latest
-    private var sections: [(AdmWorkFolder, [AdmWorkAccount])] = []
+    private var sections: [(String?, [Row])] = []
+    /// AI 가 방금 넣은 연락처(강조)
+    var met: Set<Int> = []
 
     init(folderId: Int?) {
         self.folderId = folderId
@@ -750,23 +768,36 @@ final class AdminAccountTable: AdmTableController {
         }
         rebuild()
         // 방금 넣은 줄이 보이게
-        guard !fresh.isEmpty, fresh != shown else { return }
-        shown = fresh
+        let new = fresh.union(met)
+        guard !new.isEmpty, new != shown else { return }
+        shown = new
         for (s, section) in sections.enumerated() {
-            if let row = section.1.firstIndex(where: { fresh.contains($0.id) }) {
+            if let row = section.1.firstIndex(where: isFresh) {
                 return tableView.scrollToRow(at: IndexPath(row: row, section: s), at: .middle, animated: true)
             }
         }
     }
 
     private var shown: Set<Int> = []
+    private func isFresh(_ r: Row) -> Bool {
+        switch r {
+        case .contact(let c): return met.contains(c.id)
+        case .account(let a): return fresh.contains(a.id)
+        }
+    }
 
     private func rebuild() {
         guard let work else { return }
-        let folders = folderId == nil ? work.accountFolders : [folder].compactMap { $0 }
-        sections = folders.map { ($0, work.accounts(in: $0.id)) }.filter { !$0.1.isEmpty }
+        let people = (folderId == nil ? work.accountFolders : [folder].compactMap { $0 }).flatMap { work.contacts(in: $0.id) }.map(Row.contact)
+        let accounts = (folderId == nil ? work.accountFolders : [folder].compactMap { $0 }).map { f in (folderId == nil ? f.name : people.isEmpty ? nil : "계정", work.accounts(in: f.id).map(Row.account)) }
+        sections = ([("연락처", people)] + accounts).filter { !$0.1.isEmpty }
         title = folderId == nil ? "전체 계정" : folder?.name
-        var items = [AdmTheme.iconButton("AdmPlus", label: "계정 추가", target: self, action: #selector(addAccount))]
+        let add = UIBarButtonItem(image: AdmTheme.icon("AdmPlus"), menu: UIMenu(children: [
+            UIAction(title: "계정", image: UIImage(systemName: "person.badge.key")) { [weak self] _ in if let self { AdmWorkActions.newAccount(folder: self.folder, from: self) } },
+            UIAction(title: "연락처", image: UIImage(systemName: "person.crop.circle.badge.plus")) { [weak self] _ in if let self { AdmWorkActions.newContact(folder: self.folder, from: self) } },
+        ]))
+        add.accessibilityLabel = "새로 만들기"
+        var items = [add]
         if let folder {
             let more = UIBarButtonItem(image: AdmTheme.icon("AdmDots"), menu: AdmFolderKind.account.menu(folder, count: work.accounts(in: folder.id).count, from: self) { [weak self] in
                 self?.navigationController?.popViewController(animated: true)
@@ -779,35 +810,47 @@ final class AdminAccountTable: AdmTableController {
         tableView.reloadData()
     }
 
-    @objc private func addAccount() { AdmWorkActions.newAccount(folder: folder, from: self) }
-
     override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].1.count }
-    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { folderId == nil ? sections[section].0.name : nil }
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { sections[section].0 }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let a = sections[indexPath.section].1[indexPath.row]
-        return accountCell(indexPath, a, work: work!, fresh: fresh.contains(a.id))
+        let row = sections[indexPath.section].1[indexPath.row]
+        switch row {
+        case .contact(let c): return contactCell(indexPath, c, folder: folderId == nil ? work?.accountFolders.first { $0.id == c.folderId }?.name : nil, fresh: isFresh(row))
+        case .account(let a): return accountCell(indexPath, a, work: work!, fresh: isFresh(row))
+        }
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        navigationController?.pushViewController(AdminAccountViewController(account: sections[indexPath.section].1[indexPath.row]), animated: true)
+        let next: UIViewController
+        switch sections[indexPath.section].1[indexPath.row] {
+        case .contact(let c): next = AdminContactViewController(contact: c)
+        case .account(let a): next = AdminAccountViewController(account: a)
+        }
+        navigationController?.pushViewController(next, animated: true)
     }
 
     override func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
-        let menu = AdmWorkActions.accountMenu(sections[indexPath.section].1[indexPath.row], from: self)
-        return rowMenu(indexPath, menu)
+        switch sections[indexPath.section].1[indexPath.row] {
+        case .contact(let c): return rowMenu(indexPath, AdmWorkActions.contactMenu(c, from: self))
+        case .account(let a): return rowMenu(indexPath, AdmWorkActions.accountMenu(a, from: self))
+        }
     }
 
     override func tableView(_ tableView: UITableView, previewForHighlightingContextMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? { liftPreview(configuration) }
     override func tableView(_ tableView: UITableView, previewForDismissingContextMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? { liftPreview(configuration) }
 
     override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        let a = sections[indexPath.section].1[indexPath.row]
+        let row = sections[indexPath.section].1[indexPath.row]
         let delete = UIContextualAction(style: .destructive, title: "삭제") { [weak self] _, _, done in
             done(false)
-            AdmWorkActions.deleteAccount(a, from: self)
+            switch row {
+            case .contact(let c): AdmWorkActions.deleteContact(c, from: self)
+            case .account(let a): AdmWorkActions.deleteAccount(a, from: self)
+            }
         }
+        guard case .account(let a) = row else { return UISwipeActionsConfiguration(actions: [delete]) }
         let copy = UIContextualAction(style: .normal, title: "비번 복사") { _, _, done in
             done(true)
             AdmWorkActions.copyPassword(a)

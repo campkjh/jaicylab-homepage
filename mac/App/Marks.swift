@@ -3,20 +3,6 @@ import SwiftUI
 
 // 계정 폴더 · 프로젝트의 아이콘 — 이모지 한 글자나 사진. 누르면 고르는 말풍선이 열린다.
 
-/// 고르는 이모지(웹 src/lib/emoji.ts 와 같은 목록)
-private let emojis = """
-🏢 🏬 🏥 🏦 🏪 🏫 🏨 🏭 🏠 🏡 🏛️ 🏗️ ⛪ 🎪 🚀 ⭐
-🦷 🩺 💊 💉 🧬 🔬 🧪 🦴 🧠 👁️ 💪 🧘 💆 💇 💅 💄
-💻 📱 🖥️ ⌨️ 🌐 🤖 🧩 🔧 ⚙️ 🔑 🔒 🛡️ 📡 🔋 💡 🎯
-📁 📂 📌 📎 📝 📅 📊 📈 📦 📮 📣 💬 ✉️ 📞 🧾 📚
-💰 💳 💵 🪙 💎 🛒 🛍️ 🎁 🏷️ 🏆 🥇 👑 🤝 👔 👗 👟
-🎨 🖌️ ✏️ 📷 🎬 🎥 🎵 🎤 🎧 🎮 🎲 🎉 🎓 ✈️ 🚗 🚚
-☕ 🍰 🍞 🍔 🍕 🍜 🍣 🍗 🥗 🍎 🍊 🍓 🍺 🍷 🍸 🧋
-🐶 🐱 🐰 🦊 🐻 🐼 🐯 🦁 🐧 🦉 🐳 🐬 🦋 🐝 🦄 🐥
-🌱 🌿 🍀 🌸 🌷 🌹 🌻 🌳 🌈 ☀️ 🌙 ❄️ 🔥 💧 ⚡ 🌍
-❤️ 🧡 💛 💚 💙 💜 🖤 🤍 😀 😎 😍 🥳 🤩 👻 👍 ✨
-""".split(whereSeparator: \.isWhitespace).map(String.init)
-
 /// 동그라미를 누르면 고르는 말풍선. content = 오른쪽 이름 칸
 struct MarkField<V: View>: View {
     let name: String
@@ -69,7 +55,7 @@ private struct MarkPopover: View {
             }
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 9), spacing: 2) {
-                    ForEach(emojis, id: \.self) { e in EmojiButton(emoji: e, on: e == icon) { pick(e) } }
+                    ForEach(admEmojis, id: \.self) { e in EmojiButton(emoji: e, on: e == icon) { pick(e) } }
                 }
             }
             .frame(height: 236)
@@ -89,10 +75,6 @@ private struct EmojiButton: View {
         }
         .buttonStyle(.plain).onHover { over = $0 }
     }
-}
-
-extension Character {
-    var isEmoji: Bool { unicodeScalars.contains { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x238C) || $0.value == 0x20E3 } }
 }
 
 extension NSImage {

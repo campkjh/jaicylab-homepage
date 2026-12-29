@@ -62,6 +62,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
+    // 카카오톡 '대화 내보내기'에서 제이씨랩을 고른 경우
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        if let url = contexts.first?.url { open(url) }
+    }
+
     // 유니버설 링크 / 다른 앱에서 jaicylab.com 링크로 들어온 경우
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         if let url = userActivity.webpageURL { open(url) }
@@ -79,6 +84,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func open(_ url: URL) {
+        if url.isFileURL {
+            let paper = AdmPaper(url)
+            try? FileManager.default.removeItem(at: url)   // 앱 안에 복사된 대화를 남기지 않는다
+            guard let paper else { return }
+            return admin { $0.sortTalk(paper) }
+        }
         guard Site.isSite(url) else { return }
         if let admin = current as? AdminTabBarController {
             if url.path.hasPrefix("/admin") { admin.open(url); return }
@@ -91,13 +102,18 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// 푸시 누름 — 어드민 모드면 그 경로를 어드민 탭에서 연다(아니면 어드민으로 들어간 뒤)
     func openAdminPath(_ path: String) {
         let url = Site.url(path, localized: false)
+        admin { $0.open(url) }
+    }
+
+    /// 어드민 탭 화면에서 할 일 — 고객 화면이면 로그인이 살아 있을 때만 들어가서
+    private func admin(_ work: @escaping (AdminTabBarController) -> Void) {
         if let admin = current as? AdminTabBarController {
-            admin.open(url)
+            work(admin)
         } else if AppMode.isAdmin == false {
             Task { @MainActor in
                 guard (try? await AdminSession.me()) != nil else { return }
                 enterAdmin()
-                (self.current as? AdminTabBarController)?.open(url)
+                (self.current as? AdminTabBarController).map(work)
             }
         }
     }

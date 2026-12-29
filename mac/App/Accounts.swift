@@ -1,15 +1,15 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
-import Vision
 
 struct AccountsPage: View {
     private enum Open: Equatable {
-        case account(Int), new, folder(Int), newFolder
+        case account(Int), new, contact(Int), newContact, folder(Int), newFolder
         var key: String {
             switch self {
             case .account(let id): "a\(id)"
             case .new: "new"
+            case .contact(let id): "c\(id)"
+            case .newContact: "nc"
             case .folder(let id): "f\(id)"
             case .newFolder: "nf"
             }
@@ -24,15 +24,16 @@ struct AccountsPage: View {
     @State private var open: Open?
     /// AI 가 방금 넣은 줄
     @State private var fresh: Set<Int> = []
+    @State private var met: Set<Int> = []
     @State private var jump: Int?
     @State private var aimed = false
-    @State private var shots: [NSImage] = []
+    @State private var tray = Tray()
     @State private var bar: CGFloat = 44
 
     private var folder: Int? { if case .folder(let f) = scope { f } else { nil } }
     private var tabs: [TabItem] {
         let used = Set(work.accounts.map(\.category))
-        return [TabItem(id: "all", label: "전체")] + work.categories.filter { used.contains($0.key) }.map { TabItem(id: $0.key, label: $0.label) }
+        return [TabItem(id: "all", label: "전체"), TabItem(id: "contacts", label: "연락처")] + work.categories.filter { used.contains($0.key) }.map { TabItem(id: $0.key, label: $0.label) }
     }
     private var names: [Int: String] { Dictionary(work.clients.map { ($0.id, $0.name) }) { a, _ in a } }
     private var icons: [Int: String] { Dictionary(work.clients.compactMap { f in f.icon.map { (f.id, $0) } }) { a, _ in a } }
@@ -46,34 +47,65 @@ struct AccountsPage: View {
         .sorted { (order[$0.folder] ?? 0, $0.id) < (order[$1.folder] ?? 0, $1.id) }
     }
 
+    private var people: [Contact] {
+        let q = query.trimmingCharacters(in: .whitespaces), names = names, digits = q.filter(\.isNumber)
+        let order = Dictionary(work.clients.enumerated().map { ($1.id, $0) }) { a, _ in a }
+        return work.contacts.filter { c in
+            (folder == nil || c.folder == folder)
+                && (q.isEmpty || "\(names[c.folder] ?? "") \(c.name) \(c.role) \(c.phone) \(c.email) \(c.memo)".localizedCaseInsensitiveContains(q) || (digits.count >= 3 && c.phone.filter(\.isNumber).contains(digits)))
+        }
+        .sorted { (order[$0.folder] ?? 0, $0.id) < (order[$1.folder] ?? 0, $1.id) }
+    }
+
+    /// 연락처 카드 묶음
+    private func cards(_ people: [Contact]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            CountText(count: people.count, noun: "연락처").frame(height: 38)
+            ContactCards(people: people, now: { if case .contact(let id) = open { id } else { nil } }(), fresh: met) { id in met.remove(id); open = open == .contact(id) ? nil : .contact(id) }
+        }
+    }
+
     var body: some View {
-        let rows = rows, names = names, icons = icons
+        let rows = rows, names = names, icons = icons, people = tab == "all" || tab == "contacts" ? people : []
         Board(title: "계정", tabs: tabs, tab: tab, pick: { tab = $0 }, open: open?.key, close: close) {
+            Button("새 연락처") { open = work.loaded && work.clients.isEmpty ? .newFolder : .newContact }.buttonStyle(MainButton())
             Button("새 계정", action: create).buttonStyle(MainButton())
         } rail: {
-            RailGroup(title: "찾기") { SearchBox(placeholder: "폴더 · 아이디 · 메모", text: $query) }
+            RailGroup(title: "찾기") { SearchBox(placeholder: "폴더 · 아이디 · 이름 · 번호", text: $query) }
             FolderRail(kind: .account, scope: $scope, add: { open = .newFolder }) { id, to in if let to { work.moveAccount(id, to: to) } }
         } main: {
             ZStack(alignment: .bottom) {
-                ListPane(count: rows.count, empty: "계정이 없어요", loading: !work.loaded, bottom: bar + 86, jump: jump) {
-                    if let folder { TextButton(label: "폴더 고치기", size: 13) { open = .folder(folder) } }
-                } head: {
-                    Cell(width: .part(0.3)) { Text("폴더") }
-                    Cell { Text("아이디") }
-                    Cell { Text("비밀번호") }
-                    Cell(width: .part(0.22), rank: 3) { Text("메모") }
-                } rows: {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { n, a in row(a, n, names[a.folder] ?? "", icons[a.folder]) }
+                Group {
+                    if tab == "contacts" {
+                        ScrollView {
+                            Group { if !work.loaded { Loading() } else if people.isEmpty { Empty(text: "연락처가 없어요") } else { cards(people) } }
+                                .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, bar + 86)
+                        }
+                    } else {
+                        ListPane(count: rows.count, empty: "계정이 없어요", loading: !work.loaded, bottom: bar + 86, jump: jump, noun: "계정", lead: people.isEmpty ? nil : AnyView(cards(people).padding(.bottom, 18))) {
+                            if let folder { TextButton(label: "폴더 고치기", size: 13) { open = .folder(folder) } }
+                        } head: {
+                            Cell(width: .part(0.3)) { Text("폴더") }
+                            Cell { Text("아이디") }
+                            Cell { Text("비밀번호") }
+                            Cell(width: .part(0.22), rank: 3) { Text("메모") }
+                        } rows: {
+                            ForEach(Array(rows.enumerated()), id: \.element.id) { n, a in row(a, n, names[a.folder] ?? "", icons[a.folder]) }
+                        }
+                    }
                 }
                 // 아래에 떠 있는 칸 뒤로 줄이 비치지 않게 흐려진다
                 .mask { VStack(spacing: 0) { Rectangle(); LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 52); Color.clear.frame(height: bar + 6) } }
-                AskBar(folder: folder, shots: $shots, done: landed).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in withAnimation(.easeOut(duration: 0.2)) { bar = h } }
+                AskBar(hint: "계정·연락처를 대충 붙여 넣으세요", tray: tray, send: sort).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in withAnimation(.easeOut(duration: 0.2)) { bar = h } }
                     .padding(.horizontal, 24).padding(.bottom, 18)
             }
         } detail: {
             switch open {
             case .account(let id):
                 if let a = work.accounts.first(where: { $0.id == id }) { AccountDetail(a: a, close: close) } else { Loading().frame(maxHeight: .infinity) }
+            case .contact(let id):
+                if let c = work.contacts.first(where: { $0.id == id }) { ContactDetail(c: c, close: close) } else { Loading().frame(maxHeight: .infinity) }
+            case .newContact: NewContact(folder: folder ?? work.clients.first?.id ?? 0, close: close) { open = .contact($0) }
             case .new: NewAccount(folder: folder ?? work.clients.first?.id ?? 0, close: close) { open = .account($0) }
             case .folder(let id):
                 if let f = work.clients.first(where: { $0.id == id }) { FolderDetail(folder: f, close: close) { scope = .all; open = nil } }
@@ -81,7 +113,7 @@ struct AccountsPage: View {
             case nil: EmptyView()
             }
         }
-        .onDrop(of: [.image, .fileURL], isTargeted: $aimed) { take($0) }
+        .onDrop(of: [.image, .fileURL], isTargeted: $aimed) { tray.take($0) }
         .overlay { if aimed { rr(20).strokeBorder(C.brand, lineWidth: 2).padding(.vertical, 1).allowsHitTesting(false) } }
         .live(Work.tables) { await work.load() }
         .onChange(of: desk.newTick) { create() }
@@ -116,29 +148,29 @@ struct AccountsPage: View {
     private func close() { NSApp.keyWindow?.makeFirstResponder(nil); open = nil }
     private func create() { open = work.loaded && work.clients.isEmpty ? .newFolder : .new }
 
-    private func take(_ all: [NSItemProvider]) -> Bool {
-        let ok = all.filter { $0.canLoadObject(ofClass: NSImage.self) }
-        for p in ok { _ = p.loadObject(ofClass: NSImage.self) { i, _ in if let i = i as? NSImage { DispatchQueue.main.async { shots = Array((shots + [i]).prefix(6)) } } } }
-        return !ok.isEmpty
+    private func sort(_ body: [String: Any]) async throws {
+        var body = body
+        if let folder { body["client_id"] = folder }
+        landed(try await API.call("POST", "accounts/sort", body, wait: 90))
     }
 
     /// AI 가 넣은 뒤 — 새 줄이 보이게 하고 되돌리기를 띄운다
     private func landed(_ j: AdmJSON) {
-        let added = j["added"].array, ids = added.compactMap { $0["id"].int }
-        guard !ids.isEmpty else { return }
+        func ids(_ k: String) -> [Int] { j[k].array.compactMap { $0["id"].int } }
+        let put = j["added"].array + j["contacts"].array + j["filled"].array, lines = ids("added") + ids("filled"), cards = ids("contacts")
+        guard !put.isEmpty else { return desk.say(j["say"].str) }
         Task {
             await work.load()
             query = ""
             tab = "all"
-            if let folder, !added.contains(where: { $0["client_id"].int == folder }) { scope = .all }
-            withAnimation(.easeOut(duration: 0.25)) { fresh = Set(ids) }
+            if let folder, !put.contains(where: { $0["client_id"].int == folder }) { scope = .all }
+            withAnimation(.easeOut(duration: 0.25)) { fresh = Set(lines); met = Set(cards) }
             try? await Task.sleep(for: .milliseconds(120))
-            jump = ids.first
-            var seen: [String] = []
-            for f in added.map({ $0["folder"].str }) where !seen.contains(f) { seen.append(f) }
-            desk.say("\(seen.joined(separator: " · "))에 \(ids.count)개 넣었어요") {
-                work.send("POST", "accounts/unsort", ["ids": ids, "made": j["made"].array.compactMap(\.int)])
+            jump = lines.first
+            desk.say(j["say"].str) {
+                work.send("POST", "accounts/unsort", ["ids": ids("added"), "contacts": cards, "filled": ids("filled"), "made": j["made"].array.compactMap(\.int)])
                 fresh = []
+                met = []
                 open = nil
             }
         }
@@ -236,124 +268,5 @@ private struct FolderDetail: View {
     private func add() {
         guard !trimmed.isEmpty else { return }
         work.send("POST", "clients", ["name": trimmed, "icon": icon ?? ""]) { j in if let id = j["id"].int { Task { await work.load(); made(id) } } }
-    }
-}
-
-// MARK: - 아래에 떠 있는 AI 칸
-
-private struct AskBar: View {
-    let folder: Int?
-    @Binding var shots: [NSImage]
-    let done: (AdmJSON) -> Void
-    @Environment(Desk.self) private var desk
-    @State private var text = ""
-    @State private var busy = false
-    @State private var keys: Any?
-    /// 넣자마자 줄이고 글자를 읽어 둔다(보낼 때 기다리지 않게)
-    @State private var made: [ObjectIdentifier: Task<(Data, String)?, Never>] = [:]
-    @FocusState private var focused: Bool
-    private var ready: Bool { !busy && (!shots.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !shots.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(Array(shots.enumerated()), id: \.offset) { n, i in
-                            Image(nsImage: i).resizable().scaledToFill().frame(width: 64, height: 64).clipShape(rr(8))
-                                .overlay(alignment: .topTrailing) {
-                                    Button { shots.remove(at: n) } label: { Icon("AdmX", 9).foregroundStyle(.white).frame(width: 20, height: 20).background(.black.opacity(0.6), in: Circle()) }
-                                        .buttonStyle(.plain).padding(4).accessibilityLabel("사진 빼기")
-                                }
-                        }
-                    }
-                }
-                .scrollIndicators(.never)
-            }
-            HStack(alignment: .bottom, spacing: 6) {
-                IconButton(icon: "AdmPlus", help: "사진 넣기", size: 18, box: 32, tint: C.soft) { choosePictures { add($0) } }.disabled(busy)
-                TextField("", text: $text, prompt: Text("아이디·비밀번호를 대충 붙여 넣으세요").foregroundStyle(C.muted), axis: .vertical)
-                    .textFieldStyle(.plain).font(.system(size: 15)).foregroundStyle(C.ink).lineLimit(1...8).focused($focused)
-                    .onSubmit(send).disabled(busy).frame(minHeight: 32)
-                Button(action: send) {
-                    ZStack { if busy { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold)) } }
-                        .foregroundStyle(C.ink).opacity(ready || busy ? 1 : 0.35).frame(width: 32, height: 32).background(C.fill, in: rr(8)).contentShape(rr(8))
-                }
-                .buttonStyle(.plain).disabled(!ready).accessibilityLabel("보내기")
-            }
-        }
-        .padding(6)
-        .glass(rr(14), press: false)
-        .frame(maxWidth: 720)
-        .onAppear {
-            // 사진 붙여넣기(⌘V) · Shift+Return 은 줄바꿈
-            keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
-                guard focused else { return e }
-                if e.modifierFlags.contains(.command), e.charactersIgnoringModifiers?.lowercased() == "v" || e.keyCode == 9 {
-                    let found = pasted()
-                    if !found.isEmpty { add(found); return nil }
-                }
-                if e.keyCode == 36, e.modifierFlags.contains(.shift) { NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil); return nil }
-                return e
-            }
-        }
-        .onChange(of: shots, initial: true) { made = Dictionary(shots.map { (ObjectIdentifier($0), made[ObjectIdentifier($0)] ?? read($0)) }) { a, _ in a } }
-        .onDisappear { if let keys { NSEvent.removeMonitor(keys) }; keys = nil }
-    }
-
-    private func pasted() -> [NSImage] {
-        let b = NSPasteboard.general
-        let files = (b.readObjects(forClasses: [NSURL.self], options: [.urlReadingContentsConformToTypes: [UTType.image.identifier]]) as? [URL]) ?? []
-        if !files.isEmpty { return files.compactMap { NSImage(contentsOf: $0) } }
-        guard b.string(forType: .string) == nil, let i = NSImage(pasteboard: b) else { return [] }
-        return [i]
-    }
-
-    private func add(_ all: [NSImage]) {
-        if all.isEmpty { return desk.say("이 사진은 열 수 없어요.", bad: true) }
-        withAnimation(.easeOut(duration: 0.2)) { shots = Array((shots + all).prefix(6)) }
-    }
-
-    private func read(_ i: NSImage) -> Task<(Data, String)?, Never> {
-        Task {
-            guard let d = i.jpeg(maxSide: 1600) else { return nil }
-            return (d, await Reader.text(d))
-        }
-    }
-
-    private func send() {
-        guard ready else { return }
-        let say = text.trimmingCharacters(in: .whitespacesAndNewlines), pics = shots
-        busy = true
-        Task {
-            do {
-                var images: [[String: String]] = [], seen: [String] = []
-                for p in pics {
-                    guard let (d, words) = await (made[ObjectIdentifier(p)] ?? read(p)).value else { throw APIError(status: 400, message: "이 사진은 열 수 없어요.") }
-                    images.append(["media_type": "image/jpeg", "data": d.base64EncodedString()])
-                    seen.append(words)
-                }
-                var body: [String: Any] = ["text": say, "images": images, "seen": seen.filter { !$0.isEmpty }.joined(separator: "\n")]
-                if let folder { body["client_id"] = folder }
-                let j = try await API.call("POST", "accounts/sort", body, wait: 90)
-                text = ""
-                withAnimation(.easeOut(duration: 0.2)) { shots = [] }
-                done(j)
-            } catch { desk.handle(error) }
-            busy = false
-        }
-    }
-}
-
-/// 사진 속 글자(맥이 직접 읽는다) — AI 가 못 쓰일 때 서버가 이 글로 나눈다
-private enum Reader {
-    static func text(_ jpeg: Data) async -> String {
-        await Task.detached(priority: .userInitiated) {
-            let r = VNRecognizeTextRequest()
-            r.recognitionLanguages = ["ko-KR", "en-US"]
-            r.usesLanguageCorrection = false
-            try? VNImageRequestHandler(data: jpeg).perform([r])
-            return (r.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-        }.value
     }
 }

@@ -24,6 +24,10 @@ enum Control {
     private static var photo: String?
     static func picture() -> NSImage? { defer { photo = nil }; return photo.flatMap { NSImage(contentsOfFile: $0) } }
 
+    /// 다음 '파일 넣기' 에서 창 대신 쓸 파일
+    private static var paper: String?
+    static func file() -> URL? { defer { paper = nil }; return paper.map { URL(fileURLWithPath: $0) } }
+
     /// 다음 'PDF 저장' 이 창 대신 쓸 자리
     private static var target: String?
     static func saved() -> String? { defer { target = nil }; return target }
@@ -129,6 +133,7 @@ enum Control {
         case "shot": return shot(w, a[1])
         case "pick": pick = a[1]   // 다음에 뜰 맥 메뉴에서 이 이름을 고른다
         case "photo": photo = a[1]   // 다음에 고를 사진
+        case "file": paper = a.dropFirst().joined(separator: " ")   // 다음에 넣을 파일
         case "save": target = a[1]
         case "theme":
             guard let p = Palette.all.first(where: { $0.id == a[1] }) else { return "없는 테마" }

@@ -48,6 +48,7 @@
 		A10000000000000000000125 /* AdminGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000125 /* AdminGlass.swift */; };
 		A10000000000000000000126 /* AdminLeaveViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000126 /* AdminLeaveViewController.swift */; };
 		A10000000000000000000127 /* AdminAccountSorter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000127 /* AdminAccountSorter.swift */; };
+		A10000000000000000000128 /* AdminCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000128 /* AdminCards.swift */; };
 		A10000000000000000000123 /* AdminContractPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000123 /* AdminContractPDF.swift */; };
 		A10000000000000000000122 /* AdminJSON.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000122 /* AdminJSON.swift */; };
 		A10000000000000000000022 /* AdminPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000022 /* AdminPush.swift */; };
@@ -95,6 +96,7 @@
 		A20000000000000000000125 /* AdminGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminGlass.swift; sourceTree = "<group>"; };
 		A20000000000000000000126 /* AdminLeaveViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminLeaveViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000127 /* AdminAccountSorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminAccountSorter.swift; sourceTree = "<group>"; };
+		A20000000000000000000128 /* AdminCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminCards.swift; sourceTree = "<group>"; };
 		A20000000000000000000123 /* AdminContractPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminContractPDF.swift; sourceTree = "<group>"; };
 		A20000000000000000000122 /* AdminJSON.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminJSON.swift; sourceTree = "<group>"; };
 		A20000000000000000000022 /* AdminPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminPush.swift; sourceTree = "<group>"; };
@@ -162,6 +164,7 @@
 				A20000000000000000000125 /* AdminGlass.swift */,
 				A20000000000000000000126 /* AdminLeaveViewController.swift */,
 				A20000000000000000000127 /* AdminAccountSorter.swift */,
+				A20000000000000000000128 /* AdminCards.swift */,
 				A20000000000000000000123 /* AdminContractPDF.swift */,
 				A20000000000000000000122 /* AdminJSON.swift */,
 				A20000000000000000000022 /* AdminPush.swift */,
@@ -295,6 +298,7 @@
 				A10000000000000000000125 /* AdminGlass.swift in Sources */,
 				A10000000000000000000126 /* AdminLeaveViewController.swift in Sources */,
 				A10000000000000000000127 /* AdminAccountSorter.swift in Sources */,
+				A10000000000000000000128 /* AdminCards.swift in Sources */,
 				A10000000000000000000123 /* AdminContractPDF.swift in Sources */,
 				A10000000000000000000122 /* AdminJSON.swift in Sources */,
 				A10000000000000000000022 /* AdminPush.swift in Sources */,

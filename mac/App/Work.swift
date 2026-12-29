@@ -34,6 +34,20 @@ struct Account: Identifiable, Equatable {
     var memo: String
 }
 
+/// 폴더에 붙는 사람
+struct Contact: Identifiable, Equatable {
+    let id: Int
+    var folder: Int
+    var name: String
+    var role: String
+    var phone: String
+    var email: String
+    var memo: String
+    var title: String { [name, phone, email].first { !$0.isEmpty } ?? "이름 없음" }
+    func call() { if let u = URL(string: "tel:\(phone.filter { $0.isNumber || $0 == "+" })") { NSWorkspace.shared.open(u) } }
+    func mail() { if let u = URL(string: "mailto:\(email)") { NSWorkspace.shared.open(u) } }
+}
+
 enum FolderKind {
     case contract, account
     var path: String { self == .contract ? "contract-folders" : "clients" }
@@ -43,13 +57,14 @@ enum FolderKind {
 @Observable
 final class Work {
     static let shared = Work()
-    static let tables = ["contract_folders", "contracts", "clients", "client_accounts", "account_categories"]
+    static let tables = ["contract_folders", "contracts", "clients", "client_accounts", "client_contacts", "account_categories"]
 
     var loaded = false
     var folders: [Folder] = []
     var contracts: [ContractRow] = []
     var clients: [Folder] = []
     var accounts: [Account] = []
+    var contacts: [Contact] = []
     var categories: [(key: String, label: String)] = []
     /// 보내는 중인 저장 수 — 그동안 받은 옛 목록으로 덮지 않는다
     private var saving = 0
@@ -71,6 +86,9 @@ final class Work {
             accounts = j["clients"].array.flatMap { $0["accounts"].array }.map { x in
                 Account(id: x["id"].int ?? 0, folder: x["client_id"].int ?? 0, category: x["category"].text ?? "etc", label: x["label"].text ?? "기타", username: x["username"].str, password: x["password"].str, url: x["url"].str, memo: x["memo"].str)
             }
+            contacts = j["clients"].array.flatMap { $0["contacts"].array }.map { x in
+                Contact(id: x["id"].int ?? 0, folder: x["client_id"].int ?? 0, name: x["name"].str, role: x["role"].str, phone: x["phone"].str, email: x["email"].str, memo: x["memo"].str)
+            }
             categories = j["categories"].array.map { ($0["key"].str, $0["label"].str) }
             loaded = true
         } catch { Desk.shared.handle(error, quiet: loaded) }
@@ -78,7 +96,7 @@ final class Work {
 
     func forget() {
         loaded = false
-        folders = []; contracts = []; clients = []; accounts = []; categories = []
+        folders = []; contracts = []; clients = []; accounts = []; contacts = []; categories = []
         version += 1
     }
 
@@ -124,13 +142,14 @@ final class Work {
     }
 
     func removeFolder(_ k: FolderKind, _ f: Folder, then: @escaping () -> Void = {}) {
-        let n = count(k, f.id)
-        let note = n == 0 ? nil : k == .contract ? "안의 계약서 \(n)개는 지워지지 않고 ‘폴더 없음’에 남아요." : "안의 계정 \(n)개도 같이 지워져요. 되돌릴 수 없어요."
+        let n = count(k, f.id), people = k == .account ? contacts.count { $0.folder == f.id } : 0
+        let inside = [n > 0 ? "계정 \(n)개" : "", people > 0 ? "연락처 \(people)개" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        let note = k == .contract ? (n == 0 ? nil : "안의 계약서 \(n)개는 지워지지 않고 ‘폴더 없음’에 남아요.") : inside.isEmpty ? nil : "안의 \(inside)도 같이 지워져요. 되돌릴 수 없어요."
         Desk.shared.confirm("‘\(f.name)’ 폴더를 지울까요?", note) {
             then()
             self.send("DELETE", "\(k.path)/\(f.id)", first: {
                 self.edit(k) { $0.removeAll { $0.id == f.id } }
-                if k == .contract { for i in self.contracts.indices where self.contracts[i].folder == f.id { self.contracts[i].folder = nil } } else { self.accounts.removeAll { $0.folder == f.id } }
+                if k == .contract { for i in self.contracts.indices where self.contracts[i].folder == f.id { self.contracts[i].folder = nil } } else { self.accounts.removeAll { $0.folder == f.id }; self.contacts.removeAll { $0.folder == f.id } }
             })
         }
     }
@@ -199,6 +218,31 @@ final class Work {
         Desk.shared.confirm("계정을 지울까요?", [label(a), a.username].filter { !$0.isEmpty }.joined(separator: " · ")) {
             then()
             self.send("DELETE", "accounts/\(a.id)", first: { self.accounts.removeAll { $0.id == a.id } })
+        }
+    }
+
+    // MARK: 연락처
+
+    func saveContact(_ c: Contact, _ key: String, _ value: Any) {
+        send("PATCH", "contacts/\(c.id)", [key: value], first: {
+            contacts.set(c.id) {
+                let s = value as? String ?? ""
+                switch key {
+                case "client_id": $0.folder = value as? Int ?? $0.folder
+                case "name": $0.name = s
+                case "role": $0.role = s
+                case "phone": $0.phone = s
+                case "email": $0.email = s
+                default: $0.memo = s
+                }
+            }
+        })
+    }
+
+    func removeContact(_ c: Contact, then: @escaping () -> Void = {}) {
+        Desk.shared.confirm("연락처를 지울까요?", [c.title, c.role].filter { !$0.isEmpty }.joined(separator: " · ")) {
+            then()
+            self.send("DELETE", "contacts/\(c.id)", first: { self.contacts.removeAll { $0.id == c.id } })
         }
     }
 

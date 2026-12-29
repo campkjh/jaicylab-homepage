@@ -104,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 }
 
 extension Desk {
-    static let allTables = ["schedule_events", "meal_entries", "schedule_timelines", "event_categories", "timeline_statuses", "projects", "project_tasks", "project_notes", "clients", "client_accounts", "account_categories", "contracts", "contract_folders", "quick_phrases", "medinity_quotes", "admin_members", "admin_profiles"]
+    static let allTables = ["schedule_events", "meal_entries", "schedule_timelines", "event_categories", "timeline_statuses", "projects", "project_tasks", "project_notes", "clients", "client_accounts", "client_contacts", "account_categories", "contracts", "contract_folders", "quick_phrases", "talk_notes", "medinity_quotes", "admin_members", "admin_profiles"]
     func touch(_ tables: [String]) { for t in tables { touch(t) } }
 }
 

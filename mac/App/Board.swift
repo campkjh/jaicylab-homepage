@@ -204,6 +204,10 @@ struct ListPane<Tools: View, Head: View, Rows: View>: View {
     var bottom: CGFloat = 32
     /// 여기로 굴러가라
     var jump: Int?
+    /// 개수 앞말(있으면 '계정 12', 없으면 '12개')
+    var noun: String?
+    /// 표 위에 놓는 것
+    var lead: AnyView?
     @ViewBuilder var tools: Tools
     @ViewBuilder var head: Head
     @ViewBuilder var rows: Rows
@@ -213,8 +217,9 @@ struct ListPane<Tools: View, Head: View, Rows: View>: View {
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
+                        if let lead { lead }
                         HStack(spacing: 8) {
-                            Text("\(Text("\(count)").fontWeight(.bold).foregroundStyle(C.ink))개").font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(C.muted)
+                            CountText(count: count, noun: noun)
                             Spacer(minLength: 8)
                             tools
                         }
@@ -233,6 +238,15 @@ struct ListPane<Tools: View, Head: View, Rows: View>: View {
                 .onChange(of: jump) { if let jump { withAnimation(.glide) { reader.scrollTo(jump, anchor: .center) } } }
             }
         }
+    }
+}
+
+struct CountText: View {
+    let count: Int
+    var noun: String?
+    var body: some View {
+        let n = Text("\(count)").fontWeight(.bold).foregroundStyle(C.ink)
+        Group { if let noun { Text("\(noun) \(n)") } else { Text("\(n)개") } }.font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(C.muted)
     }
 }
 

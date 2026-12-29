@@ -2,6 +2,12 @@ import SwiftUI
 
 // 대시보드 · 프로젝트 · 견적함 · 자주쓰는말 · 설정
 
+/// 프로젝트 이름 밑에 적는 폴더 이름 — 이름이 같으면 두 번 적지 않는다
+func folderName(_ p: AdmJSON) -> String? {
+    guard let name = p["client_name"].text else { return "미지정" }
+    return name == p["name"].str ? nil : name
+}
+
 /// 서버 답 하나를 들고 있는 화면 자료
 @MainActor
 @Observable
@@ -174,7 +180,7 @@ struct HomePage: View {
                 Button { desk.openProject = p.id; desk.page = .projects } label: {
                     HStack(spacing: 12) {
                         Avatar(name: p["name"].str, url: p["icon"].text)
-                        TwoLine(title: p["name"].str, sub: p["client_name"].text ?? "미지정").frame(maxWidth: .infinity, alignment: .leading)
+                        TwoLine(title: p["name"].str, sub: folderName(p)).frame(maxWidth: .infinity, alignment: .leading)
                         ProjectState.chip(p["status"].str)
                         Bar(value: p["progress"].int ?? 0).frame(width: 116)
                         Text("\(p["progress"].int ?? 0)%").font(.system(size: 12.5, weight: .medium)).monospacedDigit().foregroundStyle(C.muted).frame(width: 36, alignment: .trailing)
@@ -257,7 +263,7 @@ struct ProjectsPage: View {
             Cell {
                 HStack(spacing: 0) {
                     RowAvatar(name: p["name"].str, icon: p["icon"].text)
-                    TwoLine(title: p["name"].str, sub: p["client_name"].text ?? "미지정")
+                    TwoLine(title: p["name"].str, sub: folderName(p))
                 }
             }
             Cell(width: .pt(84)) { ProjectState.chip(p["status"].str) }
@@ -559,35 +565,84 @@ private struct QuoteDetail: View {
 struct PhrasesPage: View {
     @Environment(Desk.self) private var desk
     @State private var feed = Feed("phrases")
+    @State private var tab = "phrases"
     @State private var query = ""
+    /// 문구 번호 · new · 카톡 카드는 t번호
     @State private var open: String?
+    @State private var tray = Tray()
+    @State private var aimed = false
+    @State private var bar: CGFloat = 44
 
     var body: some View {
-        let q = query.trimmingCharacters(in: .whitespaces), all = feed.j["phrases"].array
+        let q = query.trimmingCharacters(in: .whitespaces), all = feed.j["phrases"].array, talks = feed.j["talks"].array
         let rows = all.filter { q.isEmpty || "\($0["label"].str) \($0["body"].str)".localizedCaseInsensitiveContains(q) }
-        Board(title: "자주쓰는말", railed: false, open: open, close: close) {
-            Button("새 문구") { open = "new" }.buttonStyle(MainButton())
+        let met = talks.filter { t in q.isEmpty || ["name", "who", "summary", "todo"].contains { t[$0].str.localizedCaseInsensitiveContains(q) } }
+        Board(title: "자주쓰는말", tabs: [TabItem(id: "phrases", label: "문구"), TabItem(id: "talks", label: "카톡")], tab: tab, pick: go, railed: false, open: open, close: close) {
+            Button("새 문구") { go("phrases"); open = "new" }.buttonStyle(MainButton())
         } rail: {} main: {
-            ListPane(count: rows.count, empty: "문구가 없어요", loading: !feed.ready) { SearchBox(placeholder: "제목 · 내용", text: $query).frame(width: 260) } head: {
-                Cell(width: .part(0.24)) { Text("제목") }
-                Cell { Text("내용") }
-                Cell(width: .pt(84), align: .trailing) { Text("") }
-            } rows: {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { n, p in
-                    ListRow(on: open == "\(p.id)", order: n, action: { open = open == "\(p.id)" ? nil : "\(p.id)" }) {
-                        Cell(width: .part(0.24)) { Text(p["label"].text ?? "제목 없음").cellText(.semibold, p["label"].text == nil ? C.muted : nil) }
-                        Cell { Text(p["body"].str.trimmingCharacters(in: .whitespacesAndNewlines)).font(.system(size: 13.5)).lineSpacing(2).foregroundStyle(C.soft).lineLimit(2) }
-                        Cell(width: .pt(84), align: .trailing) { CopyLink { desk.copy(p["body"].text, "문구") } }
-                    }
-                    .contextMenu { Button("복사") { desk.copy(p["body"].text, "문구") }; Button("삭제", role: .destructive) { remove(p) } }
+            ZStack(alignment: .bottom) {
+                Group {
+                    if tab == "talks" {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack { CountText(count: met.count); Spacer(minLength: 8); search }.frame(height: 44)
+                                if !feed.ready { Loading() } else if met.isEmpty { Empty(text: "정리한 대화가 없어요") } else {
+                                    TalkCards(talks: met, now: talk, pick: { id in open = open == "t\(id)" ? nil : "t\(id)" }, remove: removeTalk)
+                                }
+                            }
+                            .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, bar + 86)
+                        }
+                    } else { list(rows) }
                 }
+                .mask { VStack(spacing: 0) { Rectangle(); LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 52); Color.clear.frame(height: bar + 6) } }
+                AskBar(hint: "카톡 대화를 붙여 넣거나 내보낸 파일을 넣으세요", tray: tray, send: read).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in withAnimation(.easeOut(duration: 0.2)) { bar = h } }
+                    .padding(.horizontal, 24).padding(.bottom, 18)
             }
         } detail: {
-            if open == "new" { NewPhrase(feed: feed, close: close) } else if let p = all.first(where: { "\($0.id)" == open }) { detail(p) }
+            if open == "new" { NewPhrase(feed: feed, close: close) } else if let p = all.first(where: { "\($0.id)" == open }) { detail(p) } else if let t = talks.first(where: { $0.id == talk }) {
+                TalkDetail(t: t, feed: feed, close: close) { removeTalk(t) }
+            }
         }
-        .live(["quick_phrases"]) { await feed.load() }
-        .onChange(of: desk.newTick) { open = "new" }
+        .onDrop(of: [.image, .fileURL], isTargeted: $aimed) { tray.take($0) }
+        .overlay { if aimed { rr(20).strokeBorder(C.brand, lineWidth: 2).padding(.vertical, 1).allowsHitTesting(false) } }
+        .live(["quick_phrases", "talk_notes"]) { await feed.load() }
+        .onChange(of: desk.newTick) { go("phrases"); open = "new" }
     }
+
+    private var talk: Int? { open.flatMap { $0.hasPrefix("t") ? Int($0.dropFirst()) : nil } }
+    private var search: some View { SearchBox(placeholder: "찾기", text: $query).frame(width: 260) }
+    private func go(_ id: String) { if tab != id { open = nil }; tab = id }
+
+    private func list(_ rows: [AdmJSON]) -> some View {
+        ListPane(count: rows.count, empty: "문구가 없어요", loading: !feed.ready, bottom: bar + 86) { search } head: {
+            Cell(width: .part(0.24)) { Text("제목") }
+            Cell { Text("내용") }
+            Cell(width: .pt(84), align: .trailing) { Text("") }
+        } rows: {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { n, p in
+                ListRow(on: open == "\(p.id)", order: n, action: { open = open == "\(p.id)" ? nil : "\(p.id)" }) {
+                    Cell(width: .part(0.24)) { Text(p["label"].text ?? "제목 없음").cellText(.semibold, p["label"].text == nil ? C.muted : nil) }
+                    Cell { Text(p["body"].str.trimmingCharacters(in: .whitespacesAndNewlines)).font(.system(size: 13.5)).lineSpacing(2).foregroundStyle(C.soft).lineLimit(2) }
+                    Cell(width: .pt(84), align: .trailing) { CopyLink { desk.copy(p["body"].text, "문구") } }
+                }
+                .contextMenu { Button("복사") { desk.copy(p["body"].text, "문구") }; Button("삭제", role: .destructive) { remove(p) } }
+            }
+        }
+    }
+
+    /// 대화를 보내 카드로 — 같은 방이면 있던 카드에 이어 쓴다
+    private func read(_ body: [String: Any]) async throws {
+        let j = try await API.call("POST", "talks", body, wait: 90)
+        await feed.load()
+        query = ""
+        tab = "talks"
+        open = "t\(j.id)"
+        let before = j["before"], name = j["name"].str
+        desk.say(before.exists ? "\(name) 카드에 이어 썼어요" : "\(name) 대화를 정리했어요") {
+            if before.exists { feed.send("PATCH", "talks/\(j.id)", ["name": before["name"].str, "who": before["who"].str, "summary": before["summary"].str, "todo": before["todo"].str]) } else { open = nil; feed.send("DELETE", "talks/\(j.id)") }
+        }
+    }
+    private func removeTalk(_ t: AdmJSON) { desk.confirm("카드를 지울까요?", "\(t["name"].str) · 되돌릴 수 없어요.") { if talk == t.id { open = nil }; feed.send("DELETE", "talks/\(t.id)") } }
 
     private func close() { NSApp.keyWindow?.makeFirstResponder(nil); open = nil }
     private func remove(_ p: AdmJSON) { desk.confirm("문구를 지울까요?", p["label"].text) { if open == "\(p.id)" { open = nil }; feed.send("DELETE", "phrases/\(p.id)") } }

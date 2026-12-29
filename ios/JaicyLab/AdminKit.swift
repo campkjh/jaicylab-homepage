@@ -853,6 +853,8 @@ final class AdmRowCell: UITableViewCell {
     let metaLabel = UILabel()
     let chips = UIStackView()
     let leadingDot = UIView()
+    /// 앞에 놓는 아이콘(프로젝트) — configure 뒤에 showMark 로 켠다
+    private let mark = AdmMarkView(side: 40)
     let progress = UIProgressView(progressViewStyle: .bar)
     private let textStack = UIStackView()
 
@@ -886,12 +888,16 @@ final class AdmRowCell: UITableViewCell {
         textStack.setCustomSpacing(8, after: chipRow)
         textStack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(leadingDot)
+        contentView.addSubview(mark)
         contentView.addSubview(textStack)
+        mark.isHidden = true
         NSLayoutConstraint.activate([
             leadingDot.widthAnchor.constraint(equalToConstant: 8),
             leadingDot.heightAnchor.constraint(equalToConstant: 8),
             leadingDot.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
             leadingDot.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            mark.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
+            mark.topAnchor.constraint(equalTo: textStack.topAnchor),
             textStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
             textStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12),
             contentView.heightAnchor.constraint(greaterThanOrEqualToConstant: AdmMetric.rowMin).withPriority(.defaultHigh),
@@ -900,9 +906,19 @@ final class AdmRowCell: UITableViewCell {
         ])
         dotLeading = textStack.leadingAnchor.constraint(equalTo: leadingDot.trailingAnchor, constant: 10)
         plainLeading = textStack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor)
+        markLeading = textStack.leadingAnchor.constraint(equalTo: mark.trailingAnchor, constant: 12)
         plainLeading.isActive = true
     }
 
+    func showMark(_ name: String, icon: String?) {
+        mark.show(name, icon: icon)
+        mark.isHidden = false
+        plainLeading.isActive = false
+        dotLeading.isActive = false
+        markLeading.isActive = true
+    }
+
+    private var markLeading: NSLayoutConstraint!
     private var dotLeading: NSLayoutConstraint!
     private var plainLeading: NSLayoutConstraint!
 
@@ -910,6 +926,8 @@ final class AdmRowCell: UITableViewCell {
     required init?(coder: NSCoder) { fatalError() }
 
     func configure(title: String, sub: String? = nil, meta: String? = nil, chips items: [(String, AdmTheme.Tone)] = [], dot: UIColor? = nil, progress value: Float? = nil, strike: Bool = false) {
+        mark.isHidden = true
+        markLeading.isActive = false
         titleLabel.numberOfLines = 2
         titleLabel.font = AdmType.headline
         subLabel.numberOfLines = 3
@@ -923,6 +941,7 @@ final class AdmRowCell: UITableViewCell {
         }
         subLabel.text = sub
         subLabel.isHidden = sub?.isEmpty ?? true
+        textStack.setCustomSpacing(subLabel.isHidden && !items.isEmpty ? 8 : UIStackView.spacingUseDefault, after: titleLabel)
         metaLabel.text = meta
         metaLabel.isHidden = meta?.isEmpty ?? true
         chips.arrangedSubviews.forEach { $0.removeFromSuperview() }

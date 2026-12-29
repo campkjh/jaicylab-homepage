@@ -55,3 +55,40 @@ func mmText(_ v: Double) -> String { String(format: "%g", (v * 100).rounded() / 
 extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
+
+// MARK: - 이모지 · 카톡 파일
+
+/// 고르는 이모지(웹 src/lib/emoji.ts 와 같은 목록)
+let admEmojis = """
+🏢 🏬 🏥 🏦 🏪 🏫 🏨 🏭 🏠 🏡 🏛️ 🏗️ ⛪ 🎪 🚀 ⭐
+🦷 🩺 💊 💉 🧬 🔬 🧪 🦴 🧠 👁️ 💪 🧘 💆 💇 💅 💄
+💻 📱 🖥️ ⌨️ 🌐 🤖 🧩 🔧 ⚙️ 🔑 🔒 🛡️ 📡 🔋 💡 🎯
+📁 📂 📌 📎 📝 📅 📊 📈 📦 📮 📣 💬 ✉️ 📞 🧾 📚
+💰 💳 💵 🪙 💎 🛒 🛍️ 🎁 🏷️ 🏆 🥇 👑 🤝 👔 👗 👟
+🎨 🖌️ ✏️ 📷 🎬 🎥 🎵 🎤 🎧 🎮 🎲 🎉 🎓 ✈️ 🚗 🚚
+☕ 🍰 🍞 🍔 🍕 🍜 🍣 🍗 🥗 🍎 🍊 🍓 🍺 🍷 🍸 🧋
+🐶 🐱 🐰 🦊 🐻 🐼 🐯 🦁 🐧 🦉 🐳 🐬 🦋 🐝 🦄 🐥
+🌱 🌿 🍀 🌸 🌷 🌹 🌻 🌳 🌈 ☀️ 🌙 ❄️ 🔥 💧 ⚡ 🌍
+❤️ 🧡 💛 💚 💙 💜 🖤 🤍 😀 😎 😍 🥳 🤩 👻 👍 ✨
+""".split(whereSeparator: \.isWhitespace).map(String.init)
+
+extension Character {
+    var isEmoji: Bool { unicodeScalars.contains { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x238C) || $0.value == 0x20E3 } }
+}
+
+/// 카톡에서 내보낸 글 파일. cut = 너무 길어 앞쪽을 덜어 냄
+struct AdmPaper: Equatable {
+    let name: String
+    let text: String
+    let cut: Bool
+    private static let long = 1_000_000
+
+    init?(_ url: URL) {
+        guard ["txt", "csv"].contains(url.pathExtension.lowercased()), let d = try? Data(contentsOf: url) else { return nil }
+        let korean = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosKorean.rawValue)))
+        guard let s = String(data: d, encoding: .utf8) ?? String(data: d, encoding: korean) else { return nil }
+        name = url.lastPathComponent.precomposedStringWithCanonicalMapping
+        cut = s.utf16.count > Self.long
+        text = cut ? "\(s.prefix(3000))\n\(s.suffix(Self.long - 3000))" : s
+    }
+}

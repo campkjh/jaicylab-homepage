@@ -8,6 +8,9 @@ enum AdmProject {
         ("planning", "기획", "purple"), ("in_progress", "진행중", "blue"), ("review", "검수", "amber"), ("done", "완료", "green"), ("paused", "보류", "gray"),
     ]
 
+    /// 이름 밑에 적는 폴더 이름 — 이름이 같으면 두 번 적지 않는다
+    static func folder(_ p: AdmJSON) -> String? { p["client_name"].text.flatMap { $0 == p["name"].str ? nil : $0 } }
+
     static func chip(_ status: String) -> (String, AdmTheme.Tone) {
         let s = statuses.first { $0.key == status } ?? statuses[0]
         return (s.label, AdmTheme.tone(s.tone))
@@ -86,7 +89,8 @@ final class AdminDashboardViewController: AdmTableController {
             let p = projects[indexPath.row]
             let cell = themed(tableView.dequeueReusableCell(withIdentifier: AdmRowCell.id, for: indexPath)) as! AdmRowCell
             let progress = p["progress"].int ?? 0
-            cell.configure(title: p["name"].str, sub: p["client_name"].text, meta: "진행률 \(progress)%", chips: [AdmProject.chip(p["status"].str)], progress: Float(progress) / 100)
+            cell.configure(title: p["name"].str, sub: AdmProject.folder(p), meta: "진행률 \(progress)%", chips: [AdmProject.chip(p["status"].str)], progress: Float(progress) / 100)
+            cell.showMark(p["name"].str, icon: p["icon"].text)
             cell.accessoryView = AdmTheme.chevron()
             return cell
         default:
@@ -230,7 +234,8 @@ final class AdminProjectsViewController: AdmTableController {
         let progress = p["progress"].int ?? 0
         let open = p["tasks"].array.filter { !$0["done"].bool }.count
         let meta = ["진행률 \(progress)%", open > 0 ? "할 일 \(open)개" : nil, p["due_date"].text.map { "마감 \($0)" }].compactMap { $0 }.joined(separator: " · ")
-        cell.configure(title: p["name"].str, sub: p["client_name"].text, meta: meta, chips: [AdmProject.chip(p["status"].str)], progress: Float(progress) / 100)
+        cell.configure(title: p["name"].str, sub: AdmProject.folder(p), meta: meta, chips: [AdmProject.chip(p["status"].str)], progress: Float(progress) / 100)
+        cell.showMark(p["name"].str, icon: p["icon"].text)
         cell.accessoryView = AdmTheme.chevron()
         return cell
     }
@@ -244,10 +249,11 @@ final class AdminProjectsViewController: AdmTableController {
 
 /// 프로젝트 상세: 정보(저장 단추) · 할 일 · 메모
 final class AdminProjectDetailViewController: AdmTableController, UITextFieldDelegate {
-    private enum Row { case name, client, status, progress, start, due, description, task(Int), addTask, note(Int), addNote, delete }
+    private enum Row { case mark, name, client, status, progress, start, due, description, task(Int), addTask, note(Int), addNote, delete }
 
     let projectId: Int
     private var form: [String: Any] = [:]
+    private var icon: String?
     private var clients: [(id: Int, name: String)] = []
     private var tasks: [AdmJSON] = []
     private var notes: [AdmJSON] = []
@@ -267,8 +273,9 @@ final class AdminProjectDetailViewController: AdmTableController, UITextFieldDel
         super.viewDidLoad()
         tableView.register(AdmFieldCell.self, forCellReuseIdentifier: "field")
         tableView.register(AdmTextViewCell.self, forCellReuseIdentifier: "text")
+        tableView.register(AdmMarkCell.self, forCellReuseIdentifier: "mark")
         tableView.register(AdmRowCell.self, forCellReuseIdentifier: AdmRowCell.id)
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "저장", style: .done, target: self, action: #selector(save))
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "저장", style: .plain, target: self, action: #selector(save))
         navigationItem.rightBarButtonItem?.isEnabled = false
     }
 
@@ -284,6 +291,7 @@ final class AdminProjectDetailViewController: AdmTableController, UITextFieldDel
         }
         tasks = p["tasks"].array
         notes = p["notes"].array
+        icon = p["icon"].text
         if !dirty {
             form = [
                 "name": p["name"].str, "client_id": p["client_id"].int ?? 0, "status": p["status"].text ?? "planning",
@@ -298,6 +306,7 @@ final class AdminProjectDetailViewController: AdmTableController, UITextFieldDel
 
     private func rebuild() {
         sections = [
+            (nil, [.mark]),
             (nil, [.name, .client, .status, .progress, .start, .due]),
             ("설명", [.description]),
             ("할 일", tasks.indices.map { .task($0) } + [.addTask]),
@@ -334,6 +343,13 @@ final class AdminProjectDetailViewController: AdmTableController, UITextFieldDel
             self.themed(tableView.dequeueReusableCell(withIdentifier: "field", for: indexPath)) as! AdmFieldCell
         }
         switch sections[indexPath.section].1[indexPath.row] {
+        case .mark:
+            let cell = themed(tableView.dequeueReusableCell(withIdentifier: "mark", for: indexPath)) as! AdmMarkCell
+            cell.configure(str("name"), icon: icon, menu: AdmMark.menu(has: icon != nil, from: self) { [weak self] v in
+                guard let self else { return }
+                self.admRun(nil, { try await AdmAPI.call("PATCH", "projects/\(self.projectId)", body: ["icon": v ?? ""]) }, then: { self.refresh(silent: true); AdmWork.changed() })
+            })
+            return cell
         case .name:
             let cell = field()
             cell.setup("이름", kind: .text)

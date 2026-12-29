@@ -133,6 +133,11 @@ final class AdminTabBarController: GlassTabBarController {
 
     private func nav(_ tab: Tab) -> UINavigationController? { viewControllers?[tab.rawValue] as? UINavigationController }
 
+    /// 밖에서 받은 카톡 파일 — 카톡 정리 칸에 올려 두고 보내기는 사람이 누른다
+    func sortTalk(_ paper: AdmPaper) {
+        select(.memo, push: AdminTalksViewController(paper: paper))
+    }
+
     /// 테마·글꼴을 바꾼 뒤 새 탭바로 갈아끼울 때 — 마이 탭으로 돌아온다
     func openThemeSettings() {
         select(.my)

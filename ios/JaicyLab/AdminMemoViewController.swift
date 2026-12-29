@@ -290,7 +290,11 @@ final class AdminMemoViewController: UIViewController, Reselectable, UICollectio
             navigationItem.leftBarButtonItem = nil
             let more = UIBarButtonItem(title: nil, image: AdmTheme.icon("AdmDots"), primaryAction: nil, menu: moreMenu())
             more.accessibilityLabel = "더 보기"
-            navigationItem.rightBarButtonItems = [more]
+            let talks = UIBarButtonItem(image: UIImage(systemName: "bubble.left.and.text.bubble.right") ?? UIImage(systemName: "bubble.left.and.bubble.right"), primaryAction: UIAction { [weak self] _ in
+                self?.navigationController?.pushViewController(AdminTalksViewController(), animated: true)
+            })
+            talks.accessibilityLabel = "카톡 정리"
+            navigationItem.rightBarButtonItems = [more, talks]
         }
         if #available(iOS 26.0, *) { navigationItem.subtitle = count }
     }
