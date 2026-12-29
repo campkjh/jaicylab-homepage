@@ -72,9 +72,15 @@ namespace JaicyDesk
                 case "drag":
                     {
                         var p = arg.Split(new[] { " -> " }, StringSplitOptions.None); var a = await Find(p[0]); var b = await Find(p[1]); if (a == null || b == null) return "못 찾음";
-                        SetCursorPos((int)a.Value.X, (int)a.Value.Y); await Task.Delay(120); mouse_event(2, 0, 0, 0, IntPtr.Zero); await Task.Delay(120);
-                        for (var i = 1; i <= 12; i++) { SetCursorPos((int)(a.Value.X + (b.Value.X - a.Value.X) * i / 12), (int)(a.Value.Y + (b.Value.Y - a.Value.Y) * i / 12)); await Task.Delay(35); }
-                        await Task.Delay(150); mouse_event(4, 0, 0, 0, IntPtr.Zero); await Task.Delay(700); return null;
+// 끄는 동안 화면 일꾼은 끌기에 붙잡혀 있다 — 마우스는 다른 일꾼이 움직인다
+                        await Task.Run(() =>
+                        {
+                            void Zz(int ms) => System.Threading.Thread.Sleep(ms);
+                            SetCursorPos((int)a.Value.X, (int)a.Value.Y); Zz(120); mouse_event(2, 0, 0, 0, IntPtr.Zero); Zz(150);
+                            for (var i = 1; i <= 16; i++) { mouse_event(0x8001, (int)((a.Value.X + (b.Value.X - a.Value.X) * i / 16) * 65536 / SystemParameters.PrimaryScreenWidth), (int)((a.Value.Y + (b.Value.Y - a.Value.Y) * i / 16) * 65536 / SystemParameters.PrimaryScreenHeight), 0, IntPtr.Zero); Zz(40); }
+                            Zz(250); mouse_event(4, 0, 0, 0, IntPtr.Zero);
+                        });
+                        await Task.Delay(700); return null;
                     }
                 default: return "모르는 말";
             }

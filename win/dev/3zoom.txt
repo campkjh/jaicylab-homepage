@@ -2,7 +2,7 @@ size 1250 680
 click 스케줄
 has 김하나 휴가
 shot 70-150퍼센트-스케줄
-click 3개 더
+click ~개 더@2
 wait 900
 shot 71-150퍼센트-상세
 key esc

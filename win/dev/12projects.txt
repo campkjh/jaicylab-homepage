@@ -5,7 +5,7 @@ shot 14-프로젝트
 click 수강 신청 앱
 wait 900
 shot 15-프로젝트-상세
-click 칸:할 일
+click 칸:할 일@2
 type 글자 확인
 key enter
 has 글자 확인
@@ -34,7 +34,7 @@ click 새 문구
 wait 900
 click 칸:제목
 type 시험 문구
-click 칸:내용@2
+click 칸:내용
 type 지어낸 내용
 shot 21-새-문구
 click 추가

@@ -11,9 +11,9 @@ click 새 계정
 wait 900
 shot 24-새-계정
 key esc
-click 칸:아이디@2
+click 칸:아이디
 type newone
-click 칸:비밀번호@2
+click 칸:비밀번호
 type Sample-7
 click 추가
 has newone
