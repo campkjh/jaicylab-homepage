@@ -138,7 +138,7 @@ function collab(m, p, q, b, me) {
   if (a === 'logout') return { ok: true }
   if (a === 'home') return inside ? { me: { name: '김하나', owner: true, can: all }, clients: clients.map(({ id, name, icon, color }) => ({ id, name, icon, color })), partners } : { me: { name: self.name, owner: false, can: self.can }, clients: clients.filter(c => self.clientIds.includes(c.id)) }
   if (!inside && !self.clientIds.includes(cid) && m === 'GET') throw err(403, '볼 수 없는 폴더예요.')
-  if (a === 'accounts') return { accounts: accounts.filter(x => x.client_id === cid).map(x => ({ id: x.id, category: x.category, categoryLabel: kinds.find(k => k.key === x.category)?.label ?? '기타', label: kinds.find(k => k.key === x.category)?.label ?? '기타', url: x.url || null, username: x.username, password: x.password || null, memo: x.memo || null })) }
+  if (a === 'accounts') return { accounts: accounts.filter(x => x.client_id === cid).map(x => ({ id: x.id, category: x.category, categoryLabel: kinds.find(k => k.key === x.category)?.label ?? '기타', label: null, url: x.url || null, username: x.username, password: x.password || null, memo: x.memo || null })) }
   if (a === 'calendar') { if (m === 'GET') return { events: shared.filter(e => e.client === cid).map(e => ({ ...e, editable: inside || e.mine })) }; if (m === 'DELETE') return drop(shared, i); const x = { title: b.title, date: b.date, endDate: b.endDate || null, time: b.time || null, memo: b.memo }; if (i) patch(shared, i, x); else shared.push({ id: id(), client: cid, by: inside ? '김하나' : self.name, mine: !inside, ...x }); return { ok: true, id: seq } }
   if (a === 'reports') {
     const out = r => ({ ...r, partnerName: self.name, requestedBy: '김하나', requestedAt: now(), editable: !inside })
@@ -148,7 +148,7 @@ function collab(m, p, q, b, me) {
     const x = { status: 'submitted', progress: b.progress, done: b.done, next: b.next, issue: b.issue, submittedAt: now() }; if (old) Object.assign(old, x); else reports.unshift({ id: id(), client: cid, kind: 'weekly', title: '주간 진행 보고', message: null, weekStart: b.weekStart, dueDate: null, ...x }); return { ok: true }
   }
   if (a === 'handover') { if (m === 'GET') return hand[cid] ?? { body: '', updatedAt: null, updatedBy: null }; hand[cid] = { body: b.body, updatedAt: now(), updatedBy: '김하나' }; return { ok: true } }
-  if (a === 'partners' && inside) { if (!i) { const x = { id: id(), loginId: b.loginId, name: b.name, active: true, clientIds: b.clientIds, can: b.can, lastLoginAt: null }; partners.push(x); return { partner: x, password: 'sample-pass-01' } } if (s === 'password') return { password: 'sample-pass-02' }; if (m === 'DELETE') return drop(partners, i); return { partner: patch(partners, i, { name: b.name, clientIds: b.clientIds, can: b.can, active: b.active }) } }
+  if (a === 'partners' && inside) { if (b.clientIds && !b.clientIds.length) throw err(400, '볼 수 있는 폴더를 골라 주세요.'); if (!i) { const x = { id: id(), loginId: b.loginId, name: b.name, active: true, clientIds: b.clientIds, can: b.can, lastLoginAt: null }; partners.push(x); return { partner: x, password: 'sample-pass-01' } } if (s === 'password') return { password: 'sample-pass-02' }; if (m === 'DELETE') return drop(partners, i); return { partner: patch(partners, i, { name: b.name, clientIds: b.clientIds, can: b.can, active: b.active }) } }
   throw err(404, '없는 주소예요.')
 }
 

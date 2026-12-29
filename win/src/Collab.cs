@@ -112,7 +112,7 @@ namespace JaicyDesk
                 var t = secret ? new Table(new Col("계정"), new Col("아이디"), new Col("비밀번호"), new Col("메모", 0, .22, 3)) : new Table(new Col("계정"), new Col("아이디")); t.Fresh = First; v.Children.Add(t);
                 foreach (var a in all)
                 {
-                    string label = a["label"].Str, kind = a["categoryLabel"].Str, url = a["url"].Text; if (kind == label) kind = "";
+                    string kind = a["categoryLabel"].Str, label = a["label"].Text ?? kind, url = a["url"].Text; if (kind == label) kind = "";
                     var web = url != null && Regex.IsMatch(url, "^https?://"); var sub = U.Cols(0, kind.Length == 0 ? null : U.Txt(kind + (url != null ? " · " : ""), 12.5, Look.W4, C.Muted), url == null ? null : (web ? (UIElement)U.Link(Regex.Replace(url, "^https?://", ""), () => U.Open(url), 12.5) : U.Txt(url, 12.5, Look.W4, C.Muted)).Star(), url == null ? U.Space() : null);
                     var name = new VBox(2, U.Txt(label, 14, Look.W6), kind.Length == 0 && url == null ? null : sub).Mid();
                     if (secret) t.Add(null, null, null, name, U.CopyText(a["username"].Text, "아이디"), U.CopyText(a["password"].Text, "비밀번호", 13, null, null, true, true), U.Txt(a["memo"].Str, 12.5, Look.W4, C.Muted).Wrap(18, 2));
@@ -211,10 +211,10 @@ namespace JaicyDesk
             var name = new Field(it["name"].Str); var login = new Field(it["loginId"].Str); name.Box.MaxLength = login.Box.MaxLength = 20; login.Off(it.Has);
             var ids = new HashSet<int>(it["clientIds"].Arr.Select(x => x.Int)); var can = Can.ToDictionary(c => c.key, c => it.Has ? it["can"][c.key].Bool : c.key != "secrets"); var active = !it.Has || it["active"].Bool; var busy = false;
             Tap save = null; var folders = new VBox(6); var screens = new VBox(6); var line = new ContentControl { Focusable = false };
-            void Ready() => save.Off(busy || name.Value.Length == 0 || login.Value.Length < 4);
+            void Ready() => save?.Off(busy || name.Value.Length == 0 || login.Value.Length < 4 || ids.Count == 0);
             void Rows()
             {
-                folders.Children.Clear(); foreach (var c in Clients) folders.Children.Add(U.Pick(c["name"].Str, ids.Contains(c.Id), () => { if (!ids.Remove(c.Id)) ids.Add(c.Id); Rows(); }, null, c["icon"].Text, true));
+                folders.Children.Clear(); foreach (var c in Clients) folders.Children.Add(U.Pick(c["name"].Str, ids.Contains(c.Id), () => { if (!ids.Remove(c.Id)) ids.Add(c.Id); Rows(); Ready(); }, null, c["icon"].Text, true));
                 screens.Children.Clear(); foreach (var c in Can.Where(c => c.key != "secrets" || can["accounts"])) screens.Children.Add(U.Pick(c.label, can[c.key], () => { can[c.key] = !can[c.key]; if (c.key == "accounts") can["secrets"] = false; Rows(); }));
                 if (it.Has) line.Content = U.Cols(8, U.Btn("새 비밀번호", () => Shell.Now.Ask("새 비밀번호를 만들까요?", "지금 비밀번호와 로그인은 바로 끊겨요.", "만들기", false, () => Shell.Now.Run(async () => { var j = await Api.Call("POST", P($"partners/{it.Id}/password"), Make.D()); _given = new J(Make.D("id", it.Id, "loginId", it["loginId"].Str, "password", j["password"].Str)); Again("p:" + it.Id); }))), U.Btn(active ? "계정 끄기" : "계정 켜기", () => { active = !active; Rows(); }), active ? null : U.Txt("꺼 둠", 13, Look.W5, C.Muted), U.Space());
             }

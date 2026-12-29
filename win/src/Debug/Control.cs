@@ -129,7 +129,7 @@ namespace JaicyDesk
             var part = what.StartsWith("~"); if (part) what = what.Substring(1); var l = new List<FrameworkElement>();
             // 메뉴 · 말풍선이 먼저, 그다음 창
             foreach (var root in PresentationSource.CurrentSources.OfType<HwndSource>().Where(s => s.RootVisual != null).OrderBy(s => s.RootVisual is Shell ? 1 : 0))
-                foreach (var e in Walk(root.RootVisual).OfType<FrameworkElement>()) { if (!e.IsVisible || e.ActualWidth < 1) continue; var n = Name(e); if (n != null && (part || e is RichTextBox ? n.Contains(what) : n == what)) l.Add(e); }
+                foreach (var e in Walk(root.RootVisual).OfType<FrameworkElement>()) { if (!e.IsVisible || e.ActualWidth < 1) continue; var n = Name(e); if (n != null && (part || e is RichTextBox ? n.Contains(what) : n == what) || e is TextBox t && (part ? t.Text.Contains(what) : t.Text == what)) l.Add(e); }
             return l;
         }
         /// <summary>이름[@번째][>x비율,y비율] · 칸 이름은 [칸:이름]</summary>

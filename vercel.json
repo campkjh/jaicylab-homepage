@@ -1,14 +1,14 @@
 {
-  "crons": [
-    {
-      "path": "/api/cron/gov-sync",
-      "schedule": "0 21 * * *"
-    }
-  ],
   "git": {
     "deploymentEnabled": {
       "windows-app": false,
       "windows-dist": false
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/gov-sync",
+      "schedule": "0 21 * * *"
+    }
+  ]
 }
