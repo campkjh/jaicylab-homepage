@@ -1,0 +1,15 @@
+size 1440 900
+click 계약서
+has ~홈페이지 새로 만들기
+shot 27-계약서
+click ~홈페이지 새로 만들기
+has 계약서 문서
+wait 1500
+shot 28-계약서-한-건
+fake {OUT}\sample-contract.pdf
+click PDF 저장
+wait 3000
+file {OUT}\sample-contract.pdf
+fake
+click 목록
+has 새 계약서

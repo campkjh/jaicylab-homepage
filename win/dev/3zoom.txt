@@ -1,0 +1,11 @@
+size 1250 700
+click 스케줄
+has 주간 회의
+shot 70-150퍼센트-스케줄
+click 주간 회의
+wait 900
+shot 71-150퍼센트-상세
+key esc
+click 계정
+wait 900
+shot 72-150퍼센트-계정

@@ -1,0 +1,37 @@
+size 1440 900
+click 스케줄
+has 주간 회의
+click 주간 회의
+wait 1200
+shot 06-일정-상세
+key esc
+click 새 일정
+has 추가
+wait 700
+type 시험 일정
+shot 07-새-일정
+click 추가
+has 시험 일정
+shot 08-일정-추가됨
+click 시험 일정
+click 일정 삭제
+has 삭제
+shot 09-삭제-확인
+click 삭제
+no 시험 일정
+click 식단
+wait 900
+shot 10-식단
+key esc
+click 휴가
+wait 1500
+shot 11-휴가
+key esc
+click 다음 달
+wait 900
+shot 12-다음-달
+click 오늘
+wait 600
+wheel -120
+wait 900
+shot 13-휠로-넘김

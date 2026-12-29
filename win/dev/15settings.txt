@@ -1,0 +1,7 @@
+size 1440 900
+click 설정
+wait 1200
+shot 29-설정
+click 업데이트 확인
+said 최신
+shot 30-업데이트-확인

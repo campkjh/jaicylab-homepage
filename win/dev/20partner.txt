@@ -1,0 +1,50 @@
+size 1440 900
+has 로그인
+click 칸:아이디
+type partner
+click 칸:비밀번호
+type sample
+key enter
+has ganada
+shot 50-파트너-계정
+no 스케줄
+no 계약서
+click 라마바 학원
+has ramaba
+shot 51-파트너-다른-폴더
+click 가나다 스튜디오
+click 캘린더
+has 중간 점검
+shot 52-파트너-캘린더
+click 전달 회의
+wait 900
+shot 53-파트너-남의-일정
+no 저장
+key esc
+click 중간 점검
+has 저장
+shot 54-파트너-내-일정
+key esc
+click 진행 보고
+has 보고 쓰기
+shot 55-파트너-진행-보고
+click 사진 원본이 있나요
+wait 900
+shot 56-파트너-다른-요청
+click 칸:답
+type 공유 폴더에 있어요
+click 보내기
+said 보냈어요
+click 보고 쓰기
+wait 900
+click 칸:이번 주에 한 일
+type 문의 화면을 끝냈어요
+shot 57-파트너-보고-쓰기
+click 보내기
+said 보냈어요
+has 문의 화면을 끝냈어요
+shot 58-파트너-보낸-뒤
+click 인수인계
+has ~켜는 차례
+no 고치기
+shot 59-파트너-인수인계

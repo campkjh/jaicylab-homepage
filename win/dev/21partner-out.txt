@@ -1,0 +1,7 @@
+size 1440 900
+has 로그아웃
+click 로그아웃
+wait 500
+shot 60-파트너-로그아웃
+click 로그아웃@2
+has 가입 신청

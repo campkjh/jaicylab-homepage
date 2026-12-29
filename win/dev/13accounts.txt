@@ -1,0 +1,20 @@
+size 1440 900
+click 계정
+has ganada
+shot 22-계정
+over ganada
+right ganada
+wait 500
+shot 23-계정-메뉴
+key esc
+click 새 계정
+wait 900
+shot 24-새-계정
+key esc
+click 연락처
+wait 1000
+shot 25-연락처
+click 홍길동
+wait 900
+shot 26-연락처-상세
+key esc

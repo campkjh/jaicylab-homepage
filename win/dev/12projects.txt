@@ -1,0 +1,31 @@
+size 1440 900
+click 프로젝트
+has 수강 신청 앱
+shot 14-프로젝트
+click 수강 신청 앱
+wait 900
+shot 15-프로젝트-상세
+key esc
+click 새 프로젝트
+wait 900
+shot 16-새-프로젝트
+key esc
+click 견적함
+has 가상 의원
+shot 17-견적함
+click ~가상 의원
+wait 900
+shot 18-견적-상세
+key esc
+click 자주쓰는말
+has 첫 인사
+shot 19-자주쓰는말
+click 첫 인사
+wait 900
+shot 20-문구-상세
+click 복사
+said 복사
+key esc
+click 새 문구
+wait 900
+shot 21-새-문구
