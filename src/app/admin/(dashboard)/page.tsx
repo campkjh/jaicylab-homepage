@@ -126,7 +126,7 @@ export default async function DashboardPage() {
                     <Mark name={p.name} icon={p.icon} />
                     <span className="min-w-0 flex-1">
                       <span className="ad-c1">{p.name}</span>
-                      <span className="ad-c2">{p.client_name ?? '미지정'}</span>
+                      {p.client_name !== p.name && <span className="ad-c2">{p.client_name ?? '미지정'}</span>}
                     </span>
                     <StatusBadge status={p.status} />
                     <span className="flex w-[116px] shrink-0 items-center gap-2">

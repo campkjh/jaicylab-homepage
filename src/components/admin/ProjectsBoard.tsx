@@ -230,7 +230,7 @@ export default function ProjectsBoard({ projects, clients, defaultOpenId }: { pr
                   <td>
                     <div className="ad-who">
                       <Mark name={p.name} icon={p.icon} />
-                      <div><span className="ad-c1 b">{p.name}</span><span className="ad-c2">{p.client_name ?? '미지정'}</span></div>
+                      <div><span className="ad-c1 b">{p.name}</span>{p.client_name !== p.name && <span className="ad-c2">{p.client_name ?? '미지정'}</span>}</div>
                     </div>
                   </td>
                   <td><StatusBadge status={p.status} /></td>
