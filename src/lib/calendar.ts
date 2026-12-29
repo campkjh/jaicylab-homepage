@@ -69,12 +69,13 @@ export async function buildMonth(year: number, month: number): Promise<MonthData
     sql`
       SELECT e.id, e.category_id, e.title, e.memo, e.body_html, e.updated_by,
              to_char(e.event_date, 'YYYY-MM-DD') AS event_date,
+             to_char(e.end_date, 'YYYY-MM-DD')   AS end_date,
              to_char(e.event_time, 'HH24:MI')    AS event_time,
              to_char(e.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at,
              c.name                    AS category_name,
              coalesce(c.color, 'gray') AS color
       FROM schedule_events e LEFT JOIN event_categories c ON c.id = e.category_id
-      WHERE e.event_date BETWEEN ${iso(gridStart)} AND ${iso(gridEnd)}
+      WHERE e.event_date <= ${iso(gridEnd)} AND coalesce(e.end_date, e.event_date) >= ${iso(gridStart)}
       ORDER BY e.event_time ASC NULLS LAST, e.id ASC
     `,
     sql`
@@ -120,7 +121,11 @@ export async function buildMonth(year: number, month: number): Promise<MonthData
     return cell
   })
 
-  for (const e of events) byDate.get(e.event_date)?.events.push(e)
+  // 여러 날 일정은 걸친 날짜 칸마다 같은 줄을 넣는다(화면이 이어 붙여 띠로 그린다 · 옛 앱은 날마다 한 칸씩 보인다)
+  for (const e of events) {
+    const last = e.end_date ?? e.event_date
+    for (const cell of cells) if (cell.date >= e.event_date && cell.date <= last) cell.events.push(e)
+  }
   for (const t of tasks) byDate.get(t.due_date)?.tasks.push(t)
   for (const m of meals) byDate.get(m.meal_date)?.meals.push(m)
 

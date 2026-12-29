@@ -169,6 +169,30 @@ enum AdmTheme {
     }
 
     static func todayISO() -> String { dayFormatter.string(from: Date()) }
+
+    private static let seoul: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        return c
+    }()
+
+    /// 'YYYY-MM-DD' 에서 n일 뒤
+    static func addDays(_ iso: String, _ n: Int) -> String {
+        guard let d = dayFormatter.date(from: iso), let r = seoul.date(byAdding: .day, value: n, to: d) else { return iso }
+        return dayFormatter.string(from: r)
+    }
+
+    /// from → to 며칠
+    static func diffDays(_ from: String, _ to: String) -> Int {
+        guard let a = dayFormatter.date(from: from), let b = dayFormatter.date(from: to) else { return 0 }
+        return seoul.dateComponents([.day], from: a, to: b).day ?? 0
+    }
+
+    /// '2026-12-09' → '12.9'
+    static func shortDay(_ iso: String) -> String {
+        let p = iso.split(separator: "-").compactMap { Int($0) }
+        return p.count == 3 ? "\(p[1]).\(p[2])" : iso
+    }
 }
 
 extension UIColor {
@@ -1043,7 +1067,12 @@ final class AdmFieldCell: UITableViewCell {
         [field, valueButton, picker, toggle].forEach { $0.admRemoveAllHandlers() }
         field.keyboardType = .default
         field.isSecureTextEntry = false
+        field.isEnabled = true
+        field.font = AdmType.body
+        field.inputAccessoryView = nil
         field.delegate = nil
+        valueButton.menu = nil
+        valueButton.showsMenuAsPrimaryAction = false
     }
 }
 
@@ -1052,6 +1081,7 @@ final class AdmTextViewCell: UITableViewCell, UITextViewDelegate {
     let textView = UITextView()
     private let placeholder = UILabel()
     var onChange: ((String) -> Void)?
+    var onEnd: ((String) -> Void)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -1088,6 +1118,8 @@ final class AdmTextViewCell: UITableViewCell, UITextViewDelegate {
         self.placeholder.text = placeholder
         self.placeholder.isHidden = !text.isEmpty
     }
+
+    func textViewDidEndEditing(_ textView: UITextView) { onEnd?(textView.text) }
 
     func textViewDidChange(_ textView: UITextView) {
         placeholder.isHidden = !textView.text.isEmpty

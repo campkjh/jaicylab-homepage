@@ -104,6 +104,8 @@ const DDL = [
   `ALTER TABLE schedule_events ADD COLUMN IF NOT EXISTS body_html text`,
   `ALTER TABLE schedule_events ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now()`,
   `ALTER TABLE schedule_events ADD COLUMN IF NOT EXISTS updated_by text`,
+  // 여러 날 일정(띠). event_date = 시작일, end_date = 종료일. 하루짜리는 null.
+  `ALTER TABLE schedule_events ADD COLUMN IF NOT EXISTS end_date date`,
 
   `CREATE TABLE IF NOT EXISTS admin_profiles (
     name       text PRIMARY KEY,
@@ -295,6 +297,21 @@ const DDL = [
   `ALTER TABLE contracts ADD COLUMN IF NOT EXISTS roles jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE contracts ADD COLUMN IF NOT EXISTS tech_stack jsonb NOT NULL DEFAULT '[]'::jsonb`,
 
+  // 앱 워크스페이스의 계약서 폴더. 폴더를 지우면 안의 계약서는 '폴더 없음'으로 남는다.
+  // 계정 폴더는 따로 만들지 않고 clients 줄이 그대로 폴더다(색·순서만 더함).
+  `CREATE TABLE IF NOT EXISTS contract_folders (
+    id         serial PRIMARY KEY,
+    name       text NOT NULL,
+    color      text NOT NULL DEFAULT 'blue',
+    position   integer,
+    created_by text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `ALTER TABLE contracts ADD COLUMN IF NOT EXISTS folder_id integer REFERENCES contract_folders(id) ON DELETE SET NULL`,
+  `ALTER TABLE clients ADD COLUMN IF NOT EXISTS color text`,
+  // 순서를 손대지 않은 폴더는 null = 맨 위(최근에 만든 것부터)
+  `ALTER TABLE clients ADD COLUMN IF NOT EXISTS position integer`,
+
   // 자주 쓰는 말. 카드에서 바로 복사한다.
   `CREATE TABLE IF NOT EXISTS quick_phrases (
     id         serial PRIMARY KEY,
@@ -311,6 +328,7 @@ const DDL = [
   `CREATE INDEX IF NOT EXISTS idx_notes_project ON project_notes(project_id)`,
   `CREATE INDEX IF NOT EXISTS idx_accounts_client ON client_accounts(client_id)`,
   `CREATE INDEX IF NOT EXISTS idx_cards_client ON client_cards(client_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_contracts_folder ON contracts(folder_id)`,
 ]
 
 let ready: Promise<void> | null = null

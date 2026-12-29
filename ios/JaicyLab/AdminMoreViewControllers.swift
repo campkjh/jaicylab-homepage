@@ -533,63 +533,10 @@ final class AdminProjectDetailViewController: AdmTableController, UITextFieldDel
     }
 }
 
-// MARK: - 계약서(목록 네이티브 · 문서 편집은 웹)
-
-final class AdminContractsViewController: AdmTableController {
-    private var contracts: [AdmJSON] = []
-
-    init() {
-        super.init(title: "계약서")
-        navigationItem.largeTitleDisplayMode = .never
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        tableView.register(AdmRowCell.self, forCellReuseIdentifier: AdmRowCell.id)
-        navigationItem.rightBarButtonItem = AdmTheme.iconButton("AdmPlus", label: "새 계약서", target: self, action: #selector(newContract))
-    }
-
-    override func reload() async throws {
-        contracts = try await AdmAPI.call("GET", "contracts")["contracts"].array
-        showEmpty(contracts.isEmpty ? "계약서가 없어요.\n오른쪽 위 + 로 새로 만들어요." : nil)
-        tableView.reloadData()
-    }
-
-    @objc private func newContract() { admOpenWeb("/admin/contracts/new", title: "새 계약서") }
-
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { contracts.count }
-
-    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        contracts.isEmpty ? nil : "계약서 문서·PDF 는 서식이 깨지지 않도록 웹 편집 화면에서 열려요."
-    }
-
-    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let c = contracts[indexPath.row]
-        let cell = themed(tableView.dequeueReusableCell(withIdentifier: AdmRowCell.id, for: indexPath)) as! AdmRowCell
-        var chips: [(String, AdmTheme.Tone)] = [(c["kind_label"].str, AdmTheme.tone(c["kind"].str == "app" ? "purple" : "blue"))]
-        if let type = c["type_label"].text { chips.append((type, AdmTheme.tone("gray"))) }
-        if c["payment_type"].str == "installment" { chips.append(("분할", AdmTheme.tone("amber"))) }
-        if c["status"].str == "signed" { chips.append(("체결", AdmTheme.tone("green"))) }
-        let date = c["contract_date"].text ?? c["created_at"].str
-        cell.configure(title: c["gap_company"].text ?? c["title"].text ?? "계약서 #\(c["id"].str)", sub: c["title"].text, meta: "\(AdmTheme.won(c["total"].int)) · \(date)", chips: chips)
-        cell.accessoryView = AdmTheme.chevron()
-        return cell
-    }
-
-    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-        let c = contracts[indexPath.row]
-        admOpenWeb("/admin/contracts/\(c["id"].str)", title: c["gap_company"].text ?? "계약서")
-    }
-}
-
 // MARK: - 설정(프로필 · 팀원 승인 · 일정 카테고리 · 타임라인 상태 · 계정 종류)
 
 final class AdminSettingsViewController: AdmTableController {
-    private enum Section { case profile, members, categories, statuses, accountCategories, web }
+    private enum Section { case profile, members, categories, statuses, accountCategories, access }
     private var sections: [Section] = [.profile, .members, .categories, .statuses, .accountCategories]
     private var profile = AdmJSON(nil)
     private var owner = false
@@ -633,7 +580,7 @@ final class AdminSettingsViewController: AdmTableController {
             members = []
             membersError = (error as? APIError)?.status == 404 ? "팀원 승인 기능을 준비 중이에요." : "팀원 목록을 불러오지 못했어요."
         }
-        sections = [.profile, .members, .categories, .statuses, .accountCategories] + (owner ? [.web] : [])
+        sections = [.profile, .members, .categories, .statuses, .accountCategories] + (owner ? [.access] : [])
         tableView.reloadData()
         if let url = AdmAPI.imageURL(profile["avatar_url"].text) {
             avatar = await AdmImageCache.load(url)
@@ -656,7 +603,7 @@ final class AdminSettingsViewController: AdmTableController {
         case .categories: return categories.count + 1
         case .statuses: return statuses.count + 1
         case .accountCategories: return accountCategories.count + 1
-        case .web: return 1
+        case .access: return 1
         }
     }
 
@@ -667,7 +614,7 @@ final class AdminSettingsViewController: AdmTableController {
         case .categories: return "일정 카테고리"
         case .statuses: return "타임라인 상태"
         case .accountCategories: return "계정 종류"
-        case .web: return "더 보기"
+        case .access: return "팀"
         }
     }
 
@@ -739,8 +686,10 @@ final class AdminSettingsViewController: AdmTableController {
             guard indexPath.row < accountCategories.count else { return actionCell(indexPath, "계정 종류 추가") }
             let k = accountCategories[indexPath.row]
             return listCell(indexPath, text: k["label"].str, secondary: "계정 \(k["usage"].int ?? 0)개", icon: "AdmLock", color: AdmTheme.ink, subtitle: false)
-        case .web:
-            return listCell(indexPath, text: "접속 기록 (웹)", icon: "AdmOpen", color: AdmTheme.ink, subtitle: false)
+        case .access:
+            let cell = listCell(indexPath, text: "접속 기록", icon: "AdmClock", color: AdmTheme.ink, subtitle: false)
+            cell.accessoryView = AdmTheme.chevron()
+            return cell
         }
     }
 
@@ -752,7 +701,7 @@ final class AdminSettingsViewController: AdmTableController {
         case .categories: indexPath.row < categories.count ? categoryMenu(categories[indexPath.row]) : addCategory()
         case .statuses: indexPath.row < statuses.count ? statusMenu(statuses[indexPath.row]) : addStatus()
         case .accountCategories: indexPath.row < accountCategories.count ? accountCategoryMenu(accountCategories[indexPath.row]) : addAccountCategory()
-        case .web: admOpenWeb("/admin/settings", title: "설정 (웹)")
+        case .access: navigationController?.pushViewController(AdminAccessViewController(), animated: true)
         }
     }
 
@@ -917,5 +866,89 @@ final class AdminSettingsViewController: AdmTableController {
                 }
             },
         ], cancel: "닫기", from: self)
+    }
+}
+
+// MARK: - 접속 기록(대표만 · GET settings/access)
+
+final class AdminAccessViewController: AdmTableController {
+    private var sections: [(title: String, rows: [(title: String, sub: String, meta: String?)])] = []
+
+    init() {
+        super.init(title: "접속 기록")
+        navigationItem.largeTitleDisplayMode = .never
+        refreshInterval = 60
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var liveTables: Set<String>? { [] }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        tableView.register(AdmRowCell.self, forCellReuseIdentifier: AdmRowCell.id)
+    }
+
+    override func reload() async throws {
+        let json = try await AdmAPI.call("GET", "settings/access")
+        let people = json["summary"].array.map { p in
+            (title: p["name"].str, sub: "오늘 \(Self.length(p["today_sec"].int)) · 7일 \(Self.length(p["week_sec"].int)) · 30일 \(Self.length(p["month_sec"].int))", meta: Self.stamp(p["last_at"].text, "M월 d일 HH:mm").map { "마지막 \($0)" })
+        }
+        var days: [(String, [(title: String, sub: String, meta: String?)])] = []
+        for d in json["days"].array {
+            let day = AdmTheme.dayLabel(d["day"].str)
+            let span = [Self.stamp(d["first_at"].text, "HH:mm"), Self.stamp(d["last_at"].text, "HH:mm")].compactMap { $0 }.joined(separator: " – ")
+            let row = (title: d["name"].str, sub: "\(Self.length(d["seconds"].int)) · \(d["sessions"].int ?? 0)번", meta: Optional(span))
+            if days.last?.0 == day { days[days.count - 1].1.append(row) } else { days.append((day, [row])) }
+        }
+        var pages: [(String, [(title: String, sub: String, meta: String?)])] = []
+        for p in json["pages"].array {
+            let who = "\(p["name"].str) · 7일 화면별"
+            let row = (title: Self.screen(p["location"].str), sub: Self.length(p["seconds"].int), meta: String?.none)
+            if pages.last?.0 == who {
+                if pages[pages.count - 1].1.count < 8 { pages[pages.count - 1].1.append(row) }
+            } else { pages.append((who, [row])) }
+        }
+        sections = (people.isEmpty ? [] : [("사람별", people)]) + pages.map { ($0.0, $0.1) } + days.map { ($0.0, $0.1) }
+        showEmpty(sections.isEmpty ? "아직 접속 기록이 없어요" : nil, icon: "AdmClock")
+        tableView.reloadData()
+    }
+
+    private static func length(_ sec: Int?) -> String {
+        let s = max(0, sec ?? 0)
+        if s < 60 { return s == 0 ? "0분" : "1분 미만" }
+        let h = s / 3600, m = Int((Double(s % 3600) / 60).rounded())
+        return h == 0 ? "\(m)분" : (m == 0 ? "\(h)시간" : "\(h)시간 \(m)분")
+    }
+
+    private static func stamp(_ iso: String?, _ format: String) -> String? {
+        guard let iso else { return nil }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = parser.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ko_KR")
+        f.timeZone = TimeZone(identifier: "Asia/Seoul")
+        f.dateFormat = format
+        return f.string(from: date)
+    }
+
+    private static func screen(_ path: String) -> String {
+        let names = [("/admin/schedule", "스케줄"), ("/admin/projects", "프로젝트"), ("/admin/clients", "계정"), ("/admin/quotes", "견적함"), ("/admin/contracts", "계약서"), ("/admin/phrases", "메모"), ("/admin/settings", "설정")]
+        if path == "/admin" { return "대시보드" }
+        return names.first { path == $0.0 || path.hasPrefix($0.0 + "/") }?.1 ?? path
+    }
+
+    override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].rows.count }
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { sections[section].title }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let r = sections[indexPath.section].rows[indexPath.row]
+        let cell = themed(tableView.dequeueReusableCell(withIdentifier: AdmRowCell.id, for: indexPath)) as! AdmRowCell
+        cell.configure(title: r.title, sub: r.sub, meta: r.meta)
+        cell.selectionStyle = .none
+        return cell
     }
 }

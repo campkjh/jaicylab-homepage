@@ -1,14 +1,14 @@
 import UIKit
 import WebKit
 
-/// 팀 어드민 탭바(전부 네이티브). 홈 = 캘린더. 홈·계정·메모·견적함·마이페이지.
+/// 팀 어드민 탭바(전부 네이티브). 홈 = 캘린더. 홈·워크스페이스(계약서·계정 폴더)·메모·견적함·마이페이지.
 /// 데이터는 /api/admin/app/**(웹 어드민과 같은 DB·같은 규칙)라 앱에서 바꾸면 웹에, 웹에서 바꾸면 앱에(진입·당겨서·20초마다) 보인다.
 /// 아이콘 = 흑백아이콘(토스 mono) 템플릿 이미지(Adm*).
 final class AdminTabBarController: GlassTabBarController {
-    private enum Tab: Int { case calendar, accounts, memo, quotes, my }
+    private enum Tab: Int { case calendar, work, memo, quotes, my }
 
     private let calendar = AdminScheduleViewController()
-    private let clients = AdminClientsViewController()
+    private let work = AdminWorkspaceViewController()
     private let phrases = AdminMemoViewController()
     private let quotes = AdminQuotesViewController()
     private let my = AdminMyViewController()
@@ -21,7 +21,7 @@ final class AdminTabBarController: GlassTabBarController {
         AdmLive.start()   // 실시간 바뀜 보기(어드민 떠 있는 동안)
         makeTabs([
             (calendar, "홈", "AdmTabCalendar"),
-            (clients, "계정", "AdmTabAccount"),
+            (work, "워크스페이스", "AdmTabFolder"),
             (phrases, "메모", "AdmTabMemo"),
             (quotes, "견적함", "AdmTabQuote"),
             (my, "마이", "AdmTabMy"),   // 탭 글씨는 짧게(사진 아이콘 옆 "마이…" 잘림) — 화면 제목은 마이페이지
@@ -145,7 +145,7 @@ final class AdminTabBarController: GlassTabBarController {
         if let push { navigation?.pushViewController(push, animated: false) }
     }
 
-    /// 바깥(푸시·링크)에서 들어온 어드민 경로를 알맞은 네이티브 화면으로 연다. 네이티브에 없는 화면은 웹으로.
+    /// 바깥(푸시·링크)에서 들어온 어드민 경로를 알맞은 네이티브 화면으로 연다.
     func open(_ url: URL) {
         loadViewIfNeeded()
         let path = url.path.count > 1 && url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
@@ -161,29 +161,20 @@ final class AdminTabBarController: GlassTabBarController {
             } else {
                 select(.calendar)
             }
-        case "clients": select(.accounts)
+        case "clients": select(.work)
         case "phrases": select(.memo)
         case "quotes": select(.quotes)
         case "projects":
             if let third, let id = Int(third) { select(.my, push: AdminProjectDetailViewController(projectId: id)) } else { select(.my, push: AdminProjectsViewController()) }
         case "contracts":
-            if third == nil {
-                select(.my, push: AdminContractsViewController())
-            } else {
-                let page = WebTabViewController(path: path, title: "계약서", kind: .adminTab)
-                page.load(url)
-                select(.my, push: page)
-            }
+            if let third, let id = Int(third) { select(.work, push: AdminContractViewController(contractId: id)) } else { select(.work, push: AdminContractListViewController(scope: .all)) }
         case "settings": select(.my, push: AdminSettingsViewController())
-        default:
-            let page = WebTabViewController(path: path, title: nil, kind: .adminTab)
-            page.load(url)
-            (selectedViewController as? UINavigationController)?.pushViewController(page, animated: true)
+        default: break   // 앱에 없는 주소면 보던 화면 그대로
         }
     }
 }
 
-/// 어드민 마이페이지(네이티브): 내 정보 / 어드민 메뉴(대시보드·프로젝트·계약서·설정 — 전부 네이티브) / Face ID / 고객 화면 보기 / 로그아웃.
+/// 어드민 마이페이지(네이티브): 내 정보 / 어드민 메뉴(대시보드·프로젝트·설정 — 전부 네이티브) / Face ID / 고객 화면 보기 / 로그아웃.
 final class AdminMyViewController: AdmTableController {
     private enum Row {
         case profile
@@ -232,7 +223,6 @@ final class AdminMyViewController: AdmTableController {
             ("어드민", nil, [
                 .link("대시보드", "AdmDashboard", nil, { [weak self] in self?.push(AdminDashboardViewController()) }),
                 .link("프로젝트", "AdmProject", nil, { [weak self] in self?.push(AdminProjectsViewController()) }),
-                .link("계약서", "AdmContract", nil, { [weak self] in self?.push(AdminContractsViewController()) }),
                 .link("설정", "AdmSetting", pendingMembers > 0 ? "승인 대기 \(pendingMembers)" : nil, { [weak self] in self?.push(AdminSettingsViewController()) }),
             ]),
             ("화면", nil, [

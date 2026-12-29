@@ -4,7 +4,7 @@ import UIKit
 // 일정 글쓰기 화면(사장 261209 "캘린더 글 쓸 때 이 화면으로 — 레이아웃 그대로, 단추는 네이티브 글래스")
 // 위 = [취소 | 키보드 내림]  '일정 · 카테고리 ▼'  [등록]   ← iOS 26 막대 단추 = 네이티브 유리
 // 본문 = 큰 제목 · 줄 · 날짜/시간 줄 · 본문(사진·굵게·목록) · 아래 도구 줄(유리 묶음 + 저장)
-// 저장 = 새 일정 POST events → 본문 PUT events/{id}/body(웹과 같은 sanitize). 서식이 많은 본문은 읽기 전용 + 웹 편집기.
+// 저장 = 새 일정 POST events → 본문 PUT events/{id}/body(웹과 같은 sanitize). 웹 편집기가 만드는 서식을 앱에서 그대로 읽고 고친다(AdmBodyCodec).
 
 final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFieldDelegate, PHPickerViewControllerDelegate {
     /// 새 일정(eventId nil) 또는 기존 일정 고치기
@@ -26,13 +26,13 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
 
     private var eventId: Int?
     private var date: String
+    private var endDate: String?
     private var time: String?
     private var categoryId: Int?
     private var categoryName: String?
     private var updatedBy: String?
     private var updatedAt: String?
     private var loaded: Bool
-    private var richBody = false
     private var metaDirty = false
     private var bodyEdited = false
     private var saving = false
@@ -42,13 +42,15 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
 
     private static let side: CGFloat = 20
     private static let bodyFont = UIFont.systemFont(ofSize: 17, weight: .regular)
-    private static let bodyBold = UIFont.systemFont(ofSize: 17, weight: .bold)
     private static let paper = AdmTheme.dyn(0x0B1226, 0xFFFFFF)
 
     private let textView = UITextView(usingTextLayoutManager: false)
     private let header = UIView()
     private let titleField = UITextField()
     private let dateButton = UIButton(type: .system)
+    private let endButton = UIButton(type: .system)
+    private let endClear = UIButton(type: .system)
+    private let arrow = UIImageView(image: UIImage(systemName: "arrow.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)))
     private let timeButton = UIButton(type: .system)
     private let timeClear = UIButton(type: .system)
     private let note = UILabel()
@@ -58,6 +60,7 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
     private let bar = UIView()
     private let photoButton = UIButton(type: .system)
     private let boldButton = UIButton(type: .system)
+    private let styleButton = UIButton(type: .system)
     private let listButton = UIButton(type: .system)
     private let moreButton = UIButton(type: .system)
     private let saveButton = UIButton(type: .system)
@@ -111,12 +114,6 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
             didFocus = true
             titleField.becomeFirstResponder()
         }
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        // 웹 편집기에서 돌아오면 본문을 다시 받는다
-        if richBody, loaded, let eventId, !(navigationController?.isBeingPresented ?? true) { reloadBody(eventId) }
     }
 
     override func viewDidLayoutSubviews() {
@@ -206,11 +203,18 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
             button.configuration = c
         }
         dateButton.addAction(UIAction { [weak self] _ in self?.pickDate() }, for: .touchUpInside)
+        var e = UIButton.Configuration.plain()
+        e.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 4)
+        endButton.configuration = e
+        endButton.addAction(UIAction { [weak self] _ in self?.pickEnd() }, for: .touchUpInside)
         timeButton.addAction(UIAction { [weak self] _ in self?.pickTime() }, for: .touchUpInside)
         var x = UIButton.Configuration.plain()
         x.image = UIImage(systemName: "xmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .regular))
         x.baseForegroundColor = AdmTheme.inkMuted
         x.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 2, bottom: 8, trailing: 8)
+        endClear.configuration = x
+        endClear.accessibilityLabel = "종료일 지우기"
+        endClear.addAction(UIAction { [weak self] _ in self?.setEnd(nil) }, for: .touchUpInside)
         timeClear.configuration = x
         timeClear.accessibilityLabel = "시간 지우기"
         timeClear.addAction(UIAction { [weak self] _ in
@@ -218,11 +222,20 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
             self?.metaDirty = true
             self?.refreshMeta()
         }, for: .touchUpInside)
-        let meta = UIStackView(arrangedSubviews: [dateButton, timeButton, timeClear, UIView()])
-        meta.axis = .horizontal
-        meta.spacing = 14
-        meta.setCustomSpacing(0, after: timeButton)
-        meta.alignment = .center
+        // 날짜 줄 = 시작일 → 종료일 · 시간은 다음 줄
+        arrow.tintColor = AdmTheme.inkMuted
+        arrow.setContentHuggingPriority(.required, for: .horizontal)
+        let days = UIStackView(arrangedSubviews: [dateButton, arrow, endButton, endClear, UIView()])
+        days.setCustomSpacing(0, after: endButton)
+        let clock = UIStackView(arrangedSubviews: [timeButton, timeClear, UIView()])
+        clock.setCustomSpacing(0, after: timeButton)
+        for row in [days, clock] {
+            row.axis = .horizontal
+            row.alignment = .center
+        }
+        days.spacing = 8
+        let meta = UIStackView(arrangedSubviews: [days, clock])
+        meta.axis = .vertical
 
         note.font = .systemFont(ofSize: 12, weight: .medium)
         note.textColor = AdmTheme.inkMuted
@@ -274,13 +287,13 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         let group = Self.glassGroup()
         group.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(group)
-        let tools = UIStackView(arrangedSubviews: [photoButton, boldButton, listButton, moreButton])
+        let tools = UIStackView(arrangedSubviews: [photoButton, boldButton, styleButton, listButton, moreButton])
         tools.axis = .horizontal
         tools.spacing = 2
         tools.translatesAutoresizingMaskIntoConstraints = false
         group.contentView.addSubview(tools)
 
-        let items: [(UIButton, String, String)] = [(photoButton, "camera", "사진 넣기"), (boldButton, "bold", "굵게"), (listButton, "list.bullet", "목록"), (moreButton, "ellipsis", "더 보기")]
+        let items: [(UIButton, String, String)] = [(photoButton, "camera", "사진 넣기"), (boldButton, "bold", "굵게"), (styleButton, "textformat", "글자 모양"), (listButton, "list.bullet", "목록"), (moreButton, "ellipsis", "더 보기")]
         for (button, icon, label) in items {
             var c = UIButton.Configuration.plain()
             c.image = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))
@@ -295,6 +308,8 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         photoButton.addAction(UIAction { [weak self] _ in self?.pickPhoto() }, for: .touchUpInside)
         boldButton.addAction(UIAction { [weak self] _ in self?.toggleBold() }, for: .touchUpInside)
         listButton.addAction(UIAction { [weak self] _ in self?.toggleList() }, for: .touchUpInside)
+        styleButton.showsMenuAsPrimaryAction = true
+        styleButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.styleMenu() ?? []) }])
         moreButton.showsMenuAsPrimaryAction = true
         moreButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.moreMenu() ?? []) }])
 
@@ -358,6 +373,7 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
                 let event = AdmEvent(json["event"])
                 titleField.text = event.title
                 date = event.date
+                endDate = event.endDate
                 time = event.time.map { String($0.prefix(5)) }
                 categoryId = event.categoryId
                 categoryName = event.categoryName
@@ -378,32 +394,12 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         }
     }
 
-    private func reloadBody(_ id: Int) {
-        Task { @MainActor in
-            guard let json = try? await AdmAPI.call("GET", "events/\(id)") else { return }
-            let event = AdmEvent(json["event"])
-            updatedBy = event.updatedBy
-            updatedAt = event.updatedAt
-            applyBody(event.bodyHTML)
-            refreshMeta()
-            refreshTools()
-        }
-    }
-
     private func applyBody(_ html: String?) {
-        let source = html ?? ""
-        richBody = !AdmBodyCodec.isSimple(source)
-        if richBody {
-            textView.attributedText = AdmHTML.attributed(source) ?? NSAttributedString()
-            textView.isEditable = false
-        } else {
-            textView.attributedText = AdmBodyCodec.decode(source, width: textWidth)
-            textView.isEditable = true
-            textView.typingAttributes = Self.baseAttributes(bold: false)
-            loadImages()
-        }
+        textView.attributedText = AdmBodyCodec.decode(html ?? "", width: textWidth)
+        textView.typingAttributes = Self.baseAttributes(bold: false)
+        loadImages()
         bodyEdited = false
-        placeholder.isHidden = textView.attributedText.length > 0 || richBody
+        placeholder.isHidden = textView.attributedText.length > 0
     }
 
     private var textWidth: CGFloat {
@@ -441,15 +437,17 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         titleButton.accessibilityLabel = "카테고리 \(name ?? "없음")"
 
         dateButton.configuration?.attributedTitle = AttributedString(AdmTheme.dayLabel(date), attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .medium)]))
+        dateButton.accessibilityLabel = "시작일 \(AdmTheme.dayLabel(date))"
+        endButton.configuration?.attributedTitle = AttributedString(endDate.map(AdmTheme.dayLabel) ?? "종료일", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .medium)]))
+        endButton.configuration?.baseForegroundColor = endDate == nil ? AdmTheme.inkMuted : AdmTheme.inkSoft
+        endButton.accessibilityLabel = endDate.map { "종료일 \(AdmTheme.dayLabel($0))" } ?? "종료일 추가"
+        endClear.isHidden = endDate == nil
         let timeText = time.map(Self.prettyClock) ?? "시간 추가"
         timeButton.configuration?.attributedTitle = AttributedString(timeText, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .medium)]))
         timeButton.configuration?.baseForegroundColor = time == nil ? AdmTheme.inkMuted : AdmTheme.inkSoft
         timeClear.isHidden = time == nil
 
-        if richBody {
-            note.text = "링크·색 같은 서식이 있는 본문이라 여기선 읽기만 돼요. ··· › 웹 편집기에서 고쳐 주세요."
-            note.isHidden = false
-        } else if eventId != nil, let updatedBy {
+        if eventId != nil, let updatedBy {
             note.text = "마지막 수정 · " + ([updatedBy, Self.prettyTime(updatedAt)].compactMap { $0 }.joined(separator: " · "))
             note.isHidden = false
         } else {
@@ -466,10 +464,9 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
     }
 
     private func refreshTools() {
-        let editable = loaded && !richBody
-        for b in [photoButton, boldButton, listButton] {
-            b.isEnabled = editable
-            b.alpha = editable ? 1 : 0.35
+        for b in [photoButton, boldButton, styleButton, listButton] {
+            b.isEnabled = loaded
+            b.alpha = loaded ? 1 : 0.35
         }
         let bold = isBoldAtCursor
         boldButton.configuration?.baseForegroundColor = bold ? AdmThemes.solid : AdmTheme.ink
@@ -477,26 +474,77 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         boldButton.accessibilityTraits = bold ? [.button, .selected] : .button
     }
 
-    private var isBoldAtCursor: Bool {
+    private var isBoldAtCursor: Bool { cursorHas(\.bold) }
+
+    /// 고른 글 전부(없으면 다음에 칠 글)가 이 모양인가
+    private func cursorHas(_ key: KeyPath<AdmFmt, Bool>) -> Bool {
         let r = textView.selectedRange
-        if r.length > 0 {
-            var all = true
-            textView.textStorage.enumerateAttribute(.font, in: r) { v, _, stop in
-                if !Self.isBold(v as? UIFont) { all = false; stop.pointee = true }
-            }
-            return all
+        guard r.length > 0 else { return AdmFmt(textView.typingAttributes)[keyPath: key] }
+        var all = true
+        textView.textStorage.enumerateAttributes(in: r) { attrs, _, stop in
+            if attrs[.attachment] == nil, !AdmFmt(attrs)[keyPath: key] { all = false; stop.pointee = true }
         }
-        return Self.isBold(textView.typingAttributes[.font] as? UIFont)
+        return all
     }
 
-    private static func isBold(_ font: UIFont?) -> Bool { font?.fontDescriptor.symbolicTraits.contains(.traitBold) ?? false }
-
-    static func baseAttributes(bold: Bool) -> [NSAttributedString.Key: Any] {
-        let p = NSMutableParagraphStyle()
-        p.lineSpacing = 5
-        p.paragraphSpacing = 2
-        return [.font: bold ? bodyBold : bodyFont, .foregroundColor: AdmTheme.ink, .paragraphStyle: p]
+    private var colorAtCursor: String? {
+        let r = textView.selectedRange
+        let attrs = r.length > 0 ? textView.textStorage.attributes(at: r.location, effectiveRange: nil) : textView.typingAttributes
+        return AdmFmt(attrs).color
     }
+
+    /// 고른 글(없으면 다음에 칠 글)의 모양을 바꾼다
+    private func applyFormat(_ change: (inout AdmFmt) -> Void) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        let r = textView.selectedRange
+        guard r.length > 0 else {
+            var f = AdmFmt(textView.typingAttributes)
+            change(&f)
+            textView.typingAttributes = f.attributes
+            refreshTools()
+            return
+        }
+        let storage = textView.textStorage
+        storage.beginEditing()
+        storage.enumerateAttributes(in: r) { attrs, sub, _ in
+            guard attrs[.attachment] == nil else { return }
+            var f = AdmFmt(attrs)
+            change(&f)
+            storage.setAttributes(f.attributes, range: sub)
+        }
+        storage.endEditing()
+        textView.selectedRange = r
+        bodyChanged()
+    }
+
+    /// 웹 편집기와 같은 글자 색
+    private static let textColors: [(name: String, css: String)] = [
+        ("초록", "#12b76a"), ("파랑", "#2563eb"), ("빨강", "#dc2626"), ("주황", "#d97706"), ("보라", "#7c3aed"), ("회색", "#9b9a97"),
+    ]
+
+    private func styleMenu() -> [UIMenuElement] {
+        func toggle(_ title: String, _ icon: String, _ key: WritableKeyPath<AdmFmt, Bool>) -> UIAction {
+            let on = cursorHas(key)
+            return UIAction(title: title, image: UIImage(systemName: icon), state: on ? .on : .off) { [weak self] _ in
+                self?.applyFormat { $0[keyPath: key] = !on }
+            }
+        }
+        let current = colorAtCursor
+        var colors: [UIMenuElement] = [UIAction(title: "기본", state: current == nil ? .on : .off) { [weak self] _ in self?.applyFormat { $0.color = nil } }]
+        colors += Self.textColors.map { c in
+            UIAction(title: c.name, image: Self.dot(AdmFmt.uiColor(c.css) ?? AdmTheme.ink), state: current == c.css ? .on : .off) { [weak self] _ in
+                self?.applyFormat { $0.color = c.css }
+            }
+        }
+        return [
+            toggle("기울임", "italic", \.italic),
+            toggle("밑줄", "underline", \.under),
+            toggle("취소선", "strikethrough", \.strike),
+            UIMenu(title: "글자 색", image: UIImage(systemName: "paintpalette"), children: colors),
+        ]
+    }
+
+    static func baseAttributes(bold: Bool) -> [NSAttributedString.Key: Any] { AdmFmt(bold: bold).attributes }
 
     private static func prettyClock(_ hhmm: String) -> String {
         let parts = hhmm.split(separator: ":").compactMap { Int($0) }
@@ -530,11 +578,30 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         let current = AdmTheme.dayFormatter.date(from: date) ?? Date()
         let sheet = AdmPickerSheet(mode: .date, date: current, allowClear: false) { [weak self] picked in
             guard let self, let picked else { return }
-            self.date = AdmTheme.dayFormatter.string(from: picked)
+            let next = AdmTheme.dayFormatter.string(from: picked)
+            // 시작일을 옮기면 띠 길이는 그대로
+            self.endDate = self.endDate.map { AdmTheme.addDays($0, AdmTheme.diffDays(self.date, next)) }
+            self.date = next
             self.metaDirty = true
             self.refreshMeta()
         }
         present(sheet, animated: true)
+    }
+
+    private func pickEnd() {
+        view.endEditing(true)
+        let start = AdmTheme.dayFormatter.date(from: date) ?? Date()
+        let current = endDate.flatMap { AdmTheme.dayFormatter.date(from: $0) } ?? start
+        present(AdmPickerSheet(mode: .date, date: current, allowClear: endDate != nil, minimum: start, clearTitle: "종료일 없음") { [weak self] picked in
+            self?.setEnd(picked.map { AdmTheme.dayFormatter.string(from: $0) })
+        }, animated: true)
+    }
+
+    /// 시작일과 같거나 앞이면 하루짜리
+    private func setEnd(_ iso: String?) {
+        endDate = iso.flatMap { $0 > date ? $0 : nil }
+        metaDirty = true
+        refreshMeta()
     }
 
     private func pickTime() {
@@ -576,25 +643,16 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
 
     private func moreMenu() -> [UIMenuElement] {
         var items: [UIMenuElement] = [
-            UIAction(title: "날짜 바꾸기", image: UIImage(systemName: "calendar")) { [weak self] _ in self?.pickDate() },
+            UIAction(title: "시작일 바꾸기", image: UIImage(systemName: "calendar")) { [weak self] _ in self?.pickDate() },
+            UIAction(title: endDate == nil ? "종료일 추가" : "종료일 바꾸기", image: UIImage(systemName: "calendar.badge.clock")) { [weak self] _ in self?.pickEnd() },
             UIAction(title: time == nil ? "시간 추가" : "시간 바꾸기", image: UIImage(systemName: "clock")) { [weak self] _ in self?.pickTime() },
         ]
         if let eventId {
-            items.append(UIAction(title: "웹 편집기에서 본문 고치기", image: UIImage(systemName: "globe")) { [weak self] _ in self?.openWebEditor(eventId) })
             items.append(UIMenu(options: .displayInline, children: [
                 UIAction(title: "일정 삭제", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.deleteEvent(eventId) },
             ]))
         }
         return items
-    }
-
-    private func openWebEditor(_ id: Int) {
-        let go = { [weak self] in
-            guard let self else { return }
-            self.richBody = true   // 돌아오면 다시 받기
-            self.navigationController?.pushViewController(WebTabViewController(path: "/admin/schedule/event/\(id)", title: "본문 편집", kind: .adminTab), animated: true)
-        }
-        if metaDirty || bodyEdited { save(close: false, then: go) } else { go() }
     }
 
     private func deleteEvent(_ id: Int) {
@@ -623,8 +681,8 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         guard loaded, !saving else { return }
         if close { view.endEditing(true) }
         let title = (titleField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let html: String? = (!richBody && bodyEdited) ? AdmBodyCodec.encode(textView.attributedText) : nil
-        let meta: [String: Any] = ["title": title, "event_date": date, "event_time": time ?? "", "category_id": categoryId ?? 0]
+        let html: String? = bodyEdited ? AdmBodyCodec.encode(textView.attributedText) : nil
+        let meta: [String: Any] = ["title": title, "event_date": date, "end_date": endDate ?? "", "event_time": time ?? "", "category_id": categoryId ?? 0]
         let wasNew = eventId == nil
         saving = true
         refreshDone()
@@ -669,10 +727,11 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
 
     private func bodyChanged() {
         bodyEdited = true
-        placeholder.isHidden = textView.textStorage.length > 0 || richBody
+        placeholder.isHidden = textView.textStorage.length > 0
         if textView.textStorage.length == 0 {
-            let bold = Self.isBold(textView.typingAttributes[.font] as? UIFont)
-            textView.typingAttributes = Self.baseAttributes(bold: bold)
+            var f = AdmFmt(textView.typingAttributes)
+            f.block = nil
+            textView.typingAttributes = f.attributes
         }
         refreshDone()
         refreshTools()
@@ -689,13 +748,28 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         let para = ns.paragraphRange(for: NSRange(location: range.location, length: 0))
         var line = ns.substring(with: para)
         if line.hasSuffix("\n") { line.removeLast() }
-        guard line.hasPrefix("• ") else { return true }
         let storage = textView.textStorage
-        if line == "• " {
-            storage.replaceCharacters(in: NSRange(location: para.location, length: 2), with: "")
+        let block = para.length > 0 ? AdmFmt(storage.attributes(at: para.location, effectiveRange: nil)).block : nil
+        var marker = "• ", next = "• "
+        var nextFormat = AdmFmt()
+        if block == .ol, let n = AdmBodyCodec.orderedMarker(line) {
+            marker = "\(n). "
+            next = "\(n + 1). "
+            nextFormat.block = .ol
+        } else if block == .h2 || block == .h3 {   // 제목 다음 줄은 보통 글
+            storage.replaceCharacters(in: range, with: NSAttributedString(string: "\n", attributes: AdmFmt().attributes))
+            textView.selectedRange = NSRange(location: range.location + 1, length: 0)
+            textView.typingAttributes = AdmFmt().attributes
+            bodyChanged()
+            return false
+        } else if !line.hasPrefix("• ") {
+            return true
+        }
+        if line == marker {
+            storage.replaceCharacters(in: NSRange(location: para.location, length: (marker as NSString).length), with: "")
             textView.selectedRange = NSRange(location: para.location, length: 0)
         } else {
-            let insert = NSAttributedString(string: "\n• ", attributes: Self.baseAttributes(bold: false))
+            let insert = NSAttributedString(string: "\n" + next, attributes: nextFormat.attributes)
             storage.replaceCharacters(in: range, with: insert)
             textView.selectedRange = NSRange(location: range.location + insert.length, length: 0)
         }
@@ -705,24 +779,8 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
     }
 
     private func toggleBold() {
-        UISelectionFeedbackGenerator().selectionChanged()
-        let r = textView.selectedRange
-        let makeBold = !isBoldAtCursor
-        if r.length > 0 {
-            let storage = textView.textStorage
-            storage.beginEditing()
-            storage.enumerateAttribute(.attachment, in: r) { v, sub, _ in
-                if v == nil { storage.addAttribute(.font, value: makeBold ? Self.bodyBold : Self.bodyFont, range: sub) }
-            }
-            storage.endEditing()
-            textView.selectedRange = r
-            bodyChanged()
-        } else {
-            var t = textView.typingAttributes
-            t[.font] = makeBold ? Self.bodyBold : Self.bodyFont
-            textView.typingAttributes = t
-            refreshTools()
-        }
+        let on = isBoldAtCursor
+        applyFormat { $0.bold = !on }
     }
 
     private func toggleList() {
@@ -773,7 +831,7 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         photoButton.isEnabled = false
         OLToast.show(providers.count > 1 ? "사진 \(providers.count)장을 올리는 중이에요" : "사진을 올리는 중이에요")
         Task { @MainActor in
-            defer { photoButton.isEnabled = !richBody }
+            defer { photoButton.isEnabled = true }
             // 고른 차례대로 올리고 차례대로 넣는다
             for provider in providers {
                 guard let image = await Self.loadImage(provider) else { continue }
@@ -818,7 +876,7 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
     // MARK: 제목 칸
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        if !richBody, loaded {
+        if loaded {
             textView.becomeFirstResponder()
         } else {
             textField.resignFirstResponder()
@@ -833,13 +891,17 @@ final class AdmPickerSheet: UIViewController {
     private let picker = UIDatePicker()
     private let mode: UIDatePicker.Mode
     private let allowClear: Bool
+    private let clearTitle: String
     private let onPick: (Date?) -> Void
 
-    init(mode: UIDatePicker.Mode, date: Date, allowClear: Bool, onPick: @escaping (Date?) -> Void) {
+    init(mode: UIDatePicker.Mode, date: Date, allowClear: Bool, minimum: Date? = nil, clearTitle: String = "시간 없음", onPick: @escaping (Date?) -> Void) {
         self.mode = mode
         self.allowClear = allowClear
+        self.clearTitle = clearTitle
         self.onPick = onPick
         super.init(nibName: nil, bundle: nil)
+        picker.timeZone = TimeZone(identifier: "Asia/Seoul")
+        picker.minimumDate = minimum
         picker.date = date
         modalPresentationStyle = .pageSheet
         if let sheet = sheetPresentationController {
@@ -881,7 +943,7 @@ final class AdmPickerSheet: UIViewController {
         row.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(row)
         if allowClear {
-            row.addArrangedSubview(button("시간 없음", prominent: false) { [weak self] in
+            row.addArrangedSubview(button(clearTitle, prominent: false) { [weak self] in
                 self?.onPick(nil)
                 self?.dismiss(animated: true)
             })
@@ -952,79 +1014,219 @@ final class AdmImageAttachment: NSTextAttachment {
     }
 }
 
-// MARK: - 본문 HTML ↔ 글(문단·굵게·목록·그림만 — 그 밖의 서식은 웹 편집기)
+// MARK: - 글 모양 한 벌(웹 편집기 서식 = 서버 sanitize 가 남기는 것과 같은 범위)
 
-enum AdmBodyCodec {
-    private static let simpleTags: Set<String> = ["p", "div", "br", "b", "strong", "img", "ul", "li", "span"]
-    private static let tagRE = try! NSRegularExpression(pattern: "<\\s*(/?)\\s*([a-zA-Z0-9]+)([^>]*)>")
-    private static let tokenRE = try! NSRegularExpression(pattern: "<[^>]*>|[^<]+")
-    private static let srcRE = try! NSRegularExpression(pattern: "src\\s*=\\s*(\"([^\"]*)\"|'([^']*)')", options: .caseInsensitive)
+extension NSAttributedString.Key {
+    fileprivate static let admColor = NSAttributedString.Key("admColor")
+    fileprivate static let admBack = NSAttributedString.Key("admBack")
+    fileprivate static let admLink = NSAttributedString.Key("admLink")
+    fileprivate static let admBlock = NSAttributedString.Key("admBlock")
+}
 
-    /// 앱에서 고쳐도 서식이 안 깨지는 본문인가
-    static func isSimple(_ html: String) -> Bool {
-        let ns = html as NSString
-        for m in tagRE.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
-            let tag = ns.substring(with: m.range(at: 2)).lowercased()
-            let attrs = ns.substring(with: m.range(at: 3)).lowercased()
-            if !simpleTags.contains(tag) { return false }
-            if attrs.contains("style") { return false }
+struct AdmFmt {
+    enum Block: String { case h2, h3, quote, code, ol }
+    var bold = false
+    var italic = false
+    var under = false
+    var strike = false
+    /// CSS 색 글자 그대로(#rrggbb · rgb() · 이름) — 저장할 때 원래 값이 바뀌지 않게
+    var color: String?
+    var back: String?
+    var link: String?
+    var block: Block?
+
+    init(bold: Bool = false) { self.bold = bold }
+
+    init(_ a: [NSAttributedString.Key: Any]) {
+        block = (a[.admBlock] as? String).flatMap(Block.init)
+        bold = (a[.font] as? UIFont)?.fontDescriptor.symbolicTraits.contains(.traitBold) ?? false
+        italic = ((a[.obliqueness] as? NSNumber)?.doubleValue ?? 0) > 0
+        under = ((a[.underlineStyle] as? NSNumber)?.intValue ?? 0) != 0
+        strike = ((a[.strikethroughStyle] as? NSNumber)?.intValue ?? 0) != 0
+        color = a[.admColor] as? String
+        back = a[.admBack] as? String
+        link = a[.admLink] as? String
+    }
+
+    var attributes: [NSAttributedString.Key: Any] {
+        let p = NSMutableParagraphStyle()
+        p.lineSpacing = 5
+        p.paragraphSpacing = 2
+        if block == .quote { p.firstLineHeadIndent = 14; p.headIndent = 14 }
+        var font = UIFont.systemFont(ofSize: 17, weight: bold ? .bold : .regular)
+        switch block {
+        case .h2: font = .systemFont(ofSize: 22, weight: .bold)
+        case .h3: font = .systemFont(ofSize: 19, weight: .bold)
+        case .code: font = .monospacedSystemFont(ofSize: 15, weight: bold ? .bold : .regular)
+        default: break
         }
-        return true
+        var out: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: p]
+        out[.foregroundColor] = link != nil ? AdmTheme.brand : (color.flatMap(Self.uiColor) ?? (block == .quote ? AdmTheme.inkSoft : AdmTheme.ink))
+        if italic { out[.obliqueness] = 0.18 }   // 한글은 기울임 글꼴이 없어 기울여 그린다
+        if under { out[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        if strike { out[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        if let back, let c = Self.uiColor(back) { out[.backgroundColor] = c.withAlphaComponent(0.35) }
+        out[.admColor] = color
+        out[.admBack] = back
+        out[.admLink] = link
+        out[.admBlock] = block?.rawValue
+        return out
+    }
+
+    private static let names: [String: UInt32] = [
+        "red": 0xFF0000, "blue": 0x0000FF, "green": 0x008000, "orange": 0xFFA500, "purple": 0x800080, "yellow": 0xFFFF00,
+        "gray": 0x808080, "grey": 0x808080, "pink": 0xFFC0CB, "brown": 0xA52A2A, "navy": 0x000080, "teal": 0x008080, "white": 0xFFFFFF, "black": 0,
+    ]
+
+    /// 아주 어두운 글자색(웹 기본 #37352f 등)은 nil = 화면 글자색(다크에서도 보이게)
+    static func uiColor(_ css: String) -> UIColor? {
+        let s = css.trimmingCharacters(in: .whitespaces).lowercased()
+        var hex: UInt32?
+        if s.hasPrefix("#") {
+            var h = String(s.dropFirst())
+            if h.count == 3 || h.count == 4 { h = h.prefix(3).map { "\($0)\($0)" }.joined() }
+            hex = h.count >= 6 ? UInt32(h.prefix(6), radix: 16) : nil
+        } else if s.hasPrefix("rgb") {
+            let n = s.split(whereSeparator: { !$0.isNumber }).compactMap { UInt32($0) }
+            if n.count >= 3 { hex = (min(n[0], 255) << 16) | (min(n[1], 255) << 8) | min(n[2], 255) }
+        } else {
+            hex = names[s]
+        }
+        guard let v = hex else { return nil }
+        let r = Double((v >> 16) & 0xFF), g = Double((v >> 8) & 0xFF), b = Double(v & 0xFF)
+        return 0.299 * r + 0.587 * g + 0.114 * b < 62 && max(r, g, b) < 90 ? nil : UIColor(admHex: v)
+    }
+}
+
+// MARK: - 본문 HTML ↔ 글
+
+/// 웹 편집기(RichEditor)·서버 sanitize 가 남기는 태그 전부: p div br · b strong i em u s · span(색·굵기·밑줄) · a · ul ol li · h2 h3 · blockquote · code · img
+enum AdmBodyCodec {
+    private static let tagRE = try! NSRegularExpression(pattern: "^<\\s*(/?)\\s*([a-zA-Z0-9]+)([^>]*)>")
+    private static let tokenRE = try! NSRegularExpression(pattern: "<[^>]*>|[^<]+")
+    private static let markerRE = try! NSRegularExpression(pattern: "^(\\d{1,3})\\. ")
+    private static let blocks: Set<String> = ["p", "div", "ul", "ol", "li", "h2", "h3", "blockquote"]
+
+    private static func attribute(_ name: String, in attrs: String) -> String? {
+        guard let re = try? NSRegularExpression(pattern: "\\b\(name)\\s*=\\s*(\"([^\"]*)\"|'([^']*)')", options: .caseInsensitive) else { return nil }
+        let ns = attrs as NSString
+        guard let m = re.firstMatch(in: attrs, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return ns.substring(with: m.range(at: 2).location != NSNotFound ? m.range(at: 2) : m.range(at: 3))
+    }
+
+    private static func style(_ css: String, on f: inout AdmFmt) {
+        for part in css.split(separator: ";") {
+            let kv = part.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard kv.count == 2 else { continue }
+            let value = kv[1]
+            switch kv[0].lowercased() {
+            case "color": f.color = value
+            case "background-color": f.back = value
+            case "font-weight": f.bold = value.lowercased() == "bold" || (Int(value) ?? 400) >= 600
+            case "text-decoration":
+                if value.lowercased() == "underline" { f.under = true }
+                if value.lowercased() == "line-through" { f.strike = true }
+            default: break
+            }
+        }
     }
 
     static func decode(_ html: String, width: CGFloat) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let ns = html as NSString
-        var bold = 0
-        func attrs() -> [NSAttributedString.Key: Any] { AdminEventComposer.baseAttributes(bold: bold > 0) }
-        func newline() { out.append(NSAttributedString(string: "\n", attributes: attrs())) }
-        func lineStart() { if out.length > 0, !out.string.hasSuffix("\n") { newline() } }
+        var f = AdmFmt()
+        var stack: [(tag: String, before: AdmFmt)] = []
+        var lists: [Int?] = []          // nil = 점 목록, 수 = 번호 목록의 마지막 번호
+        var fresh = true                // 줄 맨 앞(또는 목록 표시 바로 뒤)
+        var breakBefore = false         // 앞에서 묶음이 닫혔다 → 다음 글은 새 줄
+        func add(_ s: String, _ fmt: AdmFmt) { out.append(NSAttributedString(string: s, attributes: fmt.attributes)) }
+        func newline() { add("\n", AdmFmt()); fresh = true; breakBefore = false }
+        func lineStart() { if !fresh { newline() }; breakBefore = false }
+
         for m in tokenRE.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
             let token = ns.substring(with: m.range)
-            if token.hasPrefix("<") {
-                let t = token as NSString
-                guard let tm = tagRE.firstMatch(in: token, range: NSRange(location: 0, length: t.length)) else { continue }
-                let closing = t.substring(with: tm.range(at: 1)) == "/"
-                let tag = t.substring(with: tm.range(at: 2)).lowercased()
-                switch tag {
-                case "br": newline()
-                case "p", "div", "ul": if !closing { lineStart() }
-                case "li":
-                    if !closing {
-                        lineStart()
-                        out.append(NSAttributedString(string: "• ", attributes: AdminEventComposer.baseAttributes(bold: false)))
-                    }
-                case "b", "strong": bold = max(0, bold + (closing ? -1 : 1))
-                case "img":
-                    let a = t.substring(with: tm.range(at: 3)) as NSString
-                    guard let sm = srcRE.firstMatch(in: a as String, range: NSRange(location: 0, length: a.length)) else { continue }
-                    let r = sm.range(at: 2).location != NSNotFound ? sm.range(at: 2) : sm.range(at: 3)
-                    let src = a.substring(with: r)
-                    lineStart()
-                    let attachment = AdmImageAttachment(url: src)
-                    attachment.bounds = CGRect(x: 0, y: 0, width: width, height: width * 0.62)
-                    attachment.image = attachment.image   // 자리
-                    let piece = NSMutableAttributedString(attachment: attachment)
-                    piece.addAttributes(AdminEventComposer.baseAttributes(bold: false), range: NSRange(location: 0, length: piece.length))
-                    out.append(piece)
-                    newline()
-                default: break
-                }
-            } else {
-                if token.trimmingCharacters(in: .whitespaces).isEmpty, token.contains("\n") { continue }
-                let text = entities(token.replacingOccurrences(of: "\n", with: " "))
-                out.append(NSAttributedString(string: text, attributes: attrs()))
+            guard token.hasPrefix("<") else {
+                let collapsed = token.replacingOccurrences(of: "[ \\t\\r\\n]+", with: " ", options: .regularExpression)
+                if collapsed == " ", fresh || breakBefore { continue }
+                if breakBefore { lineStart() }
+                add(entities(collapsed), f)
+                fresh = false
+                continue
             }
+            let t = token as NSString
+            guard let tm = tagRE.firstMatch(in: token, range: NSRange(location: 0, length: t.length)) else { continue }
+            let closing = t.length > 1 && t.substring(with: tm.range(at: 1)) == "/"
+            let tag = t.substring(with: tm.range(at: 2)).lowercased()
+            let attrs = t.substring(with: tm.range(at: 3))
+            if tag == "br" { newline(); continue }
+            if tag == "img" {
+                guard let src = attribute("src", in: attrs) else { continue }
+                lineStart()
+                let attachment = AdmImageAttachment(url: entities(src))
+                attachment.bounds = CGRect(x: 0, y: 0, width: width, height: width * 0.62)
+                let piece = NSMutableAttributedString(attachment: attachment)
+                piece.addAttributes(AdmFmt().attributes, range: NSRange(location: 0, length: piece.length))
+                out.append(piece)
+                newline()
+                continue
+            }
+            if closing {
+                if let i = stack.lastIndex(where: { $0.tag == tag }) {
+                    f = stack[i].before
+                    stack.removeSubrange(i...)
+                }
+                if tag == "ul" || tag == "ol" { _ = lists.popLast() }
+                if blocks.contains(tag) { breakBefore = !fresh }
+                continue
+            }
+            if blocks.contains(tag) { lineStart() }
+            stack.append((tag, f))
+            switch tag {
+            case "ul": lists.append(nil)
+            case "ol": lists.append(0)
+            case "li":
+                if let last = lists.last, let n = last {
+                    lists[lists.count - 1] = n + 1
+                    var marker = AdmFmt()
+                    marker.block = .ol
+                    add("\(n + 1). ", marker)
+                } else {
+                    add("• ", AdmFmt())
+                }
+                fresh = true
+            case "b", "strong": f.bold = true
+            case "i", "em": f.italic = true
+            case "u": f.under = true
+            case "s": f.strike = true
+            case "a": f.link = attribute("href", in: attrs).map(entities)
+            case "h2": f.block = .h2
+            case "h3": f.block = .h3
+            case "blockquote": f.block = .quote
+            case "code": f.block = .code
+            default: break
+            }
+            if let css = attribute("style", in: attrs) { style(entities(css), on: &f) }
         }
         while out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
         return out
+    }
+
+    static func orderedMarker(_ line: String) -> Int? {
+        let ns = line as NSString
+        return markerRE.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)).flatMap { Int(ns.substring(with: $0.range(at: 1))) }
     }
 
     static func encode(_ text: NSAttributedString) -> String {
         let s = text.string as NSString
         guard s.length > 0, !(text.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !hasAttachment(text)) else { return "" }
         var html = ""
-        var inList = false
+        var open: String?      // 지금 열린 묶음(ul · ol · blockquote)
+        func group(_ tag: String?) {
+            guard tag != open else { return }
+            if let open { html += "</\(open)>" }
+            if let tag { html += "<\(tag)>" }
+            open = tag
+        }
         var start = 0
         var ranges: [NSRange] = []
         for i in 0..<s.length where s.character(at: i) == 10 {
@@ -1034,15 +1236,27 @@ enum AdmBodyCodec {
         ranges.append(NSRange(location: start, length: s.length - start))
         for r in ranges {
             let line = s.substring(with: r)
+            let block = r.length > 0 ? AdmFmt(text.attributes(at: r.location, effectiveRange: nil)).block : nil
             if line.hasPrefix("• ") {
-                if !inList { html += "<ul>"; inList = true }
+                group("ul")
                 html += "<li>" + inline(text, NSRange(location: r.location + 2, length: r.length - 2)) + "</li>"
-                continue
+            } else if block == .ol, let n = orderedMarker(line) {
+                let skip = "\(n). ".count
+                group("ol")
+                html += "<li>" + inline(text, NSRange(location: r.location + skip, length: r.length - skip)) + "</li>"
+            } else if block == .quote {
+                group("blockquote")
+                html += "<p>" + inline(text, r) + "</p>"
+            } else {
+                group(nil)
+                switch block {
+                case .h2: html += "<h2>" + inline(text, r) + "</h2>"
+                case .h3: html += "<h3>" + inline(text, r) + "</h3>"
+                default: html += line.isEmpty ? "<p><br></p>" : "<p>" + inline(text, r) + "</p>"
+                }
             }
-            if inList { html += "</ul>"; inList = false }
-            html += line.isEmpty ? "<p><br></p>" : "<p>" + inline(text, r) + "</p>"
         }
-        if inList { html += "</ul>" }
+        group(nil)
         return html
     }
 
@@ -1052,6 +1266,10 @@ enum AdmBodyCodec {
             if v is AdmImageAttachment { found = true; stop.pointee = true }
         }
         return found
+    }
+
+    private static func escape(_ s: String) -> String {
+        s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
 
     private static func inline(_ text: NSAttributedString, _ range: NSRange) -> String {
@@ -1064,20 +1282,29 @@ enum AdmBodyCodec {
             }
             let raw = (text.string as NSString).substring(with: sub).replacingOccurrences(of: "\u{FFFC}", with: "")
             guard !raw.isEmpty else { return }
-            let escaped = raw.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
-            let bold = (attrs[.font] as? UIFont)?.fontDescriptor.symbolicTraits.contains(.traitBold) ?? false
-            html += bold ? "<strong>\(escaped)</strong>" : escaped
+            let f = AdmFmt(attrs)
+            var piece = escape(raw)
+            if f.block == .code { piece = "<code>\(piece)</code>" }
+            if f.strike { piece = "<s>\(piece)</s>" }
+            if f.under { piece = "<u>\(piece)</u>" }
+            if f.italic { piece = "<em>\(piece)</em>" }
+            if f.bold, f.block != .h2, f.block != .h3 { piece = "<strong>\(piece)</strong>" }
+            let css = [f.color.map { "color: \($0)" }, f.back.map { "background-color: \($0)" }].compactMap { $0 }.joined(separator: "; ")
+            if !css.isEmpty { piece = "<span style=\"\(escape(css))\">\(piece)</span>" }
+            if let link = f.link { piece = "<a href=\"\(escape(link))\">\(piece)</a>" }
+            html += piece
         }
         return html
     }
 
     private static func entities(_ s: String) -> String {
+        guard s.contains("&") else { return s }
         var out = s
-        for (k, v) in ["&nbsp;": " ", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&apos;": "'"] { out = out.replacingOccurrences(of: k, with: v) }
+        for (k, v) in ["&nbsp;": "\u{00A0}", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&apos;": "'"] { out = out.replacingOccurrences(of: k, with: v) }
         if let re = try? NSRegularExpression(pattern: "&#(\\d+);") {
             let ns = out as NSString
             for m in re.matches(in: out, range: NSRange(location: 0, length: ns.length)).reversed() {
-                if let code = Int(ns.substring(with: m.range(at: 1))), let scalar = Unicode.Scalar(code) {
+                if let code = UInt32(ns.substring(with: m.range(at: 1))), let scalar = Unicode.Scalar(code) {
                     out = (out as NSString).replacingCharacters(in: m.range, with: String(Character(scalar)))
                 }
             }

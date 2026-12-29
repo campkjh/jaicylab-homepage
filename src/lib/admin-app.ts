@@ -7,7 +7,27 @@ import { isOwnerAdmin, isRestrictedAdmin } from './session'
 import { encrypt, decrypt } from './crypto'
 import { sanitizeHtml } from './sanitize'
 import { buildMonth, parseYm, todayIso } from './calendar'
-import { computeAmounts, normType, TYPE_LABEL } from './contract-template'
+import { CONTRACT_CHAPTERS, FEE_GUIDE, STATEMENT_PARAGRAPHS, pledge } from './contract-content'
+import {
+  ALL_DEFAULT_TITLES,
+  DEFAULT_MM_RATE,
+  DEFAULT_SCHEDULE,
+  PROVIDER,
+  TYPE_LABEL,
+  TYPE_PERIOD,
+  TYPE_WARRANTY,
+  computeAmounts,
+  computeManMonth,
+  computeSchedule,
+  contractSubject,
+  contractTitle,
+  emptyDraft,
+  formatContractDate,
+  interpolate,
+  normType,
+} from './contract-template'
+import { accessLog } from './access-log'
+import { endDateOf, isDay } from './event-span'
 import { notifyNewEvent, notifyNewMeal } from './push'
 import { livePulse } from './admin-live'
 import {
@@ -16,6 +36,8 @@ import {
   type AccountView,
   type Client,
   type ClientAccount,
+  type Contract,
+  type ContractFolder,
   type EventCategory,
   type EventColor,
   type MealSlot,
@@ -49,7 +71,7 @@ const n = (b: Body, k: string, fallback = 0): number => {
   const v = typeof b[k] === 'number' ? (b[k] as number) : Number.parseInt(s(b, k), 10)
   return Number.isFinite(v) ? Math.trunc(v) : fallback
 }
-const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
+const isDate = isDay
 const id = (seg: string | undefined): number => {
   const v = Number.parseInt(seg ?? '', 10)
   if (!Number.isFinite(v) || v <= 0) throw new ApiError(400, '잘못된 번호예요.')
@@ -71,6 +93,7 @@ async function eventById(eventId: number): Promise<ScheduleEvent | null> {
   const rows = (await sql`
     SELECT e.id, e.category_id, e.title, e.memo, e.body_html, e.updated_by,
            to_char(e.event_date, 'YYYY-MM-DD') AS event_date,
+           to_char(e.end_date, 'YYYY-MM-DD')   AS end_date,
            to_char(e.event_time, 'HH24:MI')    AS event_time,
            to_char(e.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at,
            c.name AS category_name, coalesce(c.color, 'gray') AS color
@@ -173,9 +196,13 @@ export async function handleAdminApp(ctx: Ctx): Promise<unknown> {
         return { ok: true }
       }
       break
-    case 'contracts':
-      if (method === 'GET') return contracts()
+    case 'workspace':
+      if (method === 'GET') return workspace()
       break
+    case 'contracts':
+      return contracts(ctx, a, b)
+    case 'contract-folders':
+      return contractFolders(ctx, a)
     case 'settings':
       return settings(ctx, a, b, path[3])
   }
@@ -212,15 +239,16 @@ async function events({ admin, method, body, pushToken }: Ctx, a?: string, b?: s
     const tail = SILLY_TAILS[Math.floor(Math.random() * SILLY_TAILS.length)]
     const title = s(body, 'title') || `${admin}${tail}`
     const time = s(body, 'event_time')
+    const end = endDateOf(date, s(body, 'end_date'))
     const categoryId = n(body, 'category_id', 0)
     const rows = (await sql`
-      INSERT INTO schedule_events (title, event_date, event_time, category_id, updated_by)
-      VALUES (${title}, ${date}, ${time || null}, ${categoryId || null}, ${admin})
+      INSERT INTO schedule_events (title, event_date, end_date, event_time, category_id, updated_by)
+      VALUES (${title}, ${date}, ${end}, ${time || null}, ${categoryId || null}, ${admin})
       RETURNING id
     `) as { id: number }[]
     revalidatePath('/admin/schedule')
     // 새 일정 푸시(보낸 기기만 빼고 팀 모두)
-    after(() => notifyNewEvent({ event_date: date, event_time: time || null, title }, admin, pushToken))
+    after(() => notifyNewEvent({ event_date: date, end_date: end, event_time: time || null, title }, admin, pushToken))
     return { event: await eventById(rows[0].id) }
   }
   if (!a) throw new ApiError(404, '없는 주소예요.')
@@ -236,9 +264,13 @@ async function events({ admin, method, body, pushToken }: Ctx, a?: string, b?: s
     const date = s(body, 'event_date')
     if (!isDate(date)) throw new ApiError(400, '날짜를 골라 주세요.')
     const categoryId = n(body, 'category_id', 0)
+    // 종료일을 모르는 옛 앱(1.1.0 이하)은 end_date 를 안 보낸다 → 띠 길이를 지키며 시작일만 옮긴다
+    const knowsEnd = 'end_date' in body
+    const end = endDateOf(date, s(body, 'end_date'))
     await sql`
       UPDATE schedule_events SET
         title = ${s(body, 'title') || '제목 없는 일정'},
+        end_date = CASE WHEN ${knowsEnd}::boolean THEN ${end}::date ELSE end_date + (${date}::date - event_date) END,
         event_date = ${date},
         event_time = ${s(body, 'event_time') || null},
         category_id = ${categoryId || null},
@@ -264,7 +296,12 @@ async function events({ admin, method, body, pushToken }: Ctx, a?: string, b?: s
   if (method === 'POST' && b === 'move') {
     const date = s(body, 'date')
     if (!isDate(date)) throw new ApiError(400, '날짜가 올바르지 않아요.')
-    await sql`UPDATE schedule_events SET event_date = ${date}, updated_at = now(), updated_by = ${admin} WHERE id = ${eventId}`
+    // date = 새 시작일. 여러 날 일정은 길이를 그대로 두고 통째로 움직인다(웹 moveEvent 와 같다)
+    await sql`
+      UPDATE schedule_events
+      SET end_date = end_date + (${date}::date - event_date), event_date = ${date}, updated_at = now(), updated_by = ${admin}
+      WHERE id = ${eventId}
+    `
     revalidatePath('/admin/schedule')
     return { ok: true }
   }
@@ -421,41 +458,54 @@ async function accountCategories(): Promise<AccountCategory[]> {
   return (await sql`SELECT id, key, label, position FROM account_categories ORDER BY position, id`) as AccountCategory[]
 }
 
-async function clients({ method, body }: Ctx, a?: string, b?: string) {
-  if (method === 'GET' && !a) {
-    const [clientRows, accountRows, categories] = await Promise.all([
-      sql`SELECT * FROM clients ORDER BY created_at DESC`,
-      sql`SELECT id, client_id, category, label, url, username, password_enc, memo FROM client_accounts ORDER BY created_at`,
-      accountCategories(),
-    ])
-    // 웹 /admin/clients 와 같다 — 비밀번호는 원문으로 보이도록 복호화해 내려준다(관리자 인증 화면 전용)
-    const accounts: AccountView[] = (accountRows as ClientAccount[]).map(x => ({
-      id: x.id,
-      client_id: x.client_id,
-      category: x.category,
-      label: x.label,
-      username: x.username,
-      password: x.password_enc ? decrypt(x.password_enc) : '',
-    }))
-    return {
-      clients: (clientRows as Client[]).map(c => ({ ...c, accounts: accounts.filter(x => x.client_id === c.id) })),
-      categories,
-    }
+/** 계정 폴더(= clients) + 안의 계정들. 순서를 손댄 적 없는 폴더(position null)는 맨 위에 최근 것부터. */
+async function clientList() {
+  const [clientRows, accountRows, categories] = await Promise.all([
+    sql`SELECT * FROM clients ORDER BY position ASC NULLS FIRST, created_at DESC`,
+    sql`SELECT id, client_id, category, label, url, username, password_enc, memo FROM client_accounts ORDER BY created_at`,
+    accountCategories(),
+  ])
+  // 웹 /admin/clients 와 같다 — 비밀번호는 원문으로 보이도록 복호화해 내려준다(관리자 인증 화면 전용)
+  const accounts: (AccountView & { url: string | null; memo: string | null })[] = (accountRows as ClientAccount[]).map(x => ({
+    id: x.id,
+    client_id: x.client_id,
+    category: x.category,
+    label: x.label,
+    username: x.username,
+    password: x.password_enc ? decrypt(x.password_enc) : '',
+    url: x.url,
+    memo: x.memo,
+  }))
+  return {
+    clients: (clientRows as Client[]).map(c => ({ ...c, accounts: accounts.filter(x => x.client_id === c.id) })),
+    categories,
   }
+}
+
+async function clients({ method, body }: Ctx, a?: string, b?: string) {
+  if (method === 'GET' && !a) return clientList()
   if (method === 'POST' && !a) {
     const rows = (await sql`
-      INSERT INTO clients (name) VALUES (${s(body, 'name') || '이름 없는 클라이언트'}) RETURNING id
+      INSERT INTO clients (name, color) VALUES (${s(body, 'name') || '이름 없는 클라이언트'}, ${folderColor(body)}) RETURNING id
     `) as { id: number }[]
     revalidatePath('/admin/clients')
     return { id: rows[0]?.id }
+  }
+  if (method === 'POST' && a === 'order') {
+    await saveOrder('clients', body)
+    revalidatePath('/admin/clients')
+    return { ok: true }
   }
   if (!a) throw new ApiError(404, '없는 주소예요.')
   const cid = id(a)
 
   if (method === 'PATCH' && !b) {
     const name = s(body, 'name')
-    if (!name) throw new ApiError(400, '이름을 적어 주세요.')
-    await sql`UPDATE clients SET name = ${name}, updated_at = now() WHERE id = ${cid}`
+    if ('name' in body || !('color' in body)) {
+      if (!name) throw new ApiError(400, '이름을 적어 주세요.')
+      await sql`UPDATE clients SET name = ${name}, updated_at = now() WHERE id = ${cid}`
+    }
+    if ('color' in body) await sql`UPDATE clients SET color = ${folderColor(body)}, updated_at = now() WHERE id = ${cid}`
     revalidatePath('/admin/clients')
     return { ok: true }
   }
@@ -486,18 +536,25 @@ async function accounts({ method, body }: Ctx, a?: string) {
   if (!a) throw new ApiError(404, '없는 주소예요.')
   const aid = id(a)
   if (method === 'PATCH') {
-    // 웹 updateAccount 와 같다 — 비밀번호를 비우면 지워진다
-    const category = s(body, 'category') || 'etc'
-    const fallback = CATEGORY_LABEL[category] ?? category
-    const password = s(body, 'password')
-    await sql`
-      UPDATE client_accounts SET
-        category = ${category},
-        label = coalesce((SELECT label FROM account_categories WHERE key = ${category}), ${fallback}),
-        username = ${ns(body, 'username')},
-        password_enc = ${password ? encrypt(password) : null}
-      WHERE id = ${aid}
-    `
+    // 보낸 칸만 고친다(누르는 대로 저장). 비밀번호를 비워서 보내면 지워진다. 옛 앱은 종류·아이디·비번을 늘 다 보낸다.
+    const row: Record<string, unknown> = {}
+    if ('client_id' in body) {
+      const to = id(s(body, 'client_id'))
+      const [folder] = (await sql`SELECT 1 FROM clients WHERE id = ${to}`) as unknown[]
+      if (!folder) throw new ApiError(404, '옮길 폴더가 없어요.')
+      row.client_id = to
+    }
+    if ('category' in body) {
+      const category = s(body, 'category') || 'etc'
+      const [cat] = (await sql`SELECT label FROM account_categories WHERE key = ${category}`) as { label: string }[]
+      row.category = category
+      row.label = cat?.label ?? CATEGORY_LABEL[category] ?? category
+    }
+    if ('username' in body) row.username = ns(body, 'username')
+    if ('password' in body) row.password_enc = s(body, 'password') ? encrypt(s(body, 'password')) : null
+    if ('url' in body) row.url = ns(body, 'url')
+    if ('memo' in body) row.memo = ns(body, 'memo')
+    await updateRow('client_accounts', aid, row)
     revalidatePath('/admin/clients')
     return { ok: true }
   }
@@ -720,26 +777,256 @@ async function tasks({ method }: Ctx, a?: string, b?: string) {
   throw new ApiError(404, '없는 주소예요.')
 }
 
-// ─────────────────────────── 계약서(목록만 — 문서 편집·PDF 는 웹 화면)
+// ─────────────────────────── 워크스페이스(폴더) · 계약서(앱은 전부 네이티브 — 문서 재료는 contracts/:id/doc)
 
-async function contracts() {
+/** 칸 이름은 코드에 적힌 것만 온다(사용자 글이 칸 이름이 되는 일 없음). 빈 묶음이면 아무 일도 안 한다. */
+async function updateRow(table: 'contracts' | 'contract_folders' | 'client_accounts', rowId: number, row: Record<string, unknown>, touch = false) {
+  const keys = Object.keys(row)
+  if (!keys.length) return
+  const sets = keys.map((k, i) => `${k} = $${i + 2}`)
+  if (touch) sets.push('updated_at = now()')
+  await sql.query(`UPDATE ${table} SET ${sets.join(', ')} WHERE id = $1`, [rowId, ...Object.values(row)])
+}
+
+/** 폴더 순서 — ids 차례대로 0, 1, 2… */
+async function saveOrder(table: 'clients' | 'contract_folders', body: Body) {
+  const ids = (Array.isArray(body.ids) ? body.ids : []).filter((v): v is number => Number.isInteger(v)).slice(0, 1000)
+  if (!ids.length) throw new ApiError(400, '순서가 비어 있어요.')
+  await sql.query(
+    `UPDATE ${table} AS t SET position = o.n - 1 FROM unnest($1::int[]) WITH ORDINALITY AS o(id, n) WHERE t.id = o.id AND t.position IS DISTINCT FROM o.n - 1`,
+    [ids],
+  )
+}
+
+const folderColor = (b: Body) => color(s(b, 'color'), 'blue')
+
+/** 앱 워크스페이스 한 화면 — 계약서 폴더·계약서 목록·계정 폴더(안의 계정까지) */
+async function workspace() {
+  const [folders, list, accountsSide] = await Promise.all([
+    sql`SELECT id, name, color, position FROM contract_folders ORDER BY position ASC NULLS FIRST, created_at DESC`,
+    contractList(),
+    clientList(),
+  ])
+  return { folders: folders as ContractFolder[], contracts: list, ...accountsSide }
+}
+
+async function contractFolders({ admin, method, body }: Ctx, a?: string) {
+  if (method === 'POST' && !a) {
+    const name = s(body, 'name')
+    if (!name) throw new ApiError(400, '폴더 이름을 적어 주세요.')
+    const rows = (await sql`
+      INSERT INTO contract_folders (name, color, created_by) VALUES (${name}, ${folderColor(body)}, ${admin}) RETURNING id
+    `) as { id: number }[]
+    return { id: rows[0]?.id }
+  }
+  if (method === 'POST' && a === 'order') {
+    await saveOrder('contract_folders', body)
+    return { ok: true }
+  }
+  if (!a) throw new ApiError(404, '없는 주소예요.')
+  const fid = id(a)
+  if (method === 'PATCH') {
+    const row: Record<string, unknown> = {}
+    if ('name' in body) {
+      row.name = s(body, 'name')
+      if (!row.name) throw new ApiError(400, '폴더 이름을 적어 주세요.')
+    }
+    if ('color' in body) row.color = folderColor(body)
+    await updateRow('contract_folders', fid, row)
+    return { ok: true }
+  }
+  if (method === 'DELETE') {
+    // 안의 계약서는 지우지 않는다 — folder_id 가 비워져 '폴더 없음'으로
+    await sql`DELETE FROM contract_folders WHERE id = ${fid}`
+    return { ok: true }
+  }
+  throw new ApiError(404, '없는 주소예요.')
+}
+
+const CONTRACT_TEXTS = [
+  'gap_company', 'gap_address', 'gap_biz_no', 'gap_phone', 'gap_ceo',
+  'deposit', 'deposit_type', 'payment_terms', 'penalty_rate', 'period', 'warranty', 'account',
+] as const
+
+async function contractById(contractId: number) {
   const rows = (await sql`
-    SELECT id, title, gap_company, dev_amount, status, kind, contract_type, payment_type,
+    SELECT id, folder_id, client_id, title, kind, contract_type, payment_type, status, dev_amount,
+           gap_company, gap_address, gap_biz_no, gap_phone, gap_ceo,
+           deposit, deposit_type, payment_terms, penalty_rate, period, warranty, account,
+           payment_schedule, manmonth_rate, roles, tech_stack, special_terms,
+           to_char(contract_date, 'YYYY-MM-DD') AS contract_date,
+           to_char(updated_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI') AS updated_at
+    FROM contracts WHERE id = ${contractId}
+  `) as Contract[]
+  const c = rows[0]
+  if (!c) throw new ApiError(404, '지워진 계약서예요.')
+  const { vat, total } = computeAmounts(c.dev_amount)
+  const mm = computeManMonth(c.dev_amount, c.manmonth_rate ?? DEFAULT_MM_RATE, c.roles ?? [])
+  return {
+    ...c,
+    vat,
+    total,
+    // 계산은 서버 한 곳에서 — 앱은 받은 금액을 그대로 보여 준다
+    schedule_amounts: computeSchedule(c.dev_amount, c.payment_schedule ?? []).map(x => x.amount),
+    role_costs: mm.rows.map(r => ({ mm: r.mm, cost: r.laborCost })),
+    total_mm: mm.totalMM,
+  }
+}
+
+/** 앱이 A4 문서(PDF)를 그릴 재료 — 문구·금액은 웹 ContractDocument 와 같은 곳에서 나온다 */
+async function contractDoc(contractId: number) {
+  const c = await contractById(contractId)
+  const subject = contractSubject(c.kind, c.contract_type)
+  const mm = computeManMonth(c.dev_amount, c.manmonth_rate ?? DEFAULT_MM_RATE, c.roles ?? [])
+  return {
+    contract: c,
+    provider: PROVIDER,
+    schedule: c.payment_type === 'installment' ? computeSchedule(c.dev_amount, c.payment_schedule ?? []) : [],
+    date: formatContractDate(c.contract_date),
+    fee_guide: FEE_GUIDE,
+    pledge: pledge(c.gap_company),
+    statement: STATEMENT_PARAGRAPHS,
+    chapters: CONTRACT_CHAPTERS.map(ch => ({
+      ...ch,
+      articles: ch.articles.map(x => ({ ...x, clauses: x.clauses.map(t => interpolate(t, c.dev_amount, subject)) })),
+    })),
+    manmonth: { rows: mm.rows, total_mm: mm.totalMM, total: mm.totalLabor },
+    tech_stack: (c.tech_stack ?? []).filter(t => t.trim()),
+    terms: (c.special_terms ?? []).filter(t => (t.title || t.body).trim()),
+  }
+}
+
+const rowsOf = (b: Body, k: string): Record<string, unknown>[] =>
+  (Array.isArray(b[k]) ? b[k] : []).filter((v): v is Record<string, unknown> => !!v && typeof v === 'object').slice(0, 100)
+const percent = (v: unknown) => Math.min(100, Math.max(0, Number(v) || 0))
+
+async function folderIdOf(body: Body): Promise<number | null> {
+  const fid = n(body, 'folder_id', 0)
+  if (!fid) return null
+  const rows = (await sql`SELECT 1 FROM contract_folders WHERE id = ${fid}`) as unknown[]
+  if (!rows.length) throw new ApiError(404, '옮길 폴더가 없어요.')
+  return fid
+}
+
+async function contracts({ method, body }: Ctx, a?: string, b?: string) {
+  if (method === 'GET' && !a) return { contracts: await contractList() }
+  if (method === 'POST' && !a) {
+    // 웹 '새 계약서'와 같은 기본값으로 바로 만들어 두고 앱에서 채운다
+    const d = emptyDraft()
+    const rows = (await sql`
+      INSERT INTO contracts
+        (folder_id, kind, contract_type, payment_type, payment_schedule, manmonth_rate, roles, tech_stack, title, gap_company,
+         deposit, deposit_type, payment_terms, penalty_rate, period, warranty, account)
+      VALUES
+        (${await folderIdOf(body)}, ${d.kind}, ${d.contract_type}, ${d.payment_type}, ${JSON.stringify(d.payment_schedule)}::jsonb, ${d.manmonth_rate},
+         ${JSON.stringify(d.roles)}::jsonb, ${JSON.stringify(d.tech_stack)}::jsonb, ${d.title}, ${s(body, 'gap_company')},
+         ${d.deposit}, ${d.deposit_type}, ${d.payment_terms}, ${d.penalty_rate}, ${d.period}, ${d.warranty}, ${d.account})
+      RETURNING id
+    `) as { id: number }[]
+    revalidatePath('/admin/contracts')
+    return { contract: await contractById(rows[0].id) }
+  }
+  if (!a) throw new ApiError(404, '없는 주소예요.')
+  const cid = id(a)
+  if (method === 'GET') return b === 'doc' ? contractDoc(cid) : { contract: await contractById(cid) }
+  if (method === 'PATCH') {
+    // 보낸 칸만 고친다(누르는 대로 저장)
+    const row: Record<string, unknown> = {}
+    if ('folder_id' in body) row.folder_id = await folderIdOf(body)
+    for (const k of CONTRACT_TEXTS) if (k in body) row[k] = s(body, k)
+    if ('title' in body) row.title = s(body, 'title') || contractTitle(null, null)
+    if ('dev_amount' in body) row.dev_amount = Math.min(2_000_000_000, Math.max(0, n(body, 'dev_amount')))
+    if ('contract_date' in body) row.contract_date = dateOrNull(body, 'contract_date')
+    if ('status' in body) row.status = s(body, 'status') === 'signed' ? 'signed' : 'draft'
+    if ('manmonth_rate' in body) row.manmonth_rate = Math.min(2_000_000_000, Math.max(1, n(body, 'manmonth_rate', DEFAULT_MM_RATE)))
+    if ('payment_schedule' in body) {
+      row.payment_schedule = JSON.stringify(rowsOf(body, 'payment_schedule').map(x => ({ label: String(x.label ?? ''), percent: percent(x.percent) })))
+    }
+    if ('roles' in body) {
+      row.roles = JSON.stringify(
+        rowsOf(body, 'roles').map(x => ({
+          role: String(x.role ?? ''),
+          grade: String(x.grade ?? ''),
+          headcount: Math.max(0, Number(x.headcount) || 0),
+          participation: percent(x.participation),
+          weight: percent(x.weight),
+        })),
+      )
+    }
+    if ('tech_stack' in body) {
+      row.tech_stack = JSON.stringify((Array.isArray(body.tech_stack) ? body.tech_stack : []).map(t => String(t).trim()).filter(Boolean).slice(0, 100))
+    }
+    if ('special_terms' in body) {
+      row.special_terms = JSON.stringify(rowsOf(body, 'special_terms').map(x => ({ title: String(x.title ?? ''), body: String(x.body ?? '') })))
+    }
+    if ('client_id' in body) {
+      // 고객 고르기 = 그 고객 정보로 갑 칸을 채운다(웹 pickClient 와 같다)
+      const clientId = n(body, 'client_id', 0)
+      row.client_id = clientId || null
+      if (clientId) {
+        const [c] = (await sql`
+          SELECT name, company, business_number, ceo_name, address, phone FROM clients WHERE id = ${clientId}
+        `) as Pick<Client, 'name' | 'company' | 'business_number' | 'ceo_name' | 'address' | 'phone'>[]
+        if (!c) throw new ApiError(404, '없는 고객이에요.')
+        Object.assign(row, {
+          gap_company: c.company || c.name || '',
+          gap_address: c.address || '',
+          gap_biz_no: c.business_number || '',
+          gap_phone: c.phone || '',
+          gap_ceo: c.ceo_name || '',
+        })
+      }
+    }
+    if ('payment_type' in body) {
+      row.payment_type = s(body, 'payment_type') === 'installment' ? 'installment' : 'lump'
+      if (row.payment_type === 'installment') {
+        await sql`UPDATE contracts SET payment_schedule = ${JSON.stringify(DEFAULT_SCHEDULE)}::jsonb WHERE id = ${cid} AND jsonb_array_length(payment_schedule) = 0`
+      }
+    }
+    if ('kind' in body || 'contract_type' in body) {
+      // 분야·종류가 바뀌면 손대지 않은(기본값 그대로인) 계약명·기간·보증만 새 기본값으로(웹 applyCombo 와 같다)
+      const [cur] = (await sql`SELECT kind, contract_type, title, period, warranty FROM contracts WHERE id = ${cid}`) as {
+        kind: string; contract_type: string; title: string; period: string | null; warranty: string | null
+      }[]
+      if (!cur) throw new ApiError(404, '지워진 계약서예요.')
+      const kind = 'kind' in body ? (s(body, 'kind') === 'app' ? 'app' : 'homepage') : cur.kind
+      const type = normType('contract_type' in body ? s(body, 'contract_type') : cur.contract_type)
+      const untouched = (v: string | null, defaults: readonly string[]) => !v?.trim() || defaults.includes(v)
+      row.kind = kind
+      row.contract_type = type
+      if (untouched(cur.title, ALL_DEFAULT_TITLES)) row.title = contractTitle(kind, type)
+      if (untouched(cur.period, Object.values(TYPE_PERIOD))) row.period = TYPE_PERIOD[type]
+      if (untouched(cur.warranty, Object.values(TYPE_WARRANTY))) row.warranty = TYPE_WARRANTY[type]
+    }
+    await updateRow('contracts', cid, row, true)
+    revalidatePath('/admin/contracts')
+    revalidatePath(`/admin/contracts/${cid}`)
+    return { contract: await contractById(cid) }
+  }
+  if (method === 'DELETE') {
+    await sql`DELETE FROM contracts WHERE id = ${cid}`
+    revalidatePath('/admin/contracts')
+    return { ok: true }
+  }
+  throw new ApiError(404, '없는 주소예요.')
+}
+
+async function contractList() {
+  const rows = (await sql`
+    SELECT id, folder_id, title, gap_company, dev_amount, status, kind, contract_type, payment_type,
            to_char(contract_date, 'YYYY-MM-DD') AS contract_date,
            to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS created_at
     FROM contracts ORDER BY created_at DESC, id DESC
   `) as {
-    id: number; title: string; gap_company: string | null; dev_amount: number; status: string; kind: string
+    id: number; folder_id: number | null; title: string; gap_company: string | null; dev_amount: number; status: string; kind: string
     contract_type: string | null; payment_type: string; contract_date: string | null; created_at: string
   }[]
-  return {
-    contracts: rows.map(c => ({
-      ...c,
-      total: computeAmounts(c.dev_amount).total,
-      kind_label: c.kind === 'app' ? '앱' : '홈페이지',
-      type_label: TYPE_LABEL[normType(c.contract_type)],
-    })),
-  }
+  return rows.map(c => ({
+    ...c,
+    total: computeAmounts(c.dev_amount).total,
+    kind_label: c.kind === 'app' ? '앱' : '홈페이지',
+    type_label: TYPE_LABEL[normType(c.contract_type)],
+  }))
 }
 
 // ─────────────────────────── 설정
@@ -772,6 +1059,11 @@ async function settings({ admin, method, body }: Ctx, a?: string, b?: string, c?
         usage: (acctUsageRows as { category: string; count: number }[]).find(u => u.category === x.key)?.count ?? 0,
       })),
     }
+  }
+
+  if (a === 'access' && method === 'GET') {
+    if (!isOwnerAdmin(admin)) throw new ApiError(403, '대표만 볼 수 있어요.')
+    return accessLog()
   }
 
   if (a === 'profile' && method === 'PATCH') {

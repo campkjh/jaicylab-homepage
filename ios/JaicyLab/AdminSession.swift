@@ -136,6 +136,7 @@ enum AdminSession {
     /// 앱의 어드민 로그인 쿠키를 지운다(서명 쿠키라 지우면 끝).
     @MainActor
     static func signOut() async {
+        await MainActor.run { AdmWork.forget() }
         await AdminPush.didLogout()
         let store = WKWebsiteDataStore.default().httpCookieStore
         for c in await store.allCookies() where c.name == "jl_admin" {

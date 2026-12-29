@@ -9,7 +9,7 @@ export default async function ClientsPage() {
   await ensureSchema()
 
   const [clientRows, accountRows, categoryRows] = await Promise.all([
-    sql`SELECT * FROM clients ORDER BY created_at DESC`,
+    sql`SELECT * FROM clients ORDER BY position ASC NULLS FIRST, created_at DESC`,
     sql`
       SELECT id, client_id, category, label, url, username, password_enc, memo
       FROM client_accounts ORDER BY created_at

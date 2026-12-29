@@ -8,7 +8,7 @@ import { sql } from './db'
 export const LIVE_TABLES = [
   'schedule_events', 'meal_entries', 'schedule_timelines', 'event_categories', 'timeline_statuses',
   'projects', 'project_tasks', 'project_notes',
-  'clients', 'client_accounts', 'account_categories', 'client_cards', 'contracts',
+  'clients', 'client_accounts', 'account_categories', 'client_cards', 'contracts', 'contract_folders',
   'quick_phrases', 'medinity_quotes', 'inquiries',
   'admin_members', 'admin_profiles',
 ] as const

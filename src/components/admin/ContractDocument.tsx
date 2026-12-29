@@ -1,4 +1,4 @@
-import { CONTRACT_CHAPTERS, STATEMENT_PARAGRAPHS } from '@/lib/contract-content'
+import { CONTRACT_CHAPTERS, FEE_GUIDE, STATEMENT_PARAGRAPHS, pledge } from '@/lib/contract-content'
 import {
   PROVIDER, computeAmounts, formatWon, interpolate, formatContractDate, contractSubject,
   computeSchedule, computeManMonth, formatMM, DEFAULT_MM_RATE, type ContractDraft,
@@ -49,7 +49,7 @@ export function ContractDocument({ data }: { data: ContractDraft }) {
     <div>
       <div className="mb-1.5 text-[12.5px] font-bold text-[#191f28]">재경비 및 기술료 청구 안내</div>
       <p className="text-[11.5px] leading-relaxed text-[#4e5968]">
-        본 계약에 따라 재경비는 사업 수행 과정에서 발생하는 간접비용으로, 인건비, 사무실 운영비, 회계·법무·행정 관리 비용 등을 포함하며 총 사업비의 10% 이내에서 산정된다. 기술료는 연구개발 결과물의 활용 대가로, 기술 이전 및 상업적 이용 시 매출액 대비 10% 이내에서 부과될 수 있으며, 지급 방식은 계약 조건에 따라 일시금 또는 분할납부로 정해진다. 본 약관에 명시되지 않은 사항은 관련 법령 및 당사자 간 협의에 따른다.
+        {FEE_GUIDE}
       </p>
     </div>
   )
@@ -124,12 +124,12 @@ export function ContractDocument({ data }: { data: ContractDraft }) {
         <div className="mt-8 border-t border-[#e5e8eb] pt-5">
           <div className="mb-1.5 text-[12.5px] font-bold text-[#191f28]">재경비 및 기술료 청구 안내</div>
           <p className="text-[11.5px] leading-relaxed text-[#4e5968]">
-            본 계약에 따라 재경비는 사업 수행 과정에서 발생하는 간접비용으로, 인건비, 사무실 운영비, 회계·법무·행정 관리 비용 등을 포함하며 총 사업비의 10% 이내에서 산정된다. 기술료는 연구개발 결과물의 활용 대가로, 기술 이전 및 상업적 이용 시 매출액 대비 10% 이내에서 부과될 수 있으며, 지급 방식은 계약 조건에 따라 일시금 또는 분할납부로 정해진다. 본 약관에 명시되지 않은 사항은 관련 법령 및 당사자 간 협의에 따른다.
+            {FEE_GUIDE}
           </p>
         </div>
 
         <p className="mt-6 border-t border-[#e5e8eb] pt-5 text-[12px] leading-relaxed text-[#4e5968]">
-          제이씨랩 (“제공자” 이하 “을”)와 ({data.gap_company || '고객'} “고객” 이하 “갑”)은 본 계약서에 의하여 위 용역에 대한 계약을 체결하고, 신의에 따라 성실히 계약상의 의무를 이행할 것을 확약하며, 본 계약의 증거로서 계약서를 작성하여 계약서에 당사자가 기명 날인한 후 각각 1통씩 보관한다.
+          {pledge(data.gap_company)}
         </p>
 
         <p className="mt-7 text-[15px] font-bold">

@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { EVENT_COLOR, MEAL_SLOT, type EventCategory, type MealEntry, type ScheduleEvent, type Timeline, type TimelineStatusDef } from '@/lib/types'
 import type { DayCell, DayTask, MonthData } from '@/lib/calendar'
+import { addDays, diffDays, endDateOf, spanDates, weekLanes, type BandRun } from '@/lib/event-span'
 import {
   autosaveEventBody,
   autosaveEventMeta,
@@ -45,8 +46,19 @@ function dayNumberClass(cell: DayCell): string {
   return cell.inMonth ? tone : `${tone} opacity-40`
 }
 
-/** 칩을 드래그할 때 dataTransfer 에 싣는 내용 */
-type DragPayload = { kind: 'event' | 'meal'; id: number; date: string }
+/** 칩을 드래그할 때 dataTransfer 에 싣는 내용. date = 손으로 잡은 날, start·end = 띠의 시작·끝(하루짜리는 없음) */
+type DragPayload = { kind: 'event' | 'meal'; id: number; date: string; start?: string; end?: string }
+
+const shortDay = (iso: string) => `${Number(iso.slice(5, 7))}.${Number(iso.slice(8, 10))}`
+
+/** 화면의 그 자리에 있는 날짜 칸. 띠가 옆 칸을 덮고 있어서 이벤트가 온 칸이 아니라 좌표로 찾는다. */
+function dateAtPoint(x: number, y: number): string | null {
+  for (const el of document.elementsFromPoint(x, y)) {
+    const date = (el as HTMLElement).dataset?.date
+    if (date) return date
+  }
+  return null
+}
 
 function setDragPayload(e: React.DragEvent, payload: DragPayload) {
   e.dataTransfer.setData('text/plain', JSON.stringify(payload))
@@ -67,11 +79,56 @@ function EventChip({ event, onClick }: { event: ScheduleEvent; onClick: () => vo
       onClick={onClick}
       draggable
       onDragStart={e => setDragPayload(e, { kind: 'event', id: event.id, date: event.event_date })}
-      className={`flex w-full cursor-grab items-center gap-1 rounded px-1.5 py-0.5 text-left text-[11px] transition hover:brightness-125 active:cursor-grabbing ${EVENT_COLOR[event.color]?.chip ?? EVENT_COLOR.blue.chip}`}
+      className={`flex h-5 w-full cursor-grab items-center gap-1 rounded px-1.5 text-left text-[11px] transition hover:brightness-125 active:cursor-grabbing ${EVENT_COLOR[event.color]?.chip ?? EVENT_COLOR.blue.chip}`}
     >
       <span className="min-w-0 flex-1 truncate">{event.title}</span>
+      {event.end_date && (
+        <span className="shrink-0 tabular-nums opacity-70">
+          {shortDay(event.event_date)} – {shortDay(event.end_date)}
+        </span>
+      )}
       {event.event_time && <span className="hidden shrink-0 tabular-nums opacity-70 sm:inline">{event.event_time}</span>}
     </button>
+  )
+}
+
+/**
+ * 여러 날 일정 한 주 조각. 시작 칸 안에 놓고 오른쪽 칸들 위로 넓힌다
+ * (한 칸 = 100% + 좌우 여백 + 테두리 1px — 여백은 칸의 p-0.5 / sm:p-1 과 같은 값).
+ */
+function EventBand({ run, weekStart, onClick }: { run: BandRun; weekStart: string; onClick: () => void }) {
+  const { event, from, to, head, tail } = run
+  const days = to - from + 1
+  return (
+    <div
+      className={`relative z-[1] h-5 bg-surface [--pad:2px] sm:[--pad:4px] ${head ? 'rounded-l' : ''} ${tail ? 'rounded-r' : ''}`}
+      style={{
+        width: `calc(${days} * 100% + ${days - 1} * (2 * var(--pad) + 1px) + ${(head ? 0 : 1) + (tail ? 0 : 1)} * var(--pad))`,
+        marginLeft: head ? undefined : 'calc(-1 * var(--pad))',
+      }}
+    >
+      <button
+        data-band={event.id}
+        onClick={onClick}
+        draggable
+        onDragStart={e => {
+          const box = e.currentTarget.getBoundingClientRect()
+          const grabbed = Math.min(days - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * days)))
+          setDragPayload(e, {
+            kind: 'event',
+            id: event.id,
+            date: addDays(weekStart, from + grabbed),
+            start: event.event_date,
+            end: event.end_date ?? undefined,
+          })
+        }}
+        title={`${event.title} · ${shortDay(event.event_date)} – ${shortDay(event.end_date ?? event.event_date)}`}
+        className={`flex size-full cursor-grab items-center gap-1 px-1.5 text-left text-[11px] transition hover:brightness-125 active:cursor-grabbing ${head ? 'rounded-l' : ''} ${tail ? 'rounded-r' : ''} ${EVENT_COLOR[event.color]?.chip ?? EVENT_COLOR.blue.chip}`}
+      >
+        <span className="min-w-0 truncate">{event.title}</span>
+        {event.event_time && head && <span className="hidden shrink-0 tabular-nums opacity-70 sm:inline">{event.event_time}</span>}
+      </button>
+    </div>
   )
 }
 
@@ -83,7 +140,7 @@ function MealChip({ meal, onClick }: { meal: MealEntry; onClick: () => void }) {
       data-meal={meal.meal_date}
       data-meal-title={meal.title}
       onDragStart={e => setDragPayload(e, { kind: 'meal', id: meal.id, date: meal.meal_date })}
-      className={`flex w-full cursor-grab items-center gap-1 rounded px-1.5 py-0.5 text-left text-[11px] transition hover:brightness-125 active:cursor-grabbing ${MEAL_SLOT[meal.slot].chip}`}
+      className={`flex h-5 w-full cursor-grab items-center gap-1 rounded px-1.5 text-left text-[11px] transition hover:brightness-125 active:cursor-grabbing ${MEAL_SLOT[meal.slot].chip}`}
     >
       {meal.image_url && <img src={meal.image_url} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" />}
       <span className="min-w-0 flex-1 truncate">{meal.title}</span>
@@ -96,7 +153,7 @@ function TaskChip({ task }: { task: DayTask }) {
   return (
     <Link
       href={`/admin/projects?open=${task.project_id}`}
-      className="flex w-full items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-soft transition hover:bg-hover"
+      className="flex h-5 w-full items-center gap-1 rounded border border-line px-1.5 text-[11px] text-ink-soft transition hover:bg-hover"
     >
       <span className={`size-1.5 shrink-0 rounded-full ${task.done ? 'bg-brand' : 'bg-ink-muted'}`} />
       <span className={`min-w-0 flex-1 truncate ${task.done ? 'line-through opacity-60' : ''}`}>{task.title}</span>
@@ -121,6 +178,7 @@ function MonthGrid({
 }) {
   /** 지금 드롭 대상으로 겨누고 있는 날짜 (하이라이트용) */
   const [over, setOver] = useState<string | null>(null)
+  const weeks = Array.from({ length: month.cells.length / 7 }, (_, i) => month.cells.slice(i * 7, i * 7 + 7))
 
   return (
     <section data-ym={month.ym} className="scroll-mt-12">
@@ -129,14 +187,24 @@ function MonthGrid({
       </h2>
 
       <div className="grid grid-cols-7 border-t border-l border-line">
-        {month.cells.map(cell => {
-          const chips = [
-            ...cell.events.map(e => ({ k: `e${e.id}`, node: <EventChip event={e} onClick={() => onEdit(e)} /> })),
+        {weeks.flatMap(week => {
+          const singles = week.map(cell => [
+            ...cell.events.filter(e => !e.end_date).map(e => ({ k: `e${e.id}`, node: <EventChip event={e} onClick={() => onEdit(e)} /> })),
             ...cell.meals.map(m => ({ k: `m${m.id}`, node: <MealChip meal={m} onClick={() => onMeal(m, cell.date)} /> })),
             ...cell.tasks.map(t => ({ k: `t${t.id}`, node: <TaskChip task={t} /> })),
-          ]
-          const shown = chips.slice(0, MAX_CHIPS)
-          const hidden = chips.length - shown.length
+          ])
+          const { bands, lanes } = weekLanes(week, singles.map(s => s.length))
+          return week.map((cell, i) => {
+            // 줄마다 한 칸: 띠가 시작하면 넓은 띠, 띠가 지나가는 줄·빈 줄은 같은 높이의 빈자리
+            const mine = bands.filter(b => b.from <= i && i <= b.to)
+            const used = Math.max(-1, ...mine.map(b => b.lane), ...lanes[i])
+            const shown = Array.from({ length: Math.min(MAX_CHIPS, used + 1) }, (_, lane) => {
+              const band = mine.find(b => b.lane === lane)
+              if (band) return band.from === i ? { k: `b${band.event.id}`, node: <EventBand run={band} weekStart={week[0].date} onClick={() => onEdit(band.event)} /> } : { k: `s${lane}`, node: null }
+              const at = lanes[i].indexOf(lane)
+              return at < 0 ? { k: `s${lane}`, node: null } : singles[i][at]
+          })
+          const hidden = mine.filter(b => b.lane >= MAX_CHIPS).length + lanes[i].filter(l => l >= MAX_CHIPS).length
 
           return (
             <div
@@ -150,16 +218,17 @@ function MonthGrid({
               onDragOver={e => {
                 e.preventDefault()
                 e.dataTransfer.dropEffect = 'move'
-                setOver(cell.date)
+                setOver(dateAtPoint(e.clientX, e.clientY) ?? cell.date)
               }}
               onDragLeave={() => setOver(v => (v === cell.date ? null : v))}
               onDrop={e => {
                 e.preventDefault()
                 setOver(null)
+                const date = dateAtPoint(e.clientX, e.clientY) ?? cell.date
                 try {
                   const payload = JSON.parse(e.dataTransfer.getData('text/plain')) as DragPayload
                   if ((payload.kind === 'event' || payload.kind === 'meal') && typeof payload.id === 'number')
-                    onDropChip(payload, cell.date)
+                    onDropChip(payload, date)
                 } catch {
                   /* 칩이 아닌 것을 떨어뜨리면 무시 */
                 }
@@ -187,7 +256,9 @@ function MonthGrid({
 
               <div className="flex flex-col gap-0.5">
                 {shown.map(c => (
-                  <div key={c.k}>{c.node}</div>
+                  <div key={c.k} className="h-5">
+                    {c.node}
+                  </div>
                 ))}
                 {hidden > 0 && (
                   <button
@@ -200,6 +271,7 @@ function MonthGrid({
               </div>
             </div>
           )
+          })
         })}
       </div>
     </section>
@@ -338,12 +410,19 @@ export default function ScheduleCalendar({
 
   const onTimelinesChanged = useCallback((list: Timeline[]) => setTimelines(list), [])
 
-  /** 칩을 다른 날짜에 떨어뜨리면 옮긴다. 식단은 같은 때가 이미 있으면 서로 맞바꾼다. */
+  /** 칩을 다른 날짜에 떨어뜨리면 옮긴다. 띠는 잡은 날이 떨어뜨린 날에 오도록 통째로 움직이고, 식단은 같은 때가 이미 있으면 서로 맞바꾼다. */
   const handleDropChip = useCallback(
     async (payload: DragPayload, date: string) => {
       if (payload.date === date) return
-      if (payload.kind === 'event') await moveEvent(payload.id, date)
-      else await moveMeal(payload.id, date)
+      if (payload.kind === 'event') {
+        const from = payload.start ?? payload.date
+        const shift = diffDays(payload.date, date)
+        const to = addDays(from, shift)
+        await moveEvent(payload.id, to)
+        void reloadDates([...spanDates(from, payload.end ?? null), ...spanDates(to, payload.end ? addDays(payload.end, shift) : null)])
+        return
+      }
+      await moveMeal(payload.id, date)
       void reloadDates([payload.date, date])
     },
     [reloadDates],
@@ -796,15 +875,16 @@ function EventForm({
 }) {
   const [title, setTitle] = useState(event.title)
   const [eventDate, setEventDate] = useState(event.event_date)
+  const [endDate, setEndDate] = useState(event.end_date ?? '')
   const [eventTime, setEventTime] = useState(event.event_time ?? '')
   const [categoryId, setCategoryId] = useState<string>(event.category_id ? String(event.category_id) : '')
   const [metaSaved, setMetaSaved] = useState(false)
   const active = categories.find(c => String(c.id) === categoryId)
 
   // 디바운스 타이머가 항상 최신 값을 저장하도록 ref 로도 들고 있는다.
-  const metaRef = useRef({ title, eventDate, eventTime, categoryId })
-  metaRef.current = { title, eventDate, eventTime, categoryId }
-  const touched = useRef(new Set([event.event_date]))
+  const metaRef = useRef({ title, eventDate, endDate, eventTime, categoryId })
+  metaRef.current = { title, eventDate, endDate, eventTime, categoryId }
+  const touched = useRef(new Set(spanDates(event.event_date, event.end_date)))
   const dirty = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -817,10 +897,12 @@ function EventForm({
     dirty.current = false
     const m = metaRef.current
     if (!m.eventDate) return
-    touched.current.add(m.eventDate)
+    const end = endDateOf(m.eventDate, m.endDate)
+    for (const d of spanDates(m.eventDate, end)) touched.current.add(d)
     await autosaveEventMeta(event.id, {
       title: m.title,
       event_date: m.eventDate,
+      end_date: end,
       event_time: m.eventTime || null,
       category_id: m.categoryId ? Number(m.categoryId) : null,
     })
@@ -894,16 +976,47 @@ function EventForm({
 
         {/* 속성 */}
         <div className="mb-6 flex flex-col">
-          <PropertyRow icon={<Icon name="calendar" className="size-3.5" />} label="날짜">
+          <PropertyRow icon={<Icon name="calendar" className="size-3.5" />} label="시작일">
             <input
               type="date"
+              aria-label="시작일"
               value={eventDate}
               onChange={e => {
                 setEventDate(e.target.value)
                 scheduleSave()
               }}
+              // 다 고르고 나갈 때, 시작일보다 앞서게 된 종료일은 비운다(저장도 하루짜리로 된다)
+              onBlur={() => endDate && eventDate && endDate <= eventDate && setEndDate('')}
               className={bareInput}
             />
+          </PropertyRow>
+
+          <PropertyRow icon={<Icon name="calendar" className="size-3.5" />} label="종료일">
+            <div className="flex items-center gap-1">
+              <input
+                type="date"
+                aria-label="종료일"
+                value={endDate}
+                min={eventDate || undefined}
+                onChange={e => {
+                  setEndDate(e.target.value)
+                  scheduleSave()
+                }}
+                className={bareInput}
+              />
+              {endDate && (
+                <button
+                  onClick={() => {
+                    setEndDate('')
+                    scheduleSave()
+                  }}
+                  aria-label="종료일 지우기"
+                  className="shrink-0 rounded-md p-1.5 text-ink-muted transition hover:bg-hover hover:text-ink"
+                >
+                  <Icon name="x" className="size-3.5" />
+                </button>
+              )}
+            </div>
           </PropertyRow>
 
           <PropertyRow icon={<Icon name="clock" className="size-3.5" />} label="시간">

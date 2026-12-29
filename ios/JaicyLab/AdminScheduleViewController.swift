@@ -9,7 +9,10 @@ import UIKit
 struct AdmEvent {
     let id: Int
     var title: String
+    /// 시작일
     var date: String
+    /// 종료일(여러 날 일정만 — 하루짜리는 nil)
+    var endDate: String?
     var time: String?
     var categoryId: Int?
     var categoryName: String?
@@ -22,6 +25,7 @@ struct AdmEvent {
         id = j["id"].int ?? 0
         title = j["title"].str
         date = j["event_date"].str
+        endDate = j["end_date"].text.flatMap { $0 > j["event_date"].str ? $0 : nil }
         time = j["event_time"].text
         categoryId = j["category_id"].int
         categoryName = j["category_name"].text
@@ -29,6 +33,19 @@ struct AdmEvent {
         bodyHTML = j["body_html"].string
         updatedBy = j["updated_by"].text
         updatedAt = j["updated_at"].text
+    }
+
+    /// 마지막 날(하루짜리는 시작일)
+    var lastDate: String { endDate ?? date }
+
+    func covers(_ day: String) -> Bool { day >= date && day <= lastDate }
+
+    /// 길이를 지키며 며칠 옮긴다
+    func shifted(_ days: Int) -> AdmEvent {
+        var e = self
+        e.date = AdmTheme.addDays(date, days)
+        e.endDate = endDate.map { AdmTheme.addDays($0, days) }
+        return e
     }
 
     /// 본문에 넣은 사진 주소(목록에서 사진 더미로 보여 준다)
@@ -322,17 +339,72 @@ struct AdmCalItem {
     let icon: String
     let done: Bool
     let kind: Kind
+
+    /// 여러 날 일정이면 그 일정(띠로 그린다)
+    var band: AdmEvent? {
+        if case .event(let e) = kind, e.endDate != nil { return e }
+        return nil
+    }
+}
+
+/// 한 주(7칸) 안 띠 한 조각의 자리 — 칸 from...to, 줄 lane
+struct AdmCalBand {
+    let item: AdmCalItem
+    let event: AdmEvent
+    let lane: Int
+    let from: Int
+    let to: Int
+}
+
+enum AdmCalLanes {
+    /// 띠를 먼저(먼저 시작한 것 · 긴 것부터) 앉히고, 하루짜리는 날마다 남은 줄을 위에서부터 채운다(웹 event-span.ts weekLanes 와 같다).
+    /// lanes[칸][몇 번째 줄 글] = 줄 번호
+    static func layout(week: [String], items: [[AdmCalItem]]) -> (bands: [AdmCalBand], lanes: [[Int]]) {
+        var seen: [Int: (AdmCalItem, AdmEvent)] = [:]
+        for day in items { for it in day { if let e = it.band { seen[e.id] = (it, e) } } }
+        let list = seen.values.sorted { a, b in
+            if a.1.date != b.1.date { return a.1.date < b.1.date }
+            if a.1.lastDate != b.1.lastDate { return a.1.lastDate > b.1.lastDate }
+            return a.1.id < b.1.id
+        }
+        var taken: [[Bool]] = []
+        func seat(_ from: Int, _ to: Int) -> Int {
+            var lane = 0
+            while lane < taken.count, (from...to).contains(where: { taken[lane][$0] }) { lane += 1 }
+            if lane == taken.count { taken.append(Array(repeating: false, count: week.count)) }
+            for i in from...to { taken[lane][i] = true }
+            return lane
+        }
+        var laneOf: [Int: Int] = [:]
+        var bands: [AdmCalBand] = []
+        for (it, e) in list {
+            guard let from = week.firstIndex(where: { e.covers($0) }), let to = week.lastIndex(where: { e.covers($0) }) else { continue }
+            let lane = seat(from, to)
+            laneOf[e.id] = lane
+            bands.append(AdmCalBand(item: it, event: e, lane: lane, from: from, to: to))
+        }
+        let lanes = items.enumerated().map { i, day in
+            day.map { it in it.band.flatMap { laneOf[$0.id] } ?? seat(i, i) }
+        }
+        return (bands, lanes)
+    }
 }
 
 extension AdmDay {
+    static func eventItem(_ e: AdmEvent) -> AdmCalItem {
+        let range = e.endDate.map { "\(AdmTheme.shortDay(e.date)) – \(AdmTheme.shortDay($0))" }
+        let sub = [range, AdmCal.timeLabel(e.time) ?? (range == nil ? "하루 종일" : nil), e.updatedBy].compactMap { $0 }.joined(separator: " · ")
+        return AdmCalItem(key: "e-\(e.id)", title: e.title, sub: sub, pill: e.categoryName, color: AdmCal.bar(e.color), icon: "AdmCalendarCheck", done: false, kind: .event(e))
+    }
+
     var calItems: [AdmCalItem] {
         var out: [AdmCalItem] = []
         if let holiday {
             out.append(AdmCalItem(key: "h-\(date)", title: holiday, sub: "대한민국 공휴일", pill: nil, color: AdmCal.sun, icon: "AdmFlag", done: false, kind: .holiday))
         }
-        for e in events.sorted(by: { ($0.time ?? "99") < ($1.time ?? "99") }) {
-            let sub = [AdmCal.timeLabel(e.time) ?? "하루 종일", e.updatedBy].compactMap { $0 }.joined(separator: " · ")
-            out.append(AdmCalItem(key: "e-\(e.id)", title: e.title, sub: sub, pill: e.categoryName, color: AdmCal.bar(e.color), icon: "AdmCalendarCheck", done: false, kind: .event(e)))
+        // 띠(여러 날) 먼저, 그다음 시간 순
+        for e in events.sorted(by: { ($0.endDate == nil ? 1 : 0, $0.time ?? "99", $0.id) < ($1.endDate == nil ? 1 : 0, $1.time ?? "99", $1.id) }) {
+            out.append(Self.eventItem(e))
         }
         for m in meals {
             let sub = [AdmMealSlot.label(m.slot), m.kcal.map { "\($0)kcal" }, m.createdBy].compactMap { $0 }.joined(separator: " · ")
@@ -686,7 +758,16 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
 
     // MARK: 달 · 날짜
 
+    /// 이번 달에서 오늘을 보고 있으면 '오늘' 단추는 쓸 데가 없다 — 아래 띠를 가리지 않게 숨긴다
+    private func updateTodayButton() {
+        let needed = !(selected == today && today.hasPrefix(month))
+        guard (todayButton.alpha > 0.5) != needed else { return }
+        todayButton.isUserInteractionEnabled = needed
+        UIView.animate(withDuration: 0.2) { self.todayButton.alpha = needed ? 1 : 0 }
+    }
+
     private func updateHead() {
+        updateTodayButton()
         var c = monthButton.configuration
         c?.attributedTitle = AttributedString(AdmCal.title(month, today: today), attributes: AttributeContainer([.font: AdmType.title, .kern: AdmType.titleKern]))
         monthButton.configuration = c
@@ -725,6 +806,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         let changed = d != selected
         selected = d
         if ym != month { setMonth(ym, slide: true) } else { pager.setSelected(d) }
+        updateTodayButton()
         if duoOpen { showDay(); return }   // 듀오 펼친 화면: 달은 그대로, 그날 목록은 오른쪽 칸에(사장 261221)
         if !compact { animTo(1) } else if changed { reloadSheet(animated: true) }
     }
@@ -756,6 +838,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         today = AdmTheme.todayISO()
         selected = today
         if month != String(today.prefix(7)) { setMonth(String(today.prefix(7)), slide: true) } else { pager.setSelected(today) }
+        updateTodayButton()
         if sheetOn { reloadSheet(animated: true) }
         if let day = dayDetail, duoRoot?.isInDetail(day) == true { day.show(date: today) }
     }
@@ -829,6 +912,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
 
     fileprivate func changed() {
         cache[month] = nil
+        staleNeighbors = true   // 띠는 옆 달까지 걸칠 수 있다
         refresh(silent: true)
     }
 
@@ -919,19 +1003,15 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         }
     }
 
-    /// 다른 날로 옮기기(웹 달력 끌어 놓기와 같은 moveEvent)
+    /// 다른 날로 옮기기 — 고른 날이 새 시작일(띠는 길이 그대로)
     private func moveEvent(_ e: AdmEvent, from host: UIViewController) {
-        OLPopup.prompt("다른 날로 옮기기", message: "날짜를 YYYY-MM-DD 로 적어 주세요.", fields: [OLPopup.Field("예: \(e.date)", text: e.date, keyboard: .numbersAndPunctuation)], confirm: "옮기기", cancel: "취소", from: host, onCancel: nil) { [weak self] values in
-            let target = values.first?.trimmingCharacters(in: .whitespaces) ?? ""
-            guard target.count == 10, AdmTheme.dayFormatter.date(from: target) != nil else {
-                OLToast.show("날짜 모양이 올바르지 않아요.", kind: .warning)
-                return
-            }
-            self?.admRun("옮겼어요", { try await AdmAPI.call("POST", "events/\(e.id)/move", body: ["date": target]) }, then: {
-                self?.cache.removeAll()
-                self?.refresh(silent: true)
-            })
-        }
+        let current = AdmTheme.dayFormatter.date(from: e.date) ?? Date()
+        host.present(AdmPickerSheet(mode: .date, date: current, allowClear: false) { [weak self] picked in
+            guard let self, let picked else { return }
+            let target = AdmTheme.dayFormatter.string(from: picked)
+            guard target != e.date else { return }
+            self.move(AdmDay.eventItem(e), from: e.date, to: target)
+        }, animated: true)
     }
 
     // MARK: 끌어 놓기
@@ -943,10 +1023,8 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
             guard spring == nil, pager.pc < 0.05 else { return }
             let month = pager.current
             let local = g.location(in: month)
-            guard let dayView = month.dayView(at: local),
-                  let (item, barFrame) = dayView.item(at: g.location(in: dayView)) else { return }
-            let frame = dayView.convert(barFrame, to: view)
-            beginDrag(item, from: dayView.date, frame: frame, at: p)
+            guard let (item, date, barFrame) = month.item(at: local) else { return }
+            beginDrag(item, from: date, frame: month.convert(barFrame, to: view), at: p)
         case .changed: moveDrag(to: p)
         case .ended: endDrag(drop: true)
         default: endDrag(drop: false)
@@ -1000,7 +1078,7 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         let target = month.dayView(at: view.convert(point, to: month))?.date
         if target != d.target {
             d.target = target
-            month.highlight(target)
+            highlight(d, on: month)
             if target != nil { UISelectionFeedbackGenerator().selectionChanged() }
         }
         // 좌우 끝에 0.6초 머무르면 이전/다음 달
@@ -1010,6 +1088,17 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
             d.edgeSince = CACurrentMediaTime()
         }
         drag = d
+    }
+
+    /// 놓을 칸 강조 — 띠는 옮겨 앉을 날 전부
+    private func highlight(_ d: Drag, on month: AdmCalMonthView) {
+        guard let target = d.target else { return month.highlight(nil) }
+        if case .event(let e) = d.item.kind {
+            let moved = e.shifted(AdmTheme.diffDays(d.from, target))
+            month.highlight(moved.date...moved.lastDate)
+        } else {
+            month.highlight(target...target)
+        }
     }
 
     private func edgeTick() {
@@ -1042,20 +1131,19 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         move(d.item, from: d.from, to: target)
     }
 
-    /// 낙관적으로 칸에 바로 옮겨 그리고, 실패하면 되돌린다
+    /// 낙관적으로 칸에 바로 옮겨 그리고, 실패하면 되돌린다. from = 손으로 잡은 날, to = 놓은 날(띠는 그 차이만큼 통째로)
     private func move(_ item: AdmCalItem, from: String, to: String) {
         let before = cache
         var path = ""
+        var newDate = to
         switch item.kind {
         case .event(let e):
             path = "events/\(e.id)/move"
+            let moved = e.shifted(AdmTheme.diffDays(from, to))
+            newDate = moved.date
             relocate { day in
-                if day.date == from { day.events.removeAll { $0.id == e.id } }
-                if day.date == to {
-                    var moved = e
-                    moved.date = to
-                    day.events.append(moved)
-                }
+                day.events.removeAll { $0.id == e.id }
+                if moved.covers(day.date) { day.events.append(moved) }
             }
         case .meal(let m):
             path = "meals/\(m.id)/move"
@@ -1074,8 +1162,9 @@ final class AdminScheduleViewController: UIViewController, Reselectable, UITable
         applyMonths()
         Task { @MainActor in
             do {
-                let json = try await AdmAPI.call("POST", path, body: ["date": to])
+                let json = try await AdmAPI.call("POST", path, body: ["date": newDate])
                 if json["swapped"].bool { OLToast.show("식단을 맞바꿨어요", kind: .success) }
+                staleNeighbors = true
                 refresh(silent: true)
             } catch {
                 cache = before
@@ -1356,6 +1445,16 @@ final class AdmCalMonthView: UIView {
     private var month = ""
     private var dayViews: [AdmCalDayView] = []
     private var lines: [UIView] = []
+    private var weeks: [Week] = []
+
+    /// 한 주의 띠 — 주 높이로 잘리는 판 위에 얹는다(접힐 때 아래 주로 삐져나오지 않게)
+    private struct Week {
+        let holder: UIView
+        var bands: [AdmCalBand] = []
+        var bars: [AdmCalBar] = []
+        /// 지금 그려진 조각(막대 · 띠 · 칸 범위)
+        var runs: [(bar: AdmCalBar, band: AdmCalBand, from: Int, to: Int)] = []
+    }
 
     func configure(month: String, days: [AdmDay], today: String, selected: String) {
         self.month = month
@@ -1378,8 +1477,22 @@ final class AdmCalMonthView: UIView {
             lines.append(l)
         }
         while lines.count > weeks { lines.removeLast().removeFromSuperview() }
-        for (v, d) in zip(dayViews, days) {
-            v.configure(day: d, items: d.calItems, out: !d.date.hasPrefix(month), today: d.date == today, selected: d.date == selected)
+        while self.weeks.count < weeks {
+            let holder = UIView()
+            holder.clipsToBounds = true
+            holder.isUserInteractionEnabled = false
+            self.weeks.append(Week(holder: holder))
+        }
+        while self.weeks.count > weeks { self.weeks.removeLast().holder.removeFromSuperview() }
+        for wi in 0..<weeks {
+            let cells = Array(days[(wi * 7)..<(wi * 7 + 7)])
+            let items = cells.map(\.calItems)
+            let seats = AdmCalLanes.layout(week: cells.map(\.date), items: items)
+            for (c, d) in cells.enumerated() {
+                dayViews[wi * 7 + c].configure(day: d, items: items[c], lanes: seats.lanes[c], out: !d.date.hasPrefix(month), today: d.date == today, selected: d.date == selected)
+            }
+            self.weeks[wi].bands = seats.bands
+            addSubview(self.weeks[wi].holder)   // 늘 날짜 칸 위
         }
         setNeedsLayout()
     }
@@ -1391,8 +1504,21 @@ final class AdmCalMonthView: UIView {
     }
 
     /// 끌어 놓을 칸 강조(brandSoft 바탕 + 테두리)
-    func highlight(_ date: String?) {
-        dayViews.forEach { $0.setDropTarget($0.date == date && date != nil) }
+    func highlight(_ dates: ClosedRange<String>?) {
+        dayViews.forEach { $0.setDropTarget(dates?.contains($0.date) ?? false) }
+    }
+
+    /// 손가락 아래 막대·띠(일정 · 식단만) — 잡은 날짜와 자리(띠는 잡은 칸 폭만큼)
+    func item(at point: CGPoint) -> (AdmCalItem, String, CGRect)? {
+        guard let day = dayView(at: point), let index = dayViews.firstIndex(of: day) else { return nil }
+        let week = weeks[index / 7]
+        for run in week.runs where !run.bar.isHidden && run.bar.alpha > 0.5 && (run.from...run.to).contains(index % 7) {
+            let frame = week.holder.convert(run.bar.frame, to: self)
+            guard point.y >= frame.minY - 1, point.y <= frame.maxY + 1 else { continue }
+            return (run.band.item, day.date, CGRect(x: day.frame.minX + 3, y: frame.minY, width: day.frame.width - 6, height: frame.height))
+        }
+        guard let (it, frame) = day.item(at: convert(point, to: day)) else { return nil }
+        return (it, day.date, day.convert(frame, to: self))
     }
 
     override func layoutSubviews() {
@@ -1420,6 +1546,41 @@ final class AdmCalMonthView: UIView {
                 v.frame = CGRect(x: x0, y: y, width: x1 - x0, height: rowH)
                 v.setNeedsLayout()
             }
+            layoutBands(wi, frame: CGRect(x: 0, y: y, width: w, height: rowH))
+        }
+    }
+
+    /// 띠 조각: 그 줄이 보이는 날끼리 이어 그린다(+N 으로 접힌 날에서는 끊긴다)
+    private func layoutBands(_ wi: Int, frame: CGRect) {
+        guard wi < weeks.count, wi * 7 + 6 < dayViews.count else { return }
+        let days = Array(dayViews[(wi * 7)..<(wi * 7 + 7)])
+        weeks[wi].holder.frame = frame
+        var runs: [(AdmCalBand, Int, Int)] = []
+        for band in weeks[wi].bands {
+            var start: Int?
+            for c in band.from...band.to {
+                if band.lane < days[c].visibleLanes { start = start ?? c } else if let s = start { runs.append((band, s, c - 1)); start = nil }
+            }
+            if let s = start { runs.append((band, s, band.to)) }
+        }
+        while weeks[wi].bars.count < runs.count {
+            let b = AdmCalBar()
+            weeks[wi].holder.addSubview(b)
+            weeks[wi].bars.append(b)
+        }
+        let alpha = max(0, min(1, 1 - pc * 3))
+        weeks[wi].runs = []
+        for (i, bar) in weeks[wi].bars.enumerated() {
+            guard i < runs.count, alpha > 0 else { bar.isHidden = true; continue }
+            let (band, from, to) = runs[i]
+            let head = days[from].date == band.event.date, tail = days[to].date == band.event.lastDate
+            let x0 = days[from].frame.minX + (head ? 3 : 0), x1 = days[to].frame.maxX - (tail ? 3 : 0)
+            bar.isHidden = false
+            bar.configure(band.item)
+            bar.setEnds(head: head, tail: tail)
+            bar.frame = CGRect(x: x0, y: AdmCal.barTop + CGFloat(band.lane) * AdmCal.lane, width: x1 - x0, height: 16)
+            bar.alpha = alpha * (days[from...to].allSatisfy(\.isOut) ? 0.5 : 1)
+            weeks[wi].runs.append((bar, band, from, to))
         }
     }
 }
@@ -1435,7 +1596,11 @@ final class AdmCalDayView: UIControl {
     private var bars: [AdmCalBar] = []
     private let more = UILabel()
     private var items: [AdmCalItem] = []
+    private var lanes: [Int] = []
     private var out = false
+    var isOut: Bool { out }
+    /// 이 칸에서 보이는 줄 수 — 다 못 담으면 마지막 줄은 '+N'
+    var visibleLanes: Int { (lanes.max() ?? -1) + 1 > maxLanes ? maxLanes - 1 : maxLanes }
     private var isToday = false
     private var isSelected2 = false
     private var red = false
@@ -1464,9 +1629,10 @@ final class AdmCalDayView: UIControl {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(day: AdmDay, items: [AdmCalItem], out: Bool, today: Bool, selected: Bool) {
+    func configure(day: AdmDay, items: [AdmCalItem], lanes: [Int], out: Bool, today: Bool, selected: Bool) {
         date = day.date
         self.items = items
+        self.lanes = lanes
         self.out = out
         isToday = today
         isSelected2 = selected
@@ -1535,15 +1701,17 @@ final class AdmCalDayView: UIControl {
         dot.alpha = max(0, min(1, pc * 3 - 2)) * (out ? 0.35 : 1)
         dot.isHidden = dot.backgroundColor == nil
         let barsAlpha = max(0, min(1, 1 - pc * 3))
-        let visible = items.count > maxLanes ? maxLanes - 1 : items.count
+        let visible = visibleLanes
         for (i, b) in bars.enumerated() where i < items.count {
-            b.isHidden = i >= visible || barsAlpha <= 0
-            b.frame = CGRect(x: 3, y: AdmCal.barTop + CGFloat(i) * AdmCal.lane, width: w - 6, height: 16)
+            // 띠(여러 날)는 달 판이 이어서 그린다
+            b.isHidden = lanes[i] >= visible || barsAlpha <= 0 || items[i].band != nil
+            b.frame = CGRect(x: 3, y: AdmCal.barTop + CGFloat(lanes[i]) * AdmCal.lane, width: w - 6, height: 16)
             b.alpha = barsAlpha * (out ? 0.5 : 1)
         }
-        if items.count > maxLanes {
+        let hidden = lanes.filter { $0 >= visible }.count
+        if hidden > 0 {
             more.isHidden = barsAlpha <= 0
-            more.text = "+\(items.count - visible)"
+            more.text = "+\(hidden)"
             more.frame = CGRect(x: 0, y: AdmCal.barTop + CGFloat(maxLanes - 1) * AdmCal.lane, width: w, height: 16)
             more.alpha = barsAlpha
         } else {
@@ -1573,6 +1741,14 @@ final class AdmCalBar: UIView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    /// 띠 끝 모양 — 진짜 시작·끝만 둥글게(주가 넘어가면 잘린 듯 이어진다)
+    func setEnds(head: Bool, tail: Bool) {
+        var corners: CACornerMask = []
+        if head { corners.formUnion([.layerMinXMinYCorner, .layerMinXMaxYCorner]) }
+        if tail { corners.formUnion([.layerMaxXMinYCorner, .layerMaxXMaxYCorner]) }
+        layer.maskedCorners = corners
+    }
 
     func configure(_ it: AdmCalItem) {
         if case .holiday = it.kind {

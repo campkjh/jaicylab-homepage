@@ -9,6 +9,7 @@ import AccountCategoryEditor from '@/components/admin/AccountCategoryEditor'
 import AvatarUploader from '@/components/admin/AvatarUploader'
 import AccessLogTable, { type AccessSummary, type AccessDay } from '@/components/admin/AccessLogTable'
 import RemoteScreen from '@/components/admin/RemoteScreen'
+import { accessLog } from '@/lib/access-log'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,46 +48,7 @@ export default async function SettingsPage() {
   const owner = isOwnerAdmin(admin)
   // 화면 자동 캡처를 끈 동안에는 '원격 화면 보기' 섹션도 숨긴다 (layout 의 스위치와 함께 켜고 끈다)
   const screenViewer = false && isScreenViewer(admin)
-  const [summaryRows, dayRows, pageRows] = owner
-    ? await Promise.all([
-        sql`
-          SELECT name,
-                 SUM(CASE WHEN (started_at AT TIME ZONE 'Asia/Seoul')::date = (now() AT TIME ZONE 'Asia/Seoul')::date
-                          THEN EXTRACT(EPOCH FROM (ended_at - started_at)) ELSE 0 END)::int AS today_sec,
-                 SUM(CASE WHEN started_at > now() - interval '7 days'
-                          THEN EXTRACT(EPOCH FROM (ended_at - started_at)) ELSE 0 END)::int AS week_sec,
-                 SUM(CASE WHEN started_at > now() - interval '30 days'
-                          THEN EXTRACT(EPOCH FROM (ended_at - started_at)) ELSE 0 END)::int AS month_sec,
-                 MAX(ended_at) AS last_at
-          FROM admin_sessions
-          GROUP BY name
-          ORDER BY month_sec DESC, name
-        `,
-        sql`
-          SELECT name,
-                 to_char((started_at AT TIME ZONE 'Asia/Seoul')::date, 'YYYY-MM-DD') AS day,
-                 SUM(EXTRACT(EPOCH FROM (ended_at - started_at)))::int AS seconds,
-                 COUNT(*)::int AS sessions,
-                 MIN(started_at) AS first_at,
-                 MAX(ended_at)   AS last_at
-          FROM admin_sessions
-          WHERE started_at > now() - interval '60 days'
-          GROUP BY name, (started_at AT TIME ZONE 'Asia/Seoul')::date
-          ORDER BY day DESC, name
-          LIMIT 200
-        `,
-        sql`
-          SELECT name, location,
-                 SUM(EXTRACT(EPOCH FROM (ended_at - started_at)))::int AS seconds,
-                 MAX(ended_at) AS last_at
-          FROM admin_page_views
-          WHERE started_at > now() - interval '7 days'
-          GROUP BY name, location
-          HAVING SUM(EXTRACT(EPOCH FROM (ended_at - started_at))) >= 30
-          ORDER BY name, seconds DESC
-        `,
-      ])
-    : [[], [], []]
+  const { summary: summaryRows, days: dayRows, pages: pageRows } = owner ? await accessLog() : { summary: [], days: [], pages: [] }
 
   // 사람별로 페이지 묶기 (최근 7일, 체류 30초 이상만)
   type PageRow = { name: string; location: string; seconds: number; last_at: string }

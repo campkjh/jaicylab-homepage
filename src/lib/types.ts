@@ -8,6 +8,13 @@ export type ContractSpecialTerm = { title: string; body: string }
 export type ContractPaymentStage = { label: string; percent: number }
 export type ContractRole = { role: string; grade: string; headcount: number; participation: number; weight: number }
 
+export type ContractFolder = {
+  id: number
+  name: string
+  color: EventColor
+  position: number | null
+}
+
 export type Contract = {
   id: number
   client_id: number | null
@@ -53,6 +60,9 @@ export type Client = {
   ceo_name: string | null
   address: string | null
   memo: string | null
+  /** 앱 워크스페이스 폴더 색·순서 */
+  color?: EventColor | null
+  position?: number | null
   created_at: string
 }
 
@@ -122,7 +132,10 @@ export type ScheduleEvent = {
   id: number
   category_id: number | null
   title: string
+  /** 시작일 */
   event_date: string
+  /** 종료일. 하루짜리면 null, 있으면 늘 시작일보다 뒤. */
+  end_date: string | null
   event_time: string | null
   memo: string | null
   body_html: string | null

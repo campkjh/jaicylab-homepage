@@ -11,6 +11,7 @@ import { SESSION_COOKIE, createSession, authenticate, adminNames } from '@/lib/a
 import { encrypt, decrypt, last4 } from '@/lib/crypto'
 import { sanitizeHtml } from '@/lib/sanitize'
 import { CATEGORY_LABEL } from '@/lib/types'
+import { endDateOf } from '@/lib/event-span'
 import type { EventColor, MealSlot, PresenceUser, ScheduleEvent, Timeline } from '@/lib/types'
 import { buildMonth, parseYm, type MonthData } from '@/lib/calendar'
 
@@ -170,6 +171,7 @@ export async function createEventDraft(date: string): Promise<ScheduleEvent> {
     VALUES (${`${admin}${tail}`}, ${date}, ${admin})
     RETURNING id, category_id, title, memo, body_html, updated_by,
               to_char(event_date, 'YYYY-MM-DD') AS event_date,
+              to_char(end_date, 'YYYY-MM-DD')   AS end_date,
               to_char(event_time, 'HH24:MI')    AS event_time,
               to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
   `) as (Omit<ScheduleEvent, 'color' | 'category_name'>)[]
@@ -180,7 +182,7 @@ export async function createEventDraft(date: string): Promise<ScheduleEvent> {
 /** 제목·날짜·시간·카테고리를 입력하는 즉시 저장한다. 저장 버튼은 없다. */
 export async function autosaveEventMeta(
   id: number,
-  meta: { title: string; event_date: string; event_time: string | null; category_id: number | null },
+  meta: { title: string; event_date: string; end_date: string | null; event_time: string | null; category_id: number | null },
 ): Promise<void> {
   const admin = await requireAdmin()
   await ensureSchema()
@@ -189,6 +191,7 @@ export async function autosaveEventMeta(
     UPDATE schedule_events SET
       title = ${meta.title.trim() || '제목 없는 일정'},
       event_date = ${meta.event_date},
+      end_date = ${endDateOf(meta.event_date, meta.end_date)},
       event_time = ${meta.event_time || null},
       category_id = ${meta.category_id || null},
       updated_at = now(),
@@ -225,13 +228,14 @@ export async function fetchEventBody(id: number): Promise<{ html: string; update
   return r ? { html: r.body_html, updatedAt: r.updated_at, updatedBy: r.updated_by } : null
 }
 
-/** 달력에서 일정 칩을 다른 날짜로 드래그해 옮긴다. */
+/** 달력에서 일정 칩을 다른 날짜로 드래그해 옮긴다. date = 새 시작일이고, 여러 날 일정은 길이를 그대로 두고 통째로 움직인다. */
 export async function moveEvent(id: number, date: string): Promise<void> {
   const admin = await requireAdmin()
   await ensureSchema()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
   await sql`
-    UPDATE schedule_events SET event_date = ${date}, updated_at = now(), updated_by = ${admin}
+    UPDATE schedule_events
+    SET end_date = end_date + (${date}::date - event_date), event_date = ${date}, updated_at = now(), updated_by = ${admin}
     WHERE id = ${id}
   `
   revalidatePath('/admin/schedule')

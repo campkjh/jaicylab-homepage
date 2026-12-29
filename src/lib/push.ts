@@ -166,8 +166,9 @@ export async function notifyNewMeal(meal: { meal_date?: string; slot?: string | 
 }
 
 /** 새 일정(앱에서 등록) — 올린 기기만 빼고 팀 모두에게 */
-export async function notifyNewEvent(event: { event_date?: string; event_time?: string | null; title?: string | null }, by: string, senderToken?: string): Promise<void> {
-  const when = [dayLabel(event.event_date), event.event_time?.slice(0, 5)].filter(Boolean).join(' ')
+export async function notifyNewEvent(event: { event_date?: string; end_date?: string | null; event_time?: string | null; title?: string | null }, by: string, senderToken?: string): Promise<void> {
+  const days = [dayLabel(event.event_date), dayLabel(event.end_date)].filter(Boolean).join(' ~ ')
+  const when = [days, event.event_time?.slice(0, 5)].filter(Boolean).join(' ')
   const what = [when, event.title?.trim()].filter(Boolean).join(' · ') || '새 일정'
   await notifyTeam({ title: '새 일정이 등록됐어요', body: `${by}님 · ${what}`, path: '/admin/schedule', excludeTokens: senderToken ? [senderToken] : [] })
 }
