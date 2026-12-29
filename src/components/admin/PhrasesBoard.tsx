@@ -4,9 +4,10 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import PageHead from './PageHead'
+import { TalkCards, TalkDetail, TalkDock } from './TalkCards'
 import { api, copyText, Detail, F, Search, Split, useAutosave } from './desk'
 import { Button, EmptyState, Input, Textarea } from './ui'
-import type { QuickPhrase } from '@/lib/types'
+import type { QuickPhrase, TalkNote } from '@/lib/types'
 
 function PhraseDetail({ phrase, onClose, onMade }: { phrase: QuickPhrase | null; onClose: () => void; onMade: (id: number) => void }) {
   const router = useRouter()
@@ -56,24 +57,31 @@ function PhraseDetail({ phrase, onClose, onMade }: { phrase: QuickPhrase | null;
   )
 }
 
-export default function PhrasesBoard({ phrases }: { phrases: QuickPhrase[] }) {
+export default function PhrasesBoard({ phrases, talks }: { phrases: QuickPhrase[]; talks: TalkNote[] }) {
+  const [tab, setTab] = useState('phrases')
   const [open, setOpen] = useState<number | 'new' | null>(null)
+  const [talkId, setTalkId] = useState<number | null>(null)
   const [q, setQ] = useState('')
   const word = q.trim().toLowerCase()
   const shown = phrases.filter(p => !word || [p.label, p.body].some(t => t?.toLowerCase().includes(word)))
   const picked = phrases.find(p => p.id === open)
+  const met = talks.filter(t => !word || [t.name, t.who, t.summary, t.todo].some(x => x?.toLowerCase().includes(word)))
+  const talk = talks.find(t => t.id === talkId)
+  const goto = (id: string) => { setTab(id); setOpen(null); setTalkId(null) }
 
   return (
     <>
-      <PageHead title="자주쓰는말">
-        <Button onClick={() => setOpen('new')}>새 문구</Button>
+      <PageHead title="자주쓰는말" tabs={[{ id: 'phrases', label: '문구' }, { id: 'talks', label: '카톡' }]} now={tab} onTab={goto}>
+        <Button onClick={() => { goto('phrases'); setOpen('new') }}>새 문구</Button>
       </PageHead>
-      <Split detail={picked || open === 'new' ? <PhraseDetail key={picked?.id ?? 'new'} phrase={picked ?? null} onClose={() => setOpen(null)} onMade={setOpen} /> : null}>
+      <Split detail={talk ? <TalkDetail key={`t${talk.id}`} talk={talk} onClose={() => setTalkId(null)} /> : picked || open === 'new' ? <PhraseDetail key={picked?.id ?? 'new'} phrase={picked ?? null} onClose={() => setOpen(null)} onMade={setOpen} /> : null}>
         <div className="ad-count">
-          <b>{shown.length}</b>개
+          <b>{tab === 'talks' ? met.length : shown.length}</b>개
           <div className="w-[260px] max-w-[60%]"><Search value={q} onChange={setQ} placeholder="찾기" /></div>
         </div>
-        {shown.length === 0 ? (
+        {tab === 'talks' ? (
+          met.length ? <TalkCards talks={met} now={talkId} onOpen={setTalkId} /> : <EmptyState>정리한 대화가 없어요</EmptyState>
+        ) : shown.length === 0 ? (
           <EmptyState>문구가 없어요</EmptyState>
         ) : (
           <table className="ad-table">
@@ -89,6 +97,7 @@ export default function PhrasesBoard({ phrases }: { phrases: QuickPhrase[] }) {
             </tbody>
           </table>
         )}
+        <TalkDock onMade={id => { goto('talks'); setQ(''); setTalkId(id) }} />
       </Split>
     </>
   )

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import Icon from './Icon'
+import Mark from './Mark'
 
 export function Split({ ctl, wide, detail, children }: { ctl?: React.ReactNode; wide?: boolean; detail?: React.ReactNode; children: React.ReactNode }) {
   // 닫힐 때 내용이 먼저 사라지지 않게 마지막 상세를 들고 있는다
@@ -67,7 +68,7 @@ export function Grp({ title, more, children }: { title: string; more?: React.Rea
   )
 }
 
-export function Rows<T extends string>({ items, now, onPick }: { items: { id: T; label: string; count?: number }[]; now: T; onPick: (id: T) => void }) {
+export function Rows<T extends string>({ items, now, onPick }: { items: { id: T; label: string; count?: number; icon?: string | null }[]; now: T; onPick: (id: T) => void }) {
   return (
     <div className="ad-rows">
       {items.map(i => (
@@ -75,6 +76,7 @@ export function Rows<T extends string>({ items, now, onPick }: { items: { id: T;
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="m3.2 8.4 3 3 6.6-6.8" />
           </svg>
+          {i.icon !== undefined && <Mark name={i.label} icon={i.icon} className="sm" />}
           <span>{i.label}</span>
           {i.count !== undefined && <em>{i.count}</em>}
         </button>

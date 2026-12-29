@@ -308,6 +308,37 @@ select.glass-input { padding-right: 32px; appearance: none; background-image: ur
 .ad-c2.two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 .ad-who { display: flex; align-items: center; gap: 11px; min-width: 0; } .ad-who > div { flex: 1; min-width: 0; }
 .ad-ava { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); color: var(--color-ink-muted); font-size: 13px; font-weight: 600; }
+.ad-ava { overflow: hidden; } .ad-ava > img { width: 100%; height: 100%; object-fit: cover; }
+.ad-ava.emoji { font-size: 19px; line-height: 1; }
+.ad-ava.sm { width: 24px; height: 24px; margin: 0 -4px; font-size: 11px; } .ad-ava.sm.emoji { font-size: 14px; }
+.ad-ava.lg { width: 56px; height: 56px; font-size: 20px; } .ad-ava.lg.emoji { font-size: 30px; }
+.ad-row > .ad-ava { flex: none; }
+.ad-ava.xs { width: 16px; height: 16px; font-size: 9px; } .ad-ava.xs.emoji { font-size: 11px; background: none; }
+/* 연락처 — 사람 한 명이 카드 한 장 */
+.ad-contacts { margin-bottom: 26px; }
+.ad-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(264px, 1fr)); gap: 10px; }
+.ad-people > li { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 14px 14px 14px 16px; border: 1px solid var(--box); border-radius: 20px; cursor: pointer; transition: background-color 0.15s ease, border-color 0.2s ease; animation: adIn 0.46s var(--ease) both; animation-delay: calc(var(--r, 0) * 30ms); }
+.ad-people > li:hover { background: var(--color-hover); } .ad-people > li[data-on] { border-color: var(--dark); } .ad-people > li[data-new] { background: var(--color-brand-soft); }
+.ad-person { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 10px; }
+.ad-face { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: 4px; border-radius: 50%; background: var(--color-brand-soft); color: var(--color-brand); font-size: 17px; font-weight: 600; }
+.ad-person-n { display: flex; align-items: baseline; gap: 6px; max-width: 100%; text-align: left; } .ad-person-n > b { overflow: hidden; color: var(--color-ink); font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } .ad-person-n > span { flex: none; color: var(--color-ink-soft); font-size: 13px; font-weight: 500; }
+.ad-person-f { display: flex; align-items: center; gap: 4px; margin-top: 2px; overflow: hidden; color: var(--color-ink-muted); font-size: 12.5px; white-space: nowrap; }
+.ad-round { flex: none; width: 36px; height: 36px; padding: 0 !important; }
+.ad-num { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; } .ad-mail { font-size: 13.5px; }
+.ad-people .ad-c2.two { margin-top: 6px; }
+.ad-people.talks { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); margin-top: 10px; }
+.ad-talk-who, .ad-talk-sum { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.55; }
+.ad-talk-who { -webkit-line-clamp: 3; color: var(--color-ink); font-weight: 500; } .ad-talk-sum { -webkit-line-clamp: 4; margin-top: 8px; color: var(--color-ink-soft); }
+.ad-talk-span { margin-top: -4px; color: var(--color-ink-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ai-doc { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; height: 34px; margin: 4px 4px 6px; padding: 0 6px 0 11px; border-radius: 11px; background: var(--color-hover); color: var(--color-ink); font-size: 13px; font-weight: 500; }
+.ai-doc > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ai-doc > svg { flex: none; } .ai-doc > button { flex: none; display: grid; place-items: center; width: 22px; height: 22px; color: var(--color-ink-muted); }
+/* 아이콘 고르기 */
+.ad-mark { position: relative; }
+.ad-mark-row { display: flex; align-items: flex-end; gap: 12px; }
+.ad-mark-now { flex: none; margin-bottom: -4px; border-radius: 50%; transition: opacity 0.15s ease, transform 0.12s var(--ease); } .ad-mark-now:hover { opacity: 0.8; } .ad-mark-now:active { transform: scale(0.95); }
+.ad-mark-pop { position: absolute; z-index: 20; top: calc(100% + 10px); left: 0; right: 0; padding: 12px; border: 1px solid var(--box); border-radius: 20px; background: var(--sheet); box-shadow: 0 16px 48px var(--shade); animation: adIn 0.22s var(--ease) both; }
+.ad-emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 2px; max-height: 236px; margin: 10px -4px -4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ad-emojis > button { display: grid; place-items: center; height: 38px; border-radius: 12px; font-size: 22px; line-height: 1; transition: background-color 0.15s ease; } .ad-emojis > button:hover { background: var(--color-hover); } .ad-emojis > button[aria-pressed='true'] { background: var(--press); }
 .ad-copy { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin: -4px -6px; padding: 4px 6px; border-radius: 8px; color: var(--color-ink); font-weight: 500; text-align: left; transition: background-color 0.15s ease; }
 .ad-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ad-copy > svg { flex: none; width: 14px; height: 14px; color: var(--color-ink-muted); opacity: 0; transition: opacity 0.15s ease; }

@@ -35,6 +35,7 @@ struct AccountsPage: View {
         return [TabItem(id: "all", label: "전체")] + work.categories.filter { used.contains($0.key) }.map { TabItem(id: $0.key, label: $0.label) }
     }
     private var names: [Int: String] { Dictionary(work.clients.map { ($0.id, $0.name) }) { a, _ in a } }
+    private var icons: [Int: String] { Dictionary(work.clients.compactMap { f in f.icon.map { (f.id, $0) } }) { a, _ in a } }
     private var rows: [Account] {
         let q = query.trimmingCharacters(in: .whitespaces), names = names
         let order = Dictionary(work.clients.enumerated().map { ($1.id, $0) }) { a, _ in a }
@@ -46,7 +47,7 @@ struct AccountsPage: View {
     }
 
     var body: some View {
-        let rows = rows, names = names
+        let rows = rows, names = names, icons = icons
         Board(title: "계정", tabs: tabs, tab: tab, pick: { tab = $0 }, open: open?.key, close: close) {
             Button("새 계정", action: create).buttonStyle(MainButton())
         } rail: {
@@ -62,7 +63,7 @@ struct AccountsPage: View {
                     Cell { Text("비밀번호") }
                     Cell(width: .part(0.22), rank: 3) { Text("메모") }
                 } rows: {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { n, a in row(a, n, names[a.folder] ?? "") }
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { n, a in row(a, n, names[a.folder] ?? "", icons[a.folder]) }
                 }
                 // 아래에 떠 있는 칸 뒤로 줄이 비치지 않게 흐려진다
                 .mask { VStack(spacing: 0) { Rectangle(); LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 52); Color.clear.frame(height: bar + 6) } }
@@ -86,11 +87,11 @@ struct AccountsPage: View {
         .onChange(of: desk.newTick) { create() }
     }
 
-    private func row(_ a: Account, _ n: Int, _ name: String) -> some View {
+    private func row(_ a: Account, _ n: Int, _ name: String, _ icon: String?) -> some View {
         ListRow(on: open == .account(a.id), fresh: fresh.contains(a.id), order: n, action: { fresh.remove(a.id); open = open == .account(a.id) ? nil : .account(a.id) }) {
             Cell(width: .part(0.3)) {
                 HStack(spacing: 0) {
-                    RowAvatar(name: name)
+                    RowAvatar(name: name, icon: icon)
                     TwoLine(title: name, sub: work.label(a))
                 }
             }
@@ -218,20 +219,23 @@ private struct FolderDetail: View {
     var made: (Int) -> Void = { _ in }
     private let work = Work.shared
     @State private var name = ""
+    @State private var icon: String?
 
     var body: some View {
         DetailPane(title: folder == nil ? "새 폴더" : "폴더", state: folder != nil && work.busy ? "저장 중" : nil, close: close) {
             if let folder { IconButton(icon: "AdmBin", help: "폴더 삭제", size: 15, box: 32, tint: C.soft, overTint: C.red, glass: true) { work.removeFolder(.account, folder, then: removed) } }
         } content: {
-            Labeled(label: "이름") {
-                if let folder { AutoField(value: folder.name) { work.rename(.account, folder, to: $0) } } else { Input(placeholder: "", text: $name, submit: add) }
+            MarkField(name: folder?.name ?? trimmed, icon: folder == nil ? icon : folder?.icon, pick: { v in if let folder { work.mark(folder, v) } else { icon = v } }) {
+                Labeled(label: "이름") {
+                    if let folder { AutoField(value: folder.name) { work.rename(.account, folder, to: $0) } } else { Input(placeholder: "", text: $name, submit: add) }
+                }
             }
         } foot: { FootButton(label: folder == nil ? "추가" : "닫기", disabled: folder == nil && trimmed.isEmpty) { folder == nil ? add() : close() } }
     }
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private func add() {
         guard !trimmed.isEmpty else { return }
-        work.send("POST", "clients", ["name": trimmed]) { j in if let id = j["id"].int { Task { await work.load(); made(id) } } }
+        work.send("POST", "clients", ["name": trimmed, "icon": icon ?? ""]) { j in if let id = j["id"].int { Task { await work.load(); made(id) } } }
     }
 }
 

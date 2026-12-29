@@ -1,0 +1,83 @@
+// 카카오톡 '대화 내보내기' 글을 읽는다 — 아이폰·안드로이드·윈도우(.txt)와 맥(.csv) 모양이 다 다르다.
+
+type Line = { day: string; who: string; text: string }
+export type Talk = { room: string | null; from: string | null; to: string | null; total: number; read: number; text: string }
+
+const p2 = (n: string) => n.padStart(2, '0')
+const DAY = /^-*\s*(\d{4})년 (\d{1,2})월 (\d{1,2})일 .요일\s*-*$/
+const STAMP = /^(\d{4})(?:년|\.)\s*(\d{1,2})(?:월|\.)\s*(\d{1,2})(?:일|\.)?,?\s*(?:오전|오후|AM|PM)?\s*\d{1,2}:\d{2}(?::\d{2})?(?:,\s*([\s\S]*))?$/
+const PC = /^\[(.+?)\] \[(?:오전|오후)?\s*\d{1,2}:\d{2}\] ?([\s\S]*)$/
+const TITLE = /^\uFEFF?\s*(.+?) ?님과 카카오톡 대화\s*$/
+const NOISE = /^(?:사진(?: \d+장)?|동영상|이모티콘|음성메시지|삭제된 메시지입니다\.?|보이스톡.*|페이스톡.*|<(?:사진|동영상).*)$/
+
+function csvRows(raw: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = [], cell = '', quoted = false
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i]
+    if (quoted) {
+      if (c !== '"') cell += c
+      else if (raw[i + 1] === '"') { cell += '"'; i++ } else quoted = false
+    } else if (c === '"') quoted = true
+    else if (c === ',') { row.push(cell); cell = '' }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = '' }
+    else if (c !== '\r') cell += c
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row) }
+  return rows
+}
+
+function linesOf(raw: string): { room: string | null; lines: Line[] } {
+  if (/^\uFEFF?"?Date"?,"?User"?,"?Message"?/i.test(raw)) {
+    return { room: null, lines: csvRows(raw).slice(1).filter(r => r.length >= 3).map(r => ({ day: r[0].slice(0, 10), who: r[1].trim(), text: r.slice(2).join(',').trim() })) }
+  }
+  const lines: Line[] = []
+  let room: string | null = null, day = ''
+  raw.split(/\r?\n/).forEach((line, i) => {
+    const title = i < 5 && !room ? line.match(TITLE) : null
+    if (title) { room = title[1].trim(); return }
+    const d = line.match(DAY)
+    if (d) { day = `${d[1]}-${p2(d[2])}-${p2(d[3])}`; return }
+    const pc = line.match(PC)
+    if (pc) { lines.push({ day, who: pc[1], text: pc[2] }); return }
+    const m = line.match(STAMP)
+    if (m) {
+      day = `${m[1]}-${p2(m[2])}-${p2(m[3])}`
+      const said = m[4]?.match(/^(.+?) : ([\s\S]*)$/)   // ' : ' 가 없으면 들어오고 나간 알림
+      if (said) lines.push({ day, who: said[1], text: said[2] })
+      return
+    }
+    const last = lines[lines.length - 1]
+    if (last && line.trim()) last.text += `\n${line}`
+  })
+  return { room, lines }
+}
+
+/** 파일 이름에 든 방 이름(맥·윈도우) */
+const roomOfFile = (file: string) => file.normalize('NFC').match(/^KakaoTalk_Chat_(.+)_\d{4}-\d{2}-\d{2}[^/]*$/)?.[1] ?? null
+
+/** AI 에 보낼 만큼 추린다. 너무 길면 처음 조금 + 최근 대부분 */
+export function readTalk(raw: string, file = '', limit = 150_000): Talk {
+  const { room, lines } = linesOf(raw)
+  const said = lines.map(x => ({ ...x, text: x.text.trim() })).filter(x => x.text && !NOISE.test(x.text))
+  if (!said.length) {
+    const text = raw.trim()
+    return { room: room ?? roomOfFile(file), from: null, to: null, total: 0, read: 0, text: text.length > limit ? `(앞부분 생략)\n${text.slice(-limit)}` : text }
+  }
+  const size = said.map(x => Math.min(x.text.length, 600) + x.who.length + 3)
+  let head = 0, tail = said.length, left = limit
+  if (size.reduce((a, b) => a + b, 0) > limit) {
+    for (let room = limit * 0.12; head < said.length && room - size[head] > 0; head++) { room -= size[head]; left -= size[head] }
+    while (tail > head && left - size[tail - 1] > 0) left -= size[--tail]
+  } else head = said.length
+  const out: string[] = []
+  let day = ''
+  said.forEach((x, i) => {
+    if (i >= head && i < tail) return
+    if (i === tail && tail > head) out.push('(중간 생략)')
+    if (x.day !== day) { day = x.day; out.push(`## ${day}`) }
+    out.push(`${x.who}: ${x.text.slice(0, 600)}`)
+  })
+  const days = said.map(x => x.day).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
+  return { room: room ?? roomOfFile(file), from: days[0] ?? null, to: days[days.length - 1] ?? null, total: said.length, read: said.length - Math.max(0, tail - head), text: out.join('\n') }
+}

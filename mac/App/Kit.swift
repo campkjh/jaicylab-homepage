@@ -228,11 +228,14 @@ struct Avatar: View {
         ZStack {
             if let image { Image(nsImage: image).resizable().scaledToFill() } else {
                 C.fill
-                Text(String(name.prefix(1))).font(.system(size: size * 0.36, weight: .semibold)).foregroundStyle(C.soft)
+                // 사진 주소 대신 이모지 한 글자가 올 수 있다(계정 폴더 · 프로젝트)
+                if let url, url.count == 1 { Text(url).font(.system(size: size * 0.54)) } else {
+                    Text(String(name.prefix(1))).font(.system(size: size * 0.36, weight: .semibold)).foregroundStyle(C.soft)
+                }
             }
         }
         .frame(width: size, height: size).clipShape(Circle())
-        .task(id: url) { image = nil; if let u = Site.image(url) { image = await Pictures.load(u) } }
+        .task(id: url) { image = nil; if url?.count != 1, let u = Site.image(url) { image = await Pictures.load(u) } }
     }
 }
 

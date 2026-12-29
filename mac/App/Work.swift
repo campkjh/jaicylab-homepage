@@ -7,6 +7,8 @@ struct Folder: Identifiable, Equatable {
     let id: Int
     var name: String
     var color: String
+    /// 이모지 한 글자나 사진 주소
+    var icon: String?
 }
 
 struct ContractRow: Identifiable, Equatable {
@@ -59,7 +61,7 @@ final class Work {
         do {
             let j = try await API.call("GET", "workspace")
             guard saving == 0, v == version else { return }
-            func folder(_ x: AdmJSON) -> Folder { Folder(id: x["id"].int ?? 0, name: x["name"].str, color: x["color"].text ?? "blue") }
+            func folder(_ x: AdmJSON) -> Folder { Folder(id: x["id"].int ?? 0, name: x["name"].str, color: x["color"].text ?? "blue", icon: x["icon"].text) }
             folders = j["folders"].array.map(folder)
             clients = j["clients"].array.map(folder)
             contracts = j["contracts"].array.map { x in
@@ -115,6 +117,10 @@ final class Work {
 
     func paint(_ k: FolderKind, _ f: Folder, _ color: String) {
         send("PATCH", "\(k.path)/\(f.id)", ["color": color], first: { edit(k) { $0.set(f.id) { $0.color = color } } })
+    }
+
+    func mark(_ f: Folder, _ icon: String?) {
+        send("PATCH", "clients/\(f.id)", ["icon": icon ?? ""], first: { clients.set(f.id) { $0.icon = icon } })
     }
 
     func removeFolder(_ k: FolderKind, _ f: Folder, then: @escaping () -> Void = {}) {
@@ -219,7 +225,7 @@ struct FolderRail: View {
         RailGroup(title: "폴더") { TextButton(label: "새 폴더", action: add) } content: {
             row(.all, name: "전체", count: kind == .contract ? work.contracts.count : work.accounts.count)
             ForEach(work.list(kind)) { f in
-                row(.folder(f.id), name: f.name, count: work.count(kind, f.id))
+                row(.folder(f.id), name: f.name, count: work.count(kind, f.id), mark: kind == .account ? .init(icon: f.icon) : nil)
                     .contextMenu { MenuItems(items: work.folderMenu(kind, f) { if scope == .folder(f.id) { scope = .all } }) }
                     .draggable("folder:\(f.id)") { Text(f.name).font(.system(size: 13, weight: .medium)).padding(8) }
             }
@@ -229,7 +235,7 @@ struct FolderRail: View {
         }
     }
 
-    private func row(_ s: Scope, name: String, count: Int) -> some View {
+    private func row(_ s: Scope, name: String, count: Int, mark: RailRow.Mark? = nil) -> some View {
         Dropper { text in
             let p = text.split(separator: ":")
             guard p.count == 2, let id = Int(p[1]) else { return false }
@@ -240,7 +246,7 @@ struct FolderRail: View {
             default: return false
             }
             return true
-        } content: { RailRow(label: name, count: count, on: scope == s) { withAnimation(.easeOut(duration: 0.18)) { scope = s } } }
+        } content: { RailRow(label: name, mark: mark, count: count, on: scope == s) { withAnimation(.easeOut(duration: 0.18)) { scope = s } } }
     }
 }
 

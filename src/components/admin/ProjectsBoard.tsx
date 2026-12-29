@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import Icon from './Icon'
+import Mark, { MarkPicker } from './Mark'
 import PageHead from './PageHead'
 import { api, Detail, F, Grp, Rows, Search, Split, useAutosave } from './desk'
 import { Button, EmptyState, Input, ProgressBar, Select, StatusBadge, Textarea } from './ui'
@@ -14,7 +15,7 @@ export type ProjectWithRelations = Project & {
   tasks: ProjectTask[]
   notes: ProjectNote[]
 }
-type Client = { id: number; name: string }
+type Client = { id: number; name: string; icon: string | null }
 
 const day = (iso: string | null) => (iso ? `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일` : '')
 const moment = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -31,6 +32,7 @@ function ProjectDetail({ project, clients, onClose, onMade }: { project: Project
     start_date: project?.start_date ?? '',
     due_date: project?.due_date ?? '',
   })
+  const [icon, setIcon] = useState(project?.icon ?? null)
   const [task, setTask] = useState({ title: '', due_date: '' })
   const [memo, setMemo] = useState('')
   const { touch, note } = useAutosave(async () => {
@@ -49,7 +51,12 @@ function ProjectDetail({ project, clients, onClose, onMade }: { project: Project
       toast.error((e as Error).message)
     }
   }
-  const make = () => run(async () => onMade((await api<{ id: number }>('POST', 'projects', v)).id))
+  const make = () => run(async () => onMade((await api<{ id: number }>('POST', 'projects', { ...v, icon })).id))
+  const paint = (next: string | null) => {
+    const before = icon
+    setIcon(next)
+    if (project) void api('PATCH', `projects/${project.id}`, { icon: next ?? '' }).then(() => router.refresh(), e => { setIcon(before); toast.error((e as Error).message) })
+  }
   const remove = () => {
     if (!window.confirm(`${project!.name} 프로젝트를 할 일·메모까지 지울까요? 되돌릴 수 없어요.`)) return
     void run(async () => {
@@ -83,11 +90,13 @@ function ProjectDetail({ project, clients, onClose, onMade }: { project: Project
     >
       <section className="ad-sec">
         <div className="ad-form">
-          <F label="이름"><Input value={v.name} autoFocus={!project} onChange={e => set({ name: e.target.value })} /></F>
+          <MarkPicker name={v.name} icon={icon} onPick={paint}>
+            <F label="이름"><Input value={v.name} autoFocus={!project} onChange={e => set({ name: e.target.value })} /></F>
+          </MarkPicker>
           <div className="ad-form two">
             <F label="클라이언트">
               <Select value={v.client_id} onChange={e => set({ client_id: e.target.value })}>
-                <option value="">미지정</option>
+                <option value="">{project ? '미지정' : '같은 이름으로 만들기'}</option>
                 {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
             </F>
@@ -199,7 +208,7 @@ export default function ProjectsBoard({ projects, clients, defaultOpenId }: { pr
                 onPick={setClient}
                 items={[
                   { id: 'all', label: '전체', count: inTab.length },
-                  ...used.map(c => ({ id: String(c.id), label: c.name, count: inTab.filter(p => p.client_id === c.id).length })),
+                  ...used.map(c => ({ id: String(c.id), label: c.name, count: inTab.filter(p => p.client_id === c.id).length, icon: c.icon })),
                   ...(loose ? [{ id: 'none', label: '미지정', count: loose }] : []),
                 ]}
               />
@@ -218,7 +227,12 @@ export default function ProjectsBoard({ projects, clients, defaultOpenId }: { pr
             <tbody>
               {shown.map((p, i) => (
                 <tr key={p.id} onClick={() => setOpen(p.id)} data-on={p.id === open ? '' : undefined} style={{ '--r': Math.min(i, 14) } as React.CSSProperties}>
-                  <td><span className="ad-c1 b">{p.name}</span><span className="ad-c2">{p.client_name ?? '미지정'}</span></td>
+                  <td>
+                    <div className="ad-who">
+                      <Mark name={p.name} icon={p.icon} />
+                      <div><span className="ad-c1 b">{p.name}</span><span className="ad-c2">{p.client_name ?? '미지정'}</span></div>
+                    </div>
+                  </td>
                   <td><StatusBadge status={p.status} /></td>
                   <td data-p="2"><div className="flex items-center gap-2.5"><ProgressBar value={p.progress} /><span className="w-9 shrink-0 text-right text-[12.5px] text-ink-muted tabular-nums">{p.progress}%</span></div></td>
                   <td data-p="3" className="r text-ink tabular-nums">{p.tasks.filter(t => !t.done).length || '—'}</td>

@@ -173,6 +173,7 @@ struct HomePage: View {
             ForEach(Array(all.enumerated()), id: \.element.id) { n, p in
                 Button { desk.openProject = p.id; desk.page = .projects } label: {
                     HStack(spacing: 12) {
+                        Avatar(name: p["name"].str, url: p["icon"].text)
                         TwoLine(title: p["name"].str, sub: p["client_name"].text ?? "미지정").frame(maxWidth: .infinity, alignment: .leading)
                         ProjectState.chip(p["status"].str)
                         Bar(value: p["progress"].int ?? 0).frame(width: 116)
@@ -216,7 +217,7 @@ struct ProjectsPage: View {
             RailGroup(title: "클라이언트") {
                 RailRow(label: "전체", count: all.count, on: client == "all") { client = "all" }
                 ForEach(used.filter { $0.key != "0" } + used.filter { $0.key == "0" }, id: \.key) { c in
-                    RailRow(label: c.label, count: all.count { "\($0["client_id"].int ?? 0)" == c.key }, on: client == c.key) { client = c.key }
+                    RailRow(label: c.label, mark: c.key == "0" ? nil : .init(icon: feed.j["clients"].array.first { "\($0.id)" == c.key }?["icon"].text), count: all.count { "\($0["client_id"].int ?? 0)" == c.key }, on: client == c.key) { client = c.key }
                 }
             }
         } main: {
@@ -253,7 +254,12 @@ struct ProjectsPage: View {
     private func row(_ p: AdmJSON, _ n: Int) -> some View {
         let left = p["tasks"].array.count { !$0["done"].bool }
         return ListRow(on: open == "\(p.id)", order: n, action: { open = open == "\(p.id)" ? nil : "\(p.id)" }) {
-            Cell { TwoLine(title: p["name"].str, sub: p["client_name"].text ?? "미지정") }
+            Cell {
+                HStack(spacing: 0) {
+                    RowAvatar(name: p["name"].str, icon: p["icon"].text)
+                    TwoLine(title: p["name"].str, sub: p["client_name"].text ?? "미지정")
+                }
+            }
             Cell(width: .pt(84)) { ProjectState.chip(p["status"].str) }
             Cell(width: .part(0.24), rank: 2) {
                 HStack(spacing: 10) {
@@ -274,6 +280,7 @@ private struct NewProject: View {
     let close: () -> Void
     let made: (Int) -> Void
     @State private var name = ""
+    @State private var icon: String?
     @State private var client = "0"
     @State private var state = "planning"
     @State private var start: String?
@@ -283,9 +290,9 @@ private struct NewProject: View {
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     var body: some View {
         DetailPane(title: "새 프로젝트", close: close) {} content: {
-            Labeled(label: "이름") { Input(placeholder: "", text: $name, submit: add) }
+            MarkField(name: trimmed, icon: icon, pick: { icon = $0 }) { Labeled(label: "이름") { Input(placeholder: "", text: $name, submit: add) } }
             HStack(spacing: 8) {
-                Labeled(label: "클라이언트") { SelectBox(options: clients, current: client) { client = $0 } }
+                Labeled(label: "클라이언트") { SelectBox(options: clients.map { $0.key == "0" ? ("0", "같은 이름으로 만들기") : $0 }, current: client) { client = $0 } }
                 Labeled(label: "상태") { SelectBox(options: ProjectState.all, current: state) { state = $0 } }
             }
             HStack(spacing: 8) {
@@ -299,11 +306,9 @@ private struct NewProject: View {
         guard !trimmed.isEmpty, !busy else { return }
         busy = true
         Desk.shared.run({
-            let id = try await API.call("POST", "projects", ["name": trimmed])["id"].int ?? 0
-            if client != "0" || state != "planning" || start != nil || due != nil || !note.isEmpty {
-                try await API.call("PATCH", "projects/\(id)", ["name": trimmed, "client_id": Int(client) ?? 0, "status": state, "progress": 0, "description": note, "start_date": start ?? "", "due_date": due ?? ""])
-            }
-            made(id)
+            // 클라이언트를 안 고르면 서버가 같은 이름의 계정 폴더를 만들어 잇는다
+            let body: [String: Any] = ["name": trimmed, "icon": icon ?? "", "client_id": Int(client) ?? 0, "status": state, "description": note, "start_date": start ?? "", "due_date": due ?? ""]
+            made(try await API.call("POST", "projects", body)["id"].int ?? 0)
         }, failed: { busy = false })
     }
 }
@@ -341,7 +346,9 @@ private struct ProjectDetail: View {
         DetailPane(title: "프로젝트", state: feed.sending ? "저장 중" : nil, close: close) {
             IconButton(icon: "AdmBin", help: "프로젝트 삭제", size: 15, box: 32, tint: C.soft, overTint: C.red, glass: true) { Self.remove(p, feed, then: close) }
         } content: {
-            Labeled(label: "이름") { AutoField(value: p["name"].str) { if !$0.isEmpty { save("name", $0) } } }
+            MarkField(name: p["name"].str, icon: p["icon"].text, pick: { feed.send("PATCH", "projects/\(p.id)", ["icon": $0 ?? ""]) }) {
+                Labeled(label: "이름") { AutoField(value: p["name"].str) { if !$0.isEmpty { save("name", $0) } } }
+            }
             HStack(spacing: 8) {
                 Labeled(label: "클라이언트") { SelectBox(options: clients, current: "\(p["client_id"].int ?? 0)") { save("client_id", Int($0) ?? 0) } }
                 Labeled(label: "상태") { SelectBox(options: ProjectState.all, current: p["status"].str) { save("status", $0) } }

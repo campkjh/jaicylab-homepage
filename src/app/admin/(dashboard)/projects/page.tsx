@@ -12,7 +12,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       SELECT p.id, p.client_id, p.name, p.status, p.progress, p.description, p.created_at, p.updated_at,
              to_char(p.start_date, 'YYYY-MM-DD') AS start_date,
              to_char(p.due_date, 'YYYY-MM-DD')   AS due_date,
-             c.name AS client_name
+             coalesce(p.icon, c.icon) AS icon, c.name AS client_name
       FROM projects p LEFT JOIN clients c ON c.id = p.client_id
       ORDER BY (p.status = 'done'), p.updated_at DESC
     `,
@@ -22,12 +22,12 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       ORDER BY done ASC, due_date ASC NULLS LAST, created_at ASC
     `,
     sql`SELECT * FROM project_notes ORDER BY created_at DESC`,
-    sql`SELECT id, name FROM clients ORDER BY name`,
+    sql`SELECT id, name, icon FROM clients ORDER BY name`,
   ])
   const projects = projectRows as (Project & { client_name: string | null })[]
   const tasks = taskRows as ProjectTask[]
   const notes = noteRows as ProjectNote[]
-  const clients = clientRows as { id: number; name: string }[]
+  const clients = clientRows as { id: number; name: string; icon: string | null }[]
 
   const rows: ProjectWithRelations[] = projects.map(p => ({
     ...p,

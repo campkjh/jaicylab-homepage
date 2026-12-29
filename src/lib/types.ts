@@ -63,6 +63,8 @@ export type Client = {
   /** 앱 워크스페이스 폴더 색·순서 */
   color?: EventColor | null
   position?: number | null
+  /** 이모지 한 글자 또는 사진 주소 */
+  icon: string | null
   created_at: string
 }
 
@@ -75,6 +77,30 @@ export type ClientAccount = {
   username: string | null
   password_enc: string | null
   memo: string | null
+}
+
+/** 고객사 사람 */
+export type ClientContact = {
+  id: number
+  client_id: number
+  name: string | null
+  role: string | null
+  phone: string | null
+  email: string | null
+  memo: string | null
+}
+
+/** 카톡 대화를 정리한 카드 */
+export type TalkNote = {
+  id: number
+  name: string
+  who: string | null
+  summary: string | null
+  todo: string | null
+  /** 기간 · 읽은 대화 수(보여 줄 글 그대로) */
+  span: string
+  updated: string
+  created_by: string | null
 }
 
 export type ClientCard = {
@@ -99,6 +125,8 @@ export type Project = {
   start_date: string | null
   due_date: string | null
   description: string | null
+  /** 자기 것이 없으면 계정 폴더 것 */
+  icon: string | null
   created_at: string
   updated_at: string
 }

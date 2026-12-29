@@ -1,15 +1,20 @@
 import 'server-only'
+import { addClient, clientFor, readIcon, removeClient, setClientIcon, setProjectIcon } from './pair'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { sql, ensureSchema } from './db'
 import { staffNames } from './auth'
 import { isOwnerAdmin, isRestrictedAdmin } from './session'
 import { encrypt, decrypt } from './crypto'
+import { phoneText } from './phone'
 import { sanitizeHtml } from './sanitize'
 import { buildMonth, parseYm, todayIso } from './calendar'
 import { leaveOf, leaveReport, leaveYear, paintLeave } from './leave'
 import { NOT_LEAVE, leaveTitle } from './leave-who'
-import { aiReady, sortAccounts, type SortFolder, type SortImage } from './account-sort'
+import { sortAccounts, type SortFolder } from './account-sort'
+import { aiFault, aiReady, type Image } from './gemini'
+import { readCard, type TalkCard } from './talk'
+import { readTalk } from './talk-text'
 import { CONTRACT_CHAPTERS, FEE_GUIDE, STATEMENT_PARAGRAPHS, pledge } from './contract-content'
 import {
   ALL_DEFAULT_TITLES,
@@ -39,6 +44,8 @@ import {
   type AccountView,
   type Client,
   type ClientAccount,
+  type ClientContact,
+  type TalkNote,
   type Contract,
   type ContractFolder,
   type EventCategory,
@@ -182,6 +189,10 @@ export async function handleAdminApp(ctx: Ctx): Promise<unknown> {
       return clients(ctx, a, b)
     case 'accounts':
       return accounts(ctx, a)
+    case 'contacts':
+      return contacts(ctx, a)
+    case 'talks':
+      return talks(ctx, a)
     case 'phrases':
       return phrases(ctx, a)
     case 'quotes':
@@ -467,11 +478,13 @@ async function accountCategories(): Promise<AccountCategory[]> {
 
 /** 계정 폴더(= clients) + 안의 계정들. 순서를 손댄 적 없는 폴더(position null)는 맨 위에 최근 것부터. */
 async function clientList() {
-  const [clientRows, accountRows, categories] = await Promise.all([
+  const [clientRows, accountRows, contactRows, categories] = await Promise.all([
     sql`SELECT * FROM clients ORDER BY position ASC NULLS FIRST, created_at DESC`,
     sql`SELECT id, client_id, category, label, url, username, password_enc, memo FROM client_accounts ORDER BY created_at`,
+    sql`SELECT id, client_id, name, role, phone, email, memo FROM client_contacts ORDER BY created_at, id`,
     accountCategories(),
   ])
+  const people = contactRows as ClientContact[]
   // 웹 /admin/clients 와 같다 — 비밀번호는 원문으로 보이도록 복호화해 내려준다(관리자 인증 화면 전용)
   const accounts: (AccountView & { url: string | null; memo: string | null })[] = (accountRows as ClientAccount[]).map(x => ({
     id: x.id,
@@ -484,7 +497,7 @@ async function clientList() {
     memo: x.memo,
   }))
   return {
-    clients: (clientRows as Client[]).map(c => ({ ...c, accounts: accounts.filter(x => x.client_id === c.id) })),
+    clients: (clientRows as Client[]).map(c => ({ ...c, accounts: accounts.filter(x => x.client_id === c.id), contacts: people.filter(x => x.client_id === c.id) })),
     categories,
   }
 }
@@ -492,11 +505,9 @@ async function clientList() {
 async function clients({ method, body }: Ctx, a?: string, b?: string) {
   if (method === 'GET' && !a) return clientList()
   if (method === 'POST' && !a) {
-    const rows = (await sql`
-      INSERT INTO clients (name, color) VALUES (${s(body, 'name') || '이름 없는 클라이언트'}, ${folderColor(body)}) RETURNING id
-    `) as { id: number }[]
-    revalidatePath('/admin/clients')
-    return { id: rows[0]?.id }
+    const made = await addClient(s(body, 'name'), { color: folderColor(body), icon: iconOf(body) })
+    revalidatePairs()
+    return { id: made }
   }
   if (method === 'POST' && a === 'order') {
     await saveOrder('clients', body)
@@ -508,17 +519,18 @@ async function clients({ method, body }: Ctx, a?: string, b?: string) {
 
   if (method === 'PATCH' && !b) {
     const name = s(body, 'name')
-    if ('name' in body || !('color' in body)) {
+    if ('name' in body || !('color' in body || 'icon' in body)) {
       if (!name) throw new ApiError(400, '이름을 적어 주세요.')
       await sql`UPDATE clients SET name = ${name}, updated_at = now() WHERE id = ${cid}`
     }
     if ('color' in body) await sql`UPDATE clients SET color = ${folderColor(body)}, updated_at = now() WHERE id = ${cid}`
-    revalidatePath('/admin/clients')
+    if ('icon' in body) await setClientIcon(cid, iconOf(body))
+    revalidatePairs()
     return { ok: true }
   }
   if (method === 'DELETE' && !b) {
-    await sql`DELETE FROM clients WHERE id = ${cid}`
-    revalidatePath('/admin/clients')
+    await removeClient(cid)
+    revalidatePairs()
     return { ok: true }
   }
   if (method === 'POST' && b === 'accounts') {
@@ -536,47 +548,140 @@ async function clients({ method, body }: Ctx, a?: string, b?: string) {
     revalidatePath('/admin/clients')
     return { id: rows[0]?.id }
   }
+  if (method === 'POST' && b === 'contacts') {
+    const made = await addContact(cid, body)
+    revalidatePath('/admin/clients')
+    return { id: made }
+  }
+  throw new ApiError(404, '없는 주소예요.')
+}
+
+const CONTACT_FIELDS = ['name', 'role', 'phone', 'email', 'memo'] as const
+/** 보낸 칸만 → 저장할 값(전화는 보기 좋게) */
+function contactRow(body: Body) {
+  const row: Record<string, string | null> = {}
+  for (const k of CONTACT_FIELDS) if (k in body) row[k] = (k === 'phone' ? phoneText(s(body, k)) : s(body, k)) || null
+  return row
+}
+
+async function addContact(clientId: number, body: Body): Promise<number> {
+  const x = contactRow(body)
+  if (!x.name && !x.phone && !x.email) throw new ApiError(400, '이름이나 전화번호를 적어 주세요.')
+  const [row] = (await sql`
+    INSERT INTO client_contacts (client_id, name, role, phone, email, memo)
+    VALUES (${clientId}, ${x.name ?? null}, ${x.role ?? null}, ${x.phone ?? null}, ${x.email ?? null}, ${x.memo ?? null}) RETURNING id
+  `) as { id: number }[]
+  return row.id
+}
+
+async function folderExists(value: unknown) {
+  const to = id(String(value ?? ''))
+  const [folder] = (await sql`SELECT 1 FROM clients WHERE id = ${to}`) as unknown[]
+  if (!folder) throw new ApiError(404, '옮길 폴더가 없어요.')
+  return to
+}
+
+async function contacts({ method, body }: Ctx, a?: string) {
+  if (!a) throw new ApiError(404, '없는 주소예요.')
+  const pid = id(a)
+  if (method === 'PATCH') {
+    const row: Record<string, unknown> = contactRow(body)
+    if ('client_id' in body) row.client_id = await folderExists(s(body, 'client_id'))
+    await updateRow('client_contacts', pid, row)
+    revalidatePath('/admin/clients')
+    return { ok: true }
+  }
+  if (method === 'DELETE') {
+    await sql`DELETE FROM client_contacts WHERE id = ${pid}`
+    revalidatePath('/admin/clients')
+    return { ok: true }
+  }
   throw new ApiError(404, '없는 주소예요.')
 }
 
 /** AI 칸: 대충 적은 글·사진 → 나눠서 바로 넣는다. 넣은 줄 번호를 돌려줘 화면이 되돌릴 수 있다. */
-async function sortIn(body: Body) {
-  const text = s(body, 'text').slice(0, 20_000)
-  const images = (Array.isArray(body.images) ? body.images : []).slice(0, 6).flatMap((x): SortImage[] => {
-    const v = x as Partial<SortImage>
-    return typeof v?.data === 'string' && ['image/jpeg', 'image/png', 'image/webp'].includes(v.media_type ?? '') ? [v as SortImage] : []
+/** 같이 보낸 사진(여섯 장까지) */
+const imagesOf = (body: Body): Image[] =>
+  (Array.isArray(body.images) ? body.images : []).slice(0, 6).flatMap((x): Image[] => {
+    const v = x as Partial<Image>
+    return typeof v?.data === 'string' && ['image/jpeg', 'image/png', 'image/webp'].includes(v.media_type ?? '') ? [v as Image] : []
   })
+
+async function sortIn(body: Body) {
+  // 카톡에서 내보낸 파일이면 말만 추려서(글은 note 로 따로 온다)
+  const talk = s(body, 'file') ? readTalk(s(body, 'text').slice(0, 1_200_000), s(body, 'file')) : null
+  const text = talk ? [s(body, 'note'), talk.text].filter(Boolean).join('\n') : s(body, 'text').slice(0, 20_000)
+  const images = imagesOf(body)
   // 기기가 사진에서 읽은 글자(맥·아이폰) — AI 열쇠가 없을 때 이걸로 나눈다
   const seen = s(body, 'seen').slice(0, 20_000)
   if (!text && !images.length && !seen) throw new ApiError(400, '글이나 사진을 넣어 주세요.')
   const [folderRows, categories] = await Promise.all([sql`SELECT id, name FROM clients ORDER BY position ASC NULLS FIRST, created_at DESC`, accountCategories()])
   const folders = folderRows as SortFolder[]
-  const current = folders.find(f => f.id === n(body, 'client_id', 0))?.name ?? null
+  const current = (folders.find(f => f.id === n(body, 'client_id', 0)) ?? folders.find(f => talk?.room?.includes(f.name)))?.name ?? null
   if (!aiReady() && !text && !seen) throw new ApiError(400, '사진을 읽으려면 AI 열쇠가 필요해요. 글로 붙여 넣어 주세요.')
-  const { items, by } = await sortAccounts({ text: aiReady() && images.length ? text : [text, seen].filter(Boolean).join('\n'), images, folders, categories, current })
-  if (!items.length) throw new ApiError(422, '계정을 찾지 못했어요. 아이디나 비밀번호가 보이게 넣어 주세요.')
+  const { items, contacts: people, by } = await sortAccounts({ text: aiReady() && images.length ? text : [text, seen].filter(Boolean).join('\n'), images, folders, categories, current, chat: Boolean(talk), me: staffNames() }, !talk)
+  if (by === 'none') throw new ApiError(503, '지금은 AI 가 답하지 않아요. 잠시 후 다시 넣어 주세요.')
+  if (!items.length && !people.length) throw new ApiError(422, '계정이나 연락처를 찾지 못했어요.')
 
   const byName = new Map(folders.map(f => [f.name, f.id]))
   const made: number[] = []
-  const added: { id: number; client_id: number; folder: string }[] = []
-  for (const x of items.slice(0, 50)) {
-    let to = byName.get(x.folder)
+  type Put = { id: number; client_id: number; folder: string }
+  const added: Put[] = []
+  const folderFor = async (name: string) => {
+    let to = byName.get(name)
     if (!to) {
-      const [row] = (await sql`INSERT INTO clients (name, color) VALUES (${x.folder}, 'blue') RETURNING id`) as { id: number }[]
-      to = row.id
+      to = await addClient(name, { color: 'blue' })
       made.push(to)
-      byName.set(x.folder, to)
+      byName.set(name, to)
     }
+    return to
+  }
+  const metPeople: Put[] = []
+  const filled: Put[] = []
+  let same = 0
+  // 이미 있는 것은 또 넣지 않는다 — 빈 칸만 채운다
+  for (const x of people.slice(0, 50)) {
+    const to = await folderFor(x.folder)
+    const phone = x.phone ? phoneText(x.phone) : null
+    const [had] = (await sql`
+      SELECT id FROM client_contacts
+      WHERE client_id = ${to} AND ((phone = ${phone}) OR (name = ${x.name || null} AND (phone IS NULL OR ${phone}::text IS NULL))) LIMIT 1
+    `) as { id: number }[]
+    if (had) {
+      same++
+      await sql`UPDATE client_contacts SET phone = coalesce(phone, ${phone}), role = coalesce(role, ${x.role || null}), email = coalesce(email, ${x.email || null}) WHERE id = ${had.id}`
+      continue
+    }
+    metPeople.push({ id: await addContact(to, x), client_id: to, folder: x.folder })
+  }
+  for (const x of items.slice(0, 50)) {
+    const to = byName.get(x.folder) ?? 0
+    const had = x.username
+      ? ((await sql`SELECT id, client_id, category, password_enc FROM client_accounts WHERE lower(username) = ${x.username.toLowerCase()} ORDER BY (client_id = ${to}) DESC, id`) as { id: number; client_id: number; category: string; password_enc: string | null }[])
+      : []
+    const blank = had.find(r => !r.password_enc && r.category === x.category) ?? had.find(r => !r.password_enc)
+    if (blank && x.password) {
+      await sql`UPDATE client_accounts SET password_enc = ${encrypt(x.password)} WHERE id = ${blank.id}`
+      filled.push({ id: blank.id, client_id: blank.client_id, folder: folders.find(f => f.id === blank.client_id)?.name ?? x.folder })
+      continue
+    }
+    if (had.some(r => r.category === x.category && (!x.password || (r.password_enc && decrypt(r.password_enc) === x.password)))) {
+      same++
+      continue
+    }
+    const home = await folderFor(x.folder)
     const label = categories.find(c => c.key === x.category)?.label ?? CATEGORY_LABEL[x.category] ?? x.category
     const [row] = (await sql`
       INSERT INTO client_accounts (client_id, category, label, url, username, password_enc, memo)
-      VALUES (${to}, ${x.category}, ${label}, ${x.url || null}, ${x.username || null}, ${x.password ? encrypt(x.password) : null}, ${x.memo || null})
+      VALUES (${home}, ${x.category}, ${label}, ${x.url || null}, ${x.username || null}, ${x.password ? encrypt(x.password) : null}, ${x.memo || null})
       RETURNING id
     `) as { id: number }[]
-    added.push({ id: row.id, client_id: to, folder: x.folder })
+    added.push({ id: row.id, client_id: home, folder: x.folder })
   }
-  revalidatePath('/admin/clients')
-  return { added, made, by }
+  revalidatePairs()
+  const places = [...new Set([...added, ...metPeople, ...filled].map(x => x.folder))].join(' · ')
+  const what = [added.length && `계정 ${added.length}개`, metPeople.length && `연락처 ${metPeople.length}개`, filled.length && `비밀번호 ${filled.length}개`].filter(Boolean).join(' · ')
+  return { added, contacts: metPeople, filled, made, same, by, say: what ? `${places}에 ${what} 넣었어요` : '이미 다 들어 있어요' }
 }
 
 async function accounts({ method, body }: Ctx, a?: string) {
@@ -584,9 +689,19 @@ async function accounts({ method, body }: Ctx, a?: string) {
   if (method === 'POST' && a === 'unsort') {
     const list = (key: string) => (Array.isArray(body[key]) ? (body[key] as unknown[]) : []).map(Number).filter(Number.isInteger)
     await sql`DELETE FROM client_accounts WHERE id = ANY(${list('ids')}::int[])`
-    // 같이 만든 폴더는 그 사이 다른 계정이 안 들어왔을 때만
-    await sql`DELETE FROM clients c WHERE id = ANY(${list('made')}::int[]) AND NOT EXISTS (SELECT 1 FROM client_accounts a WHERE a.client_id = c.id)`
-    revalidatePath('/admin/clients')
+    await sql`DELETE FROM client_contacts WHERE id = ANY(${list('contacts')}::int[])`
+    await sql`UPDATE client_accounts SET password_enc = NULL WHERE id = ANY(${list('filled')}::int[])`
+    // 같이 만든 폴더는 그 사이 다른 것이 안 들어왔을 때만. 짝으로 생긴 프로젝트도 손대지 않았으면 함께 지운다.
+    const gone = (await sql`SELECT id FROM clients c WHERE id = ANY(${list('made')}::int[]) AND NOT EXISTS (SELECT 1 FROM client_accounts a WHERE a.client_id = c.id) AND NOT EXISTS (SELECT 1 FROM client_contacts x WHERE x.client_id = c.id)`) as { id: number }[]
+    for (const f of gone) {
+      await sql`
+        DELETE FROM projects p USING clients c
+        WHERE c.id = ${f.id} AND p.client_id = c.id AND p.name = c.name AND p.created_at >= c.created_at AND p.updated_at = p.created_at
+          AND NOT EXISTS (SELECT 1 FROM project_tasks t WHERE t.project_id = p.id) AND NOT EXISTS (SELECT 1 FROM project_notes x WHERE x.project_id = p.id)
+      `
+      await removeClient(f.id)
+    }
+    revalidatePairs()
     return { ok: true }
   }
   if (!a) throw new ApiError(404, '없는 주소예요.')
@@ -595,10 +710,7 @@ async function accounts({ method, body }: Ctx, a?: string) {
     // 보낸 칸만 고친다(누르는 대로 저장). 비밀번호를 비워서 보내면 지워진다. 옛 앱은 종류·아이디·비번을 늘 다 보낸다.
     const row: Record<string, unknown> = {}
     if ('client_id' in body) {
-      const to = id(s(body, 'client_id'))
-      const [folder] = (await sql`SELECT 1 FROM clients WHERE id = ${to}`) as unknown[]
-      if (!folder) throw new ApiError(404, '옮길 폴더가 없어요.')
-      row.client_id = to
+      row.client_id = await folderExists(s(body, 'client_id'))
     }
     if ('category' in body) {
       const category = s(body, 'category') || 'etc'
@@ -631,7 +743,7 @@ async function phrases({ admin, method, body }: Ctx, a?: string) {
              to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS') AS created_iso
       FROM quick_phrases ORDER BY id DESC
     `) as QuickPhrase[]
-    return { phrases: rows }
+    return { phrases: rows, talks: await talkNotes() }
   }
   if (method === 'POST' && !a) {
     const text = s(body, 'body')
@@ -653,6 +765,69 @@ async function phrases({ admin, method, body }: Ctx, a?: string) {
   }
   if (method === 'DELETE') {
     await sql`DELETE FROM quick_phrases WHERE id = ${pid}`
+    revalidatePath('/admin/phrases')
+    return { ok: true }
+  }
+  throw new ApiError(404, '없는 주소예요.')
+}
+
+// ─────────────────────────── 카톡 정리 카드
+
+const dotDay = (d: string) => d.split('-').map(Number).join('.')
+
+export async function talkNotes(): Promise<TalkNote[]> {
+  const rows = (await sql`
+    SELECT id, name, who, summary, todo, created_by, total, read, from_day::text AS from_day, to_day::text AS to_day,
+           to_char(updated_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS updated
+    FROM talk_notes ORDER BY updated_at DESC, id DESC
+  `) as (Omit<TalkNote, 'span'> & { total: number | null; read: number; from_day: string | null; to_day: string | null })[]
+  return rows.map(({ total, read, from_day: a, to_day: b, ...x }) => {
+    const days = a && b ? (a === b ? dotDay(a) : `${dotDay(a)} – ${dotDay(a.slice(0, 4) === b.slice(0, 4) ? b.slice(5) : b)}`) : ''
+    const count = !read ? '' : total === null ? `대화 ${read.toLocaleString()}개만 읽음` : read < total ? `대화 ${total.toLocaleString()}개 중 ${read.toLocaleString()}개 읽음` : `대화 ${read.toLocaleString()}개`
+    return { ...x, span: [days, count].filter(Boolean).join(' · ') }
+  })
+}
+
+/** 카톡 대화를 읽어 카드로. 같은 방이면 있던 카드에 이어 쓴다. 원문은 저장하지 않는다 */
+async function readIn(admin: string, body: Body) {
+  const images = imagesOf(body)
+  const talk = readTalk(s(body, 'text').slice(-1_200_000), s(body, 'file'))
+  if (!talk.text && !images.length) throw new ApiError(400, '카톡 대화를 넣어 주세요.')
+  const [before] = (talk.room ? await sql`SELECT id, name, coalesce(who, '') AS who, coalesce(summary, '') AS summary, coalesce(todo, '') AS todo FROM talk_notes WHERE room = ${talk.room} ORDER BY id DESC LIMIT 1` : []) as (TalkCard & { id: number })[]
+  const old = before ? { name: before.name, who: before.who, summary: before.summary, todo: before.todo } : null
+  const card = await readCard(talk, s(body, 'note').slice(0, 4000), images, [admin, ...staffNames().filter(x => x !== admin)], old).catch(e => {
+    console.error('[talk]', aiFault(e))
+    throw new ApiError(503, '지금은 AI 가 답하지 않아요. 잠시 후 다시 넣어 주세요.')
+  })
+  if (!card.who && !card.summary) throw new ApiError(422, '대화를 찾지 못했어요.')
+  const total = body.cut === true ? null : talk.total
+  const name = before?.name || card.name || talk.room || '이름 없음'
+  const rows = (before
+    ? await sql`
+        UPDATE talk_notes SET who = ${card.who || null}, summary = ${card.summary || null}, todo = ${card.todo || null}, updated_at = now(),
+               from_day = least(from_day, ${talk.from}::date), to_day = greatest(to_day, ${talk.to}::date), total = ${total}, read = ${talk.read}
+        WHERE id = ${before.id} RETURNING id`
+    : await sql`
+        INSERT INTO talk_notes (room, name, who, summary, todo, from_day, to_day, total, read, created_by)
+        VALUES (${talk.room}, ${name}, ${card.who || null}, ${card.summary || null}, ${card.todo || null}, ${talk.from}::date, ${talk.to}::date, ${total}, ${talk.read}, ${admin}) RETURNING id`) as { id: number }[]
+  revalidatePath('/admin/phrases')
+  return { id: rows[0]?.id, name, before: old }
+}
+
+async function talks({ admin, method, body }: Ctx, a?: string) {
+  if (method === 'POST' && !a) return readIn(admin, body)
+  if (!a) throw new ApiError(404, '없는 주소예요.')
+  const tid = id(a)
+  if (method === 'PATCH') {
+    const row: Record<string, unknown> = {}
+    if ('name' in body && s(body, 'name')) row.name = s(body, 'name')
+    for (const k of ['who', 'summary', 'todo']) if (k in body) row[k] = ns(body, k)
+    await updateRow('talk_notes', tid, row)
+    revalidatePath('/admin/phrases')
+    return { ok: true }
+  }
+  if (method === 'DELETE') {
+    await sql`DELETE FROM talk_notes WHERE id = ${tid}`
     revalidatePath('/admin/phrases')
     return { ok: true }
   }
@@ -703,7 +878,7 @@ async function dashboard() {
   `) as { active_projects: number; total_clients: number; open_tasks: number; due_tasks: number }[]
   const [projectRows, taskRows] = await Promise.all([
     sql`
-      SELECT p.id, p.name, p.status, p.progress, c.name AS client_name
+      SELECT p.id, p.name, p.status, p.progress, coalesce(p.icon, c.icon) AS icon, c.name AS client_name
       FROM projects p LEFT JOIN clients c ON c.id = p.client_id
       WHERE p.status <> 'done'
       ORDER BY p.updated_at DESC
@@ -734,6 +909,18 @@ function revalidateProjects() {
   revalidatePath('/admin/projects')
 }
 
+/** 계정 폴더와 프로젝트는 짝이라 같이 다시 그린다 */
+function revalidatePairs() {
+  revalidatePath('/admin/clients')
+  revalidateProjects()
+}
+
+function iconOf(b: Body) {
+  const icon = readIcon(b.icon)
+  if (icon === undefined) throw new ApiError(400, '아이콘은 이모지나 사진만 돼요.')
+  return icon
+}
+
 async function projects({ method, body }: Ctx, a?: string, b?: string) {
   if (method === 'GET' && !a) {
     const [projectRows, taskRows, noteRows, clientRows] = await Promise.all([
@@ -741,7 +928,7 @@ async function projects({ method, body }: Ctx, a?: string, b?: string) {
         SELECT p.id, p.client_id, p.name, p.status, p.progress, p.description, p.created_at, p.updated_at,
                to_char(p.start_date, 'YYYY-MM-DD') AS start_date,
                to_char(p.due_date, 'YYYY-MM-DD')   AS due_date,
-               c.name AS client_name
+               coalesce(p.icon, c.icon) AS icon, c.name AS client_name
         FROM projects p LEFT JOIN clients c ON c.id = p.client_id
         ORDER BY (p.status = 'done'), p.updated_at DESC
       `,
@@ -750,7 +937,7 @@ async function projects({ method, body }: Ctx, a?: string, b?: string) {
         FROM project_tasks ORDER BY done ASC, due_date ASC NULLS LAST, created_at ASC
       `,
       sql`SELECT id, project_id, body, to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI') AS created_at FROM project_notes ORDER BY created_at DESC`,
-      sql`SELECT id, name FROM clients ORDER BY name`,
+      sql`SELECT id, name, icon FROM clients ORDER BY name`,
     ])
     const taskList = taskRows as ProjectTask[]
     const noteList = noteRows as ProjectNote[]
@@ -764,20 +951,28 @@ async function projects({ method, body }: Ctx, a?: string, b?: string) {
     }
   }
   if (method === 'POST' && !a) {
-    const clientId = n(body, 'client_id', 0)
+    const name = s(body, 'name')
+    const icon = iconOf(body)
+    const clientId = n(body, 'client_id', 0) || (await clientFor(name))
     const rows = (await sql`
       INSERT INTO projects (name, client_id, status, description, start_date, due_date)
-      VALUES (${s(body, 'name') || '제목 없는 프로젝트'}, ${clientId || null}, ${projectStatus(s(body, 'status'))},
+      VALUES (${name || '제목 없는 프로젝트'}, ${clientId}, ${projectStatus(s(body, 'status'))},
               ${ns(body, 'description')}, ${dateOrNull(body, 'start_date')}, ${dateOrNull(body, 'due_date')})
       RETURNING id
     `) as { id: number }[]
-    revalidateProjects()
+    if (icon) await setProjectIcon(rows[0].id, icon)
+    revalidatePairs()
     return { id: rows[0]?.id }
   }
   if (!a) throw new ApiError(404, '없는 주소예요.')
   const pid = id(a)
 
   if (method === 'PATCH' && !b) {
+    if ('icon' in body) {
+      await setProjectIcon(pid, iconOf(body))
+      revalidatePairs()
+      if (Object.keys(body).length === 1) return { ok: true }
+    }
     const progress = Math.min(100, Math.max(0, n(body, 'progress')))
     const clientId = n(body, 'client_id', 0)
     await sql`
@@ -836,7 +1031,7 @@ async function tasks({ method }: Ctx, a?: string, b?: string) {
 // ─────────────────────────── 워크스페이스(폴더) · 계약서(앱은 전부 네이티브 — 문서 재료는 contracts/:id/doc)
 
 /** 칸 이름은 코드에 적힌 것만 온다(사용자 글이 칸 이름이 되는 일 없음). 빈 묶음이면 아무 일도 안 한다. */
-async function updateRow(table: 'contracts' | 'contract_folders' | 'client_accounts', rowId: number, row: Record<string, unknown>, touch = false) {
+async function updateRow(table: 'contracts' | 'contract_folders' | 'client_accounts' | 'client_contacts' | 'talk_notes', rowId: number, row: Record<string, unknown>, touch = false) {
   const keys = Object.keys(row)
   if (!keys.length) return
   const sets = keys.map((k, i) => `${k} = $${i + 2}`)

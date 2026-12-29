@@ -1,4 +1,4 @@
-import { sql, ensureSchema, type Client, type ClientAccount, type AccountCategory } from '@/lib/db'
+import { sql, ensureSchema, type Client, type ClientAccount, type AccountCategory, type ClientContact } from '@/lib/db'
 import { decrypt } from '@/lib/crypto'
 import ClientsBoard, { type Account, type ClientWithAccounts } from '@/components/admin/ClientsBoard'
 import { PageContainer } from '@/components/admin/ui'
@@ -8,12 +8,13 @@ export const dynamic = 'force-dynamic'
 export default async function ClientsPage() {
   await ensureSchema()
 
-  const [clientRows, accountRows, categoryRows] = await Promise.all([
+  const [clientRows, accountRows, contactRows, categoryRows] = await Promise.all([
     sql`SELECT * FROM clients ORDER BY position ASC NULLS FIRST, created_at DESC`,
     sql`
       SELECT id, client_id, category, label, url, username, password_enc, memo
       FROM client_accounts ORDER BY created_at
     `,
+    sql`SELECT id, client_id, name, role, phone, email, memo FROM client_contacts ORDER BY created_at, id`,
     sql`SELECT id, key, label, position FROM account_categories ORDER BY position, id`,
   ])
   const clients = clientRows as Client[]
@@ -32,6 +33,7 @@ export default async function ClientsPage() {
   const rows: ClientWithAccounts[] = clients.map(c => ({
     ...c,
     accounts: accounts.filter(a => a.client_id === c.id),
+    contacts: (contactRows as ClientContact[]).filter(x => x.client_id === c.id),
   }))
 
   return (

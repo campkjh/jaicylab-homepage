@@ -314,6 +314,59 @@ const DDL = [
   // 순서를 손대지 않은 폴더는 null = 맨 위(최근에 만든 것부터)
   `ALTER TABLE clients ADD COLUMN IF NOT EXISTS position integer`,
 
+  // 아이콘(이모지 · 사진) + 계정 폴더 ↔ 프로젝트 짝(lib/pair.ts). 칸을 처음 만들 때 딱 한 번, 있던 것들의 빠진 짝도 채운다
+  // (뒤에 한쪽을 지워도 다시 생기지 않는다).
+  `DO $$
+   BEGIN
+     IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'projects' AND column_name = 'icon') THEN RETURN; END IF;
+     LOCK TABLE clients, projects IN ACCESS EXCLUSIVE MODE;
+     IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'projects' AND column_name = 'icon') THEN RETURN; END IF;
+     ALTER TABLE clients ADD COLUMN IF NOT EXISTS icon text;
+     ALTER TABLE projects ADD COLUMN icon text;
+     UPDATE projects p SET client_id = c.id FROM clients c WHERE p.client_id IS NULL AND lower(btrim(p.name)) = lower(btrim(c.name));
+     INSERT INTO projects (name, client_id) SELECT c.name, c.id FROM clients c WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE p.client_id = c.id);
+     INSERT INTO clients (name, color) SELECT min(btrim(p.name)), 'blue' FROM projects p WHERE p.client_id IS NULL GROUP BY lower(btrim(p.name));
+     UPDATE projects p SET client_id = c.id FROM clients c WHERE p.client_id IS NULL AND lower(btrim(p.name)) = lower(btrim(c.name));
+   END $$`,
+
+  // 고객사 사람들 연락처. 표를 처음 만들 때 한 번, 폴더 줄에 적혀 있던 옛 전화·메일을 옮겨 담는다.
+  `DO $$
+   BEGIN
+     IF to_regclass('client_contacts') IS NOT NULL THEN RETURN; END IF;
+     LOCK TABLE clients IN ACCESS EXCLUSIVE MODE;
+     IF to_regclass('client_contacts') IS NOT NULL THEN RETURN; END IF;
+     CREATE TABLE client_contacts (
+       id         serial PRIMARY KEY,
+       client_id  integer NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+       name       text,
+       role       text,
+       phone      text,
+       email      text,
+       memo       text,
+       created_at timestamptz NOT NULL DEFAULT now()
+     );
+     CREATE INDEX idx_contacts_client ON client_contacts(client_id);
+     INSERT INTO client_contacts (client_id, name, phone, email)
+       SELECT id, coalesce(contact_name, ceo_name, name), phone, email FROM clients WHERE phone IS NOT NULL OR email IS NOT NULL;
+   END $$`,
+
+  // 카톡 대화를 AI 가 정리한 카드. 대화 원문은 남기지 않는다.
+  `CREATE TABLE IF NOT EXISTS talk_notes (
+     id         serial PRIMARY KEY,
+     room       text,
+     name       text NOT NULL,
+     who        text,
+     summary    text,
+     todo       text,
+     from_day   date,
+     to_day     date,
+     total      integer,
+     read       integer NOT NULL DEFAULT 0,
+     created_by text,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
+
   // 자주 쓰는 말. 카드에서 바로 복사한다.
   `CREATE TABLE IF NOT EXISTS quick_phrases (
     id         serial PRIMARY KEY,

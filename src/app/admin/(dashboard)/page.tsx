@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import Icon from '@/components/admin/Icon'
+import Mark from '@/components/admin/Mark'
 import { sql, ensureSchema, type ProjectStatus } from '@/lib/db'
 import { PageContainer, ProgressBar, SectionTitle, StatusBadge } from '@/components/admin/ui'
 import PageHead from '@/components/admin/PageHead'
@@ -9,7 +10,7 @@ import { toggleTask } from '../actions'
 
 export const dynamic = 'force-dynamic'
 
-type ActiveProject = { id: number; name: string; status: ProjectStatus; progress: number; client_name: string | null }
+type ActiveProject = { id: number; name: string; status: ProjectStatus; progress: number; icon: string | null; client_name: string | null }
 type OpenTask = { id: number; title: string; due_date: string | null; project_id: number; project_name: string }
 
 function dueLabel(due: string | null): { text: string; tone: string } | null {
@@ -36,7 +37,7 @@ export default async function DashboardPage() {
   `) as { active_projects: number; total_clients: number; open_tasks: number; due_tasks: number }[]
 
   const projects = (await sql`
-    SELECT p.id, p.name, p.status, p.progress, c.name AS client_name
+    SELECT p.id, p.name, p.status, p.progress, coalesce(p.icon, c.icon) AS icon, c.name AS client_name
     FROM projects p LEFT JOIN clients c ON c.id = p.client_id
     WHERE p.status <> 'done'
     ORDER BY p.updated_at DESC
@@ -122,6 +123,7 @@ export default async function DashboardPage() {
               {projects.map(p => (
                 <li key={p.id} className="ad-line">
                   <Link href={`/admin/projects?open=${p.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                    <Mark name={p.name} icon={p.icon} />
                     <span className="min-w-0 flex-1">
                       <span className="ad-c1">{p.name}</span>
                       <span className="ad-c2">{p.client_name ?? '미지정'}</span>

@@ -151,6 +151,9 @@ extension RailGroup where Side == EmptyView {
 /// 고르기 줄(40 · 모서리 14 = 입력 칸과 같게) — 유리, 고르면 진한 테두리
 struct RailRow: View {
     let label: String
+    /// 폴더 · 클라이언트 줄의 동그라미
+    var mark: Mark?
+    struct Mark { let icon: String? }
     var count: Int?
     let on: Bool
     let action: () -> Void
@@ -158,6 +161,7 @@ struct RailRow: View {
         Button(action: action) {
             HStack(spacing: 9) {
                 Icon("AdmCheck", 14).foregroundStyle(on ? C.ink : C.muted).opacity(on ? 1 : 0.45)
+                if let mark { Avatar(name: label, url: mark.icon, size: 24) }
                 Text(label).font(.system(size: 14, weight: on ? .semibold : .medium)).foregroundStyle(on ? C.ink : C.soft).lineLimit(1)
                 Spacer(minLength: 4)
                 if let count { Text("\(count)").font(.system(size: 12.5, weight: .medium)).monospacedDigit().foregroundStyle(C.muted) }
@@ -256,8 +260,9 @@ struct Cell<V: View>: View {
 /// 표 안 동그라미 — 좁으면(540 이하) 숨긴다
 struct RowAvatar: View {
     let name: String
+    var icon: String?
     @Environment(\.room) private var room
-    var body: some View { if room > 540 { Avatar(name: name).padding(.trailing, 11) } }
+    var body: some View { if room > 540 { Avatar(name: name, url: icon).padding(.trailing, 11) } }
 }
 
 /// 표 한 줄(62) — 누르면 상세
