@@ -1,0 +1,23 @@
+POST /api/admin/login {"id":"nobody","password":"wrong"}
+POST /api/partner/login {"id":"nobody","password":"wrong"}
+POST /api/admin/login {"id":"staff","password":"sample"}
+POST /api/admin/app/events {"event_date":"2026-12-30","end_date":""}
+PATCH /api/admin/app/events/1016 {"title":"시험 일정","event_date":"2026-12-30","end_date":"","event_time":"","category_id":0,"leave_of":""}
+POST /api/admin/app/events/1016/move {"date":"2026-12-22"}
+DELETE /api/admin/app/events/1016 
+POST /api/admin/app/projects/62/tasks {"title":"글자 확인","due_date":""}
+POST /api/admin/app/projects/62/tasks {"title":"이어서 쓰기","due_date":""}
+POST /api/admin/app/tasks/74/toggle 
+POST /api/admin/app/phrases {"label":"시험 문구","body":"지어낸 내용"}
+POST /api/admin/app/clients/11/accounts {"category":"web","username":"newone","password":"Sample-7","url":"","memo":""}
+PATCH /api/admin/app/contracts/51 {"gap_ceo":"성춘향"}
+POST /api/admin/members/1 {"action":"approve"}
+POST /api/admin/collab/partners {"loginId":"hanbyeol","name":"한별","clientIds":[11],"can":{"accounts":true,"secrets":false,"calendar":true,"reports":true,"handover":true},"active":true}
+POST /api/admin/collab/calendar {"client":11,"title":"같이 볼 일정","date":"2026-12-30","endDate":"","time":"","memo":""}
+POST /api/admin/collab/reports {"client":11,"partnerId":201,"kind":"weekly","title":"","message":"","weekStart":"2026-12-30","dueDate":""}
+PUT /api/admin/collab/handover {"client":11,"body":"# 가나다 스튜디오\n\n지금까지 만든 것을 적었다. **시험용으로 지어낸 글**이다.\n\n## 끝난 것\n\n- 첫 화면\n- 문의 화면\n  - 사진 여러 장\n- 관리자 화면\n\n## 화면 목록\n\n| 화면 | 주소 | 상태 |\n|---|---|---|\n| 첫 화면 | `/` | 끝남 |\n| 문의 | `/contact` | 하는 중 |\n| 관리자 | `/admin` | 끝남 |\n\n---\n\n## 켜는 차례\n\n1. 저장소를 받는다\n2. `npm install` 을 한다\n3. **환경 값**을 채운다\n\n### 남은 일\n\n문의 메일이 두 번 가는 문제를 고친다.\n\n덧붙인 줄"}
+POST /api/admin/login {"id":"partner","password":"sample"}
+POST /api/partner/login {"id":"partner","password":"sample"}
+POST /api/partner/reports/222 {"client":11,"weekStart":"2026-12-30","progress":null,"done":"공유 폴더에 있어요","next":"","issue":""}
+POST /api/partner/reports {"client":11,"weekStart":"2026-12-30","progress":55,"done":"문의 화면을 끝냈어요","next":"","issue":""}
+POST /api/partner/logout {}

@@ -1,0 +1,33 @@
+00:30:46 화면 {X=0,Y=0,Width=1920,Height=1080} · Microsoft Windows Server 2022 Datacenter
+00:30:48 [됨] 배포판에 'localhost' 없음
+00:30:48 [됨] 배포판에 '127.0.0.1' 없음
+00:30:48 [됨] 배포판에 'JL_ORIGIN' 없음
+00:30:48 [됨] 배포판에 'JL_HOME' 없음
+00:30:48 [됨] 배포판에 '--script' 없음
+00:30:48 [됨] 배포판에 'SetCursorPos' 없음
+00:30:48 [됨] 배포판 주소는 jaicylab.com
+00:31:08 [됨] 10home (안 된 것 0)
+00:31:37 [됨] 11schedule (안 된 것 0)
+00:32:08 [됨] 12projects (안 된 것 0)
+00:32:26 [됨] 13accounts (안 된 것 0)
+00:32:40 [됨] 14contracts (안 된 것 0)
+00:32:58 [됨] 15settings (안 된 것 0)
+00:33:34 [됨] 16collab (안 된 것 0)
+00:33:59 [됨] 20partner (안 된 것 0)
+00:34:03 [됨] 21partner-out (안 된 것 0)
+00:34:03 [됨] 저장한 로그인은 암호화됨
+00:34:03 배율 2 → True
+00:34:14 [됨] 3zoom (안 된 것 0)
+00:34:14 배율 0 → True
+00:34:28 [됨] 4badsha (안 된 것 0)
+00:34:38 [됨] 5update (안 된 것 0)
+00:35:03 [됨] 업데이트 뒤 깔린 프로그램이 켜짐: C:\Users\runneradmin\AppData\Local\Programs\JaicyLab\JaicyLab.exe
+00:35:38 [됨] 설치 화면을 눌러 깔기 → 저절로 켜짐
+00:35:42 [됨] 하나만 실행
+00:35:51 [됨] 켜진 채 덮어 깔기(끝 0)
+00:35:51 JaicyLab.exe 6960128 · JaicyLab.exe.config 377 · unins000.dat 8140 · unins000.exe 4431272
+00:35:51 바로 가기: 제이씨랩.lnk, 제이씨랩.lnk
+00:35:51 [됨] 저장 폴더가 생김
+00:36:01 [됨] 지우기(프로그램 · 저장한 것)
+00:36:01 설치 파일 JaicyLab-windows-1.0.0.exe 5325631 cca951b92049d3b1933acf854e2ac7e7eaad5d15dea2cbf3220a0fa513338496
+00:36:01 끝

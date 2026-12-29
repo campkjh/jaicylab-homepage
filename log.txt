@@ -1,0 +1,356 @@
+── 10home
+[됨] size 1440 900
+[됨] has 로그인
+[됨] shot 01-로그인
+[됨] click 칸:아이디
+[됨] type nobody
+[됨] click 칸:비밀번호
+[됨] type wrong
+[됨] key enter
+[됨] said 맞지 않아요
+[됨] shot 02-로그인-틀림
+[됨] click 가입 신청
+[됨] shot 03-가입-신청
+[됨] click 로그인으로
+[됨] double 칸:아이디
+[됨] type staff
+[됨] double 칸:비밀번호
+[됨] type sample
+[됨] key enter
+[됨] has 스케줄
+[됨] click 대시보드
+[됨] wait 1200
+[됨] shot 04-대시보드
+[됨] key ctrl+2
+[됨] has 새 일정
+[됨] shot 05-스케줄
+끝 — 모두 됨
+── 11schedule
+[됨] size 1440 900
+[됨] click 스케줄
+[됨] has 주간 회의
+[됨] click 주간 회의
+[됨] wait 1200
+[됨] shot 06-일정-상세
+[됨] key esc
+[됨] click 새 일정
+[됨] wait 900
+[됨] type 시험 일정
+[됨] key enter
+[됨] has 시험 일정
+[됨] shot 07-새-일정
+[됨] key esc
+[됨] drag 시험 일정 -> 2026년 12월 22일 (화)
+[됨] shot 08-일정-끌어-옮김
+[됨] click 시험 일정
+[됨] has 2026년 12월 22일 (화)
+[됨] click 일정 삭제
+[됨] has 삭제
+[됨] shot 09-삭제-확인
+[됨] click 삭제
+[됨] no 시험 일정
+[됨] click 식단
+[됨] wait 900
+[됨] shot 10-식단
+[됨] key esc
+[됨] click 휴가@2
+[됨] wait 1500
+[됨] shot 11-휴가
+[됨] key esc
+[됨] click 다음 달
+[됨] wait 900
+[됨] shot 12-다음-달
+[됨] click 오늘
+[됨] wait 600
+[됨] click 견적서 보내기
+[됨] wait 700
+[됨] shot 12-타임라인-고치기
+[됨] key esc
+[됨] wheel -120
+[됨] wait 900
+[됨] shot 13-휠로-넘김
+끝 — 모두 됨
+── 12projects
+[됨] size 1440 900
+[됨] click 프로젝트
+[됨] has 수강 신청 앱
+[됨] shot 14-프로젝트
+[됨] click 수강 신청 앱
+[됨] wait 900
+[됨] shot 15-프로젝트-상세
+[됨] click 칸:할 일@2
+[됨] type 글자 확인
+[됨] key enter
+[됨] has 글자 확인
+[됨] type 이어서 쓰기
+[됨] key enter
+[됨] has 이어서 쓰기
+[됨] click 칸:메모@2
+[됨] type 쓰다 만 글
+[됨] click 완료@3
+[됨] has 완료 취소
+[됨] has 쓰다 만 글
+[됨] shot 15-프로젝트-할-일
+[됨] key esc
+[됨] click 새 프로젝트
+[됨] wait 900
+[됨] shot 16-새-프로젝트
+[됨] key esc
+[됨] click 견적함
+[됨] has 가상 의원 홈페이지
+[됨] shot 17-견적함
+[됨] click ~가상 의원
+[됨] wait 900
+[됨] shot 18-견적-상세
+[됨] key esc
+[됨] click 자주쓰는말
+[됨] has 첫 인사
+[됨] shot 19-자주쓰는말
+[됨] click 첫 인사
+[됨] wait 900
+[됨] shot 20-문구-상세
+[됨] click 복사
+[됨] said 복사
+[됨] key esc
+[됨] click 새 문구
+[됨] wait 900
+[됨] click 칸:제목
+[됨] type 시험 문구
+[됨] click 칸:내용
+[됨] type 지어낸 내용
+[됨] shot 21-새-문구
+[됨] click 추가
+[됨] has 시험 문구
+[됨] click 카톡
+[됨] has 홍길동
+[됨] click 홍길동
+[됨] wait 900
+[됨] shot 21-카톡-정리
+끝 — 모두 됨
+── 13accounts
+[됨] size 1440 900
+[됨] click 계정
+[됨] has ganada
+[됨] shot 22-계정
+[됨] over ganada
+[됨] right ganada
+[됨] wait 500
+[됨] shot 23-계정-메뉴
+[됨] key esc
+[됨] click 새 계정
+[됨] wait 900
+[됨] shot 24-새-계정
+[됨] click 칸:아이디
+[됨] type newone
+[됨] click 칸:비밀번호
+[됨] type Sample-7
+[됨] click 추가
+[됨] has newone
+[됨] shot 24-계정-추가됨
+[됨] key esc
+[됨] click 연락처
+[됨] wait 1000
+[됨] shot 25-연락처
+[됨] click 홍길동
+[됨] wait 900
+[됨] shot 26-연락처-상세
+[됨] key esc
+끝 — 모두 됨
+── 14contracts
+[됨] size 1440 900
+[됨] click 계약서
+[됨] has ~홈페이지 새로 만들기
+[됨] shot 27-계약서
+[됨] click ~홈페이지 새로 만들기
+[됨] has 계약서 문서
+[됨] wait 1500
+[됨] double 칸:대표자
+[됨] type 성춘향
+[됨] key enter
+[됨] wait 1800
+[됨] shot 28-계약서-한-건
+[됨] fake D:\a\jaicylab-homepage\jaicylab-homepage\..\dist\sample
+[됨] click PDF 저장
+[됨] wait 3000
+[됨] file D:\a\jaicylab-homepage\jaicylab-homepage\..\dist\sample-표준계약서_가나다 스튜디오.pdf
+[됨] fake
+[됨] click 목록
+[됨] has 새 계약서
+끝 — 모두 됨
+── 15settings
+[됨] size 1440 900
+[됨] click 설정
+[됨] wait 1200
+[됨] shot 29-설정
+[됨] click 업데이트 확인
+[됨] said 최신
+[됨] shot 30-업데이트-확인
+[됨] click 팀원 승인
+[됨] has 박세모
+[됨] shot 30-설정-팀원
+[됨] click 승인
+[됨] wait 700
+[됨] click 일정 카테고리
+[됨] wait 700
+[됨] shot 30-설정-카테고리
+[됨] click 타임라인 태그
+[됨] wait 700
+[됨] shot 30-설정-태그
+[됨] click 계정 종류
+[됨] wait 700
+[됨] shot 30-설정-계정-종류
+[됨] click 접속 기록
+[됨] wait 1200
+[됨] shot 30-설정-접속
+끝 — 모두 됨
+── 16collab
+[됨] size 1440 900
+[됨] click 협업
+[됨] has 최동글
+[됨] shot 31-협업-전달한-계정
+[됨] click 최동글
+[됨] wait 900
+[됨] shot 32-전달한-계정-상세
+[됨] key esc
+[됨] click 계정 만들기
+[됨] wait 900
+[됨] click 칸:이름
+[됨] type 한별
+[됨] click 칸:아이디
+[됨] type hanbyeol
+[됨] click 가나다 스튜디오
+[됨] shot 33-계정-만들기
+[됨] click 만들기
+[됨] has 아이디·비밀번호 복사
+[됨] shot 34-만든-직후
+[됨] click 아이디·비밀번호 복사
+[됨] clip /partner\n아이디: hanbyeol\n비밀번호: sample-pass-01
+[됨] key esc
+[됨] click 캘린더
+[됨] has 중간 점검
+[됨] shot 35-협업-캘린더
+[됨] click 중간 점검
+[됨] wait 900
+[됨] shot 36-협업-일정-상세
+[됨] key esc
+[됨] click 일정 추가
+[됨] wait 900
+[됨] click 칸:제목
+[됨] type 같이 볼 일정
+[됨] click 저장
+[됨] has 같이 볼 일정
+[됨] click 진행 보고
+[됨] has 답 옴
+[됨] shot 37-협업-진행-보고
+[됨] click 보고 요청
+[됨] wait 900
+[됨] shot 38-보고-요청
+[됨] click 요청하기
+[됨] said 요청했어요
+[됨] click ~55%
+[됨] wait 900
+[됨] shot 39-보고-상세
+[됨] key esc
+[됨] click 인수인계
+[됨] has ~켜는 차례
+[됨] shot 40-협업-인수인계
+[됨] fake D:\a\jaicylab-homepage\jaicylab-homepage\..\dist\sample
+[됨] click 파일 받기
+[됨] said 저장했어요
+[됨] file D:\a\jaicylab-homepage\jaicylab-homepage\..\dist\sample-가나다 스튜디오 인수인계.md
+[됨] fake
+[됨] click 고치기
+[됨] wait 900
+[됨] shot 41-인수인계-고치기
+[됨] key ctrl+End
+[됨] type |덧붙인 줄
+[됨] click 저장
+[됨] has ~덧붙인 줄
+끝 — 모두 됨
+── 20partner
+[됨] size 1440 900
+[됨] has 로그인
+[됨] click 칸:아이디
+[됨] type partner
+[됨] click 칸:비밀번호
+[됨] type sample
+[됨] key enter
+[됨] has ganada
+[됨] shot 50-파트너-계정
+[됨] no 스케줄
+[됨] no 계약서
+[됨] click 라마바 학원
+[됨] has ramaba
+[됨] shot 51-파트너-다른-폴더
+[됨] click 가나다 스튜디오
+[됨] click 캘린더
+[됨] has 중간 점검
+[됨] shot 52-파트너-캘린더
+[됨] click 전달 회의
+[됨] wait 900
+[됨] shot 53-파트너-남의-일정
+[됨] no 일정 삭제
+[됨] key esc
+[됨] click 중간 점검
+[됨] has 저장
+[됨] shot 54-파트너-내-일정
+[됨] key esc
+[됨] click 진행 보고
+[됨] has 보고 쓰기
+[됨] shot 55-파트너-진행-보고
+[됨] click 사진 원본이 있나요
+[됨] wait 900
+[됨] shot 56-파트너-다른-요청
+[됨] click 칸:답
+[됨] type 공유 폴더에 있어요
+[됨] click 보내기
+[됨] said 보냈어요
+[됨] click 보고 쓰기
+[됨] wait 900
+[됨] click 칸:이번 주에 한 일
+[됨] type 문의 화면을 끝냈어요
+[됨] shot 57-파트너-보고-쓰기
+[됨] click 보내기
+[됨] said 보냈어요
+[됨] has 문의 화면을 끝냈어요
+[됨] shot 58-파트너-보낸-뒤
+[됨] click 인수인계
+[됨] has ~켜는 차례
+[됨] no 고치기
+[됨] shot 59-파트너-인수인계
+끝 — 모두 됨
+── 21partner-out
+[됨] size 1440 900
+[됨] has 로그아웃
+[됨] click 로그아웃
+[됨] wait 500
+[됨] shot 60-파트너-로그아웃
+[됨] click 로그아웃@2
+[됨] has 가입 신청
+끝 — 모두 됨
+── 3zoom
+[됨] size 1250 680
+[됨] click 스케줄
+[됨] has 김하나 휴가
+[됨] shot 70-150퍼센트-스케줄
+[됨] click ~개 더@2
+[됨] wait 900
+[됨] shot 71-150퍼센트-상세
+[됨] key esc
+[됨] click 계정
+[됨] wait 900
+[됨] shot 72-150퍼센트-계정
+끝 — 모두 됨
+── 4badsha
+[됨] size 1440 900
+[됨] has ~새 버전 9.9.8
+[됨] click 새 버전 9.9.8
+[됨] has 업데이트
+[됨] shot 80-새-버전
+[됨] click 업데이트
+[됨] said 온전하지 않아
+끝 — 모두 됨
+── 5update
+[됨] has ~새 버전 9.9.9
+[됨] click 새 버전 9.9.9
+[됨] click 업데이트

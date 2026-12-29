@@ -1,0 +1,26 @@
+  Determining projects to restore...
+  Restored D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj (in 3.66 sec).
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Contracts.cs(18,23): warning CS0108: 'ContractsPage.Name(J)' hides inherited member 'FrameworkElement.Name'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Contracts.cs(57,21): warning CS0108: 'ContractsPage.Drop(int, string, Action)' hides inherited member 'UIElement.Drop'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Contracts.cs(79,16): warning CS0108: 'ContractPage.Name' hides inherited member 'FrameworkElement.Name'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Accounts.cs(193,14): warning CS0108: 'AccountsPage.Drop(J)' hides inherited member 'UIElement.Drop'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Pages.cs(232,23): warning CS0108: 'QuotesPage.Name(J)' hides inherited member 'FrameworkElement.Name'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Schedule.cs(155,21): warning CS0108: 'SchedulePage.DropEvent(int, string)' hides inherited member 'UIElement.DropEvent'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Collab.cs(149,21): warning CS0108: 'CollabPage.DropEvent(int, string)' hides inherited member 'UIElement.DropEvent'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Shell.cs(261,14): warning CS0108: 'Shell.Drop()' hides inherited member 'UIElement.Drop'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+  JaicyLab -> D:\a\jaicylab-homepage\jaicylab-homepage\win\bin\Release\net48\JaicyLab.exe
+
+Build succeeded.
+
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Contracts.cs(18,23): warning CS0108: 'ContractsPage.Name(J)' hides inherited member 'FrameworkElement.Name'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Contracts.cs(57,21): warning CS0108: 'ContractsPage.Drop(int, string, Action)' hides inherited member 'UIElement.Drop'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Contracts.cs(79,16): warning CS0108: 'ContractPage.Name' hides inherited member 'FrameworkElement.Name'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Accounts.cs(193,14): warning CS0108: 'AccountsPage.Drop(J)' hides inherited member 'UIElement.Drop'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Pages.cs(232,23): warning CS0108: 'QuotesPage.Name(J)' hides inherited member 'FrameworkElement.Name'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Schedule.cs(155,21): warning CS0108: 'SchedulePage.DropEvent(int, string)' hides inherited member 'UIElement.DropEvent'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Collab.cs(149,21): warning CS0108: 'CollabPage.DropEvent(int, string)' hides inherited member 'UIElement.DropEvent'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+D:\a\jaicylab-homepage\jaicylab-homepage\win\src\Shell.cs(261,14): warning CS0108: 'Shell.Drop()' hides inherited member 'UIElement.Drop'. Use the new keyword if hiding was intended. [D:\a\jaicylab-homepage\jaicylab-homepage\win\JaicyLab.csproj]
+    8 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:12.25
