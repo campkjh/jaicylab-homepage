@@ -168,8 +168,11 @@ function MonthGrid({
   onDay,
   onMeal,
   onDropChip,
+  boxH,
 }: {
   month: MonthData
+  /** 달력 칸 높이(px) — 한 달이 이 높이를 꽉 채운다. 0 = 아직 모름 */
+  boxH: number
   onCreate: (date: string) => void
   onEdit: (e: ScheduleEvent) => void
   onDay: (cell: DayCell) => void
@@ -179,14 +182,13 @@ function MonthGrid({
   /** 지금 드롭 대상으로 겨누고 있는 날짜 (하이라이트용) */
   const [over, setOver] = useState<string | null>(null)
   const weeks = Array.from({ length: month.cells.length / 7 }, (_, i) => month.cells.slice(i * 7, i * 7 + 7))
+  // 칸 높이에 들어가는 만큼만: 위아래 여백·선 9 · 날짜 줄 20 · 칩 한 줄 22 · 'n개 더' 18
+  const room = boxH ? Math.max(1, Math.floor((boxH / weeks.length - 47) / 22)) : MAX_CHIPS
 
   return (
-    <section data-ym={month.ym} className="scroll-mt-12">
-      <h2 className="sticky top-0 z-10 bg-surface/95 py-2 text-[13px] font-semibold text-ink backdrop-blur">
-        {month.title}
-      </h2>
-
-      <div className="grid grid-cols-7 border-t border-l border-line">
+    // 한 달 = 한 화면. 스크롤은 달마다 멈춘다(snap)
+    <section data-ym={month.ym} aria-label={month.title} className="flex min-h-full snap-start snap-always flex-col">
+      <div className="grid flex-1 auto-rows-[minmax(68px,1fr)] grid-cols-7 border-l border-line">
         {weeks.flatMap(week => {
           const singles = week.map(cell => [
             ...cell.events.filter(e => !e.end_date).map(e => ({ k: `e${e.id}`, node: <EventChip event={e} onClick={() => onEdit(e)} /> })),
@@ -198,13 +200,13 @@ function MonthGrid({
             // 줄마다 한 칸: 띠가 시작하면 넓은 띠, 띠가 지나가는 줄·빈 줄은 같은 높이의 빈자리
             const mine = bands.filter(b => b.from <= i && i <= b.to)
             const used = Math.max(-1, ...mine.map(b => b.lane), ...lanes[i])
-            const shown = Array.from({ length: Math.min(MAX_CHIPS, used + 1) }, (_, lane) => {
+            const shown = Array.from({ length: Math.min(room, used + 1) }, (_, lane) => {
               const band = mine.find(b => b.lane === lane)
               if (band) return band.from === i ? { k: `b${band.event.id}`, node: <EventBand run={band} weekStart={week[0].date} onClick={() => onEdit(band.event)} /> } : { k: `s${lane}`, node: null }
               const at = lanes[i].indexOf(lane)
               return at < 0 ? { k: `s${lane}`, node: null } : singles[i][at]
           })
-          const hidden = mine.filter(b => b.lane >= MAX_CHIPS).length + lanes[i].filter(l => l >= MAX_CHIPS).length
+          const hidden = mine.filter(b => b.lane >= room).length + lanes[i].filter(l => l >= room).length
 
           return (
             <div
@@ -233,7 +235,7 @@ function MonthGrid({
                   /* 칩이 아닌 것을 떨어뜨리면 무시 */
                 }
               }}
-              className={`group relative min-h-[68px] cursor-pointer border-r border-b border-line p-0.5 sm:min-h-[92px] sm:p-1 lg:cursor-default ${cell.inMonth ? 'bg-surface' : 'bg-canvas/50'} ${
+              className={`group relative cursor-pointer border-r border-b border-line p-0.5 sm:p-1 lg:cursor-default ${cell.inMonth ? 'bg-surface' : 'bg-canvas/50'} ${
                 over === cell.date ? 'ring-2 ring-brand ring-inset' : ''
               }`}
             >
@@ -300,11 +302,14 @@ export default function ScheduleCalendar({
   const [timelines, setTimelines] = useState<Timeline[]>(initialTimelines)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [visibleYm, setVisibleYm] = useState(focusYm)
+  const visibleRef = useRef(visibleYm)
+  visibleRef.current = visibleYm
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [boxH, setBoxH] = useState(0)
   const loading = useRef(false)
-  /** prepend 직후 스크롤 위치를 보정하기 위한 직전 높이 */
-  const pendingPrepend = useRef<number | null>(null)
+  /** 위쪽에 달을 붙인 직후 다시 맞출, 보고 있던 달 */
+  const pendingPrepend = useRef<string | null>(null)
   /** 일정 다이얼로그가 닫히기 전에 남은 자동 저장을 마저 보내도록 폼이 등록해 두는 닫기 함수 */
   const dialogCloseRef = useRef<(() => void) | null>(null)
 
@@ -323,14 +328,15 @@ export default function ScheduleCalendar({
   // months 를 넣으면 달이 붙을 때마다 스크롤이 되돌아가므로 focusYm 만 본다.
   useEffect(() => {
     const el = scrollRef.current?.querySelector<HTMLElement>(`[data-ym="${focusYm}"]`)
-    if (el && scrollRef.current) scrollRef.current.scrollTop = el.offsetTop - 8
+    if (el && scrollRef.current) scrollRef.current.scrollTop = el.offsetTop
   }, [focusYm])
 
-  // 위쪽에 달을 붙이면 스크롤이 튄다. 늘어난 높이만큼 즉시 되돌린다.
+  // 위쪽에 달을 붙이면 스크롤이 튄다. 보던 달에 바로 다시 맞춘다.
   useLayoutEffect(() => {
     const box = scrollRef.current
     if (!box || pendingPrepend.current == null) return
-    box.scrollTop += box.scrollHeight - pendingPrepend.current
+    const el = box.querySelector<HTMLElement>(`[data-ym="${pendingPrepend.current}"]`)
+    if (el) box.scrollTop = el.offsetTop
     pendingPrepend.current = null
   }, [months])
 
@@ -469,7 +475,7 @@ export default function ScheduleCalendar({
       const wanted = Array.from({ length: CHUNK }, (_, i) => shiftYm(edge, direction === 'up' ? -(i + 1) : i + 1))
       const loaded = await Promise.all(wanted.map(ym => loadScheduleMonth(ym)))
 
-      if (direction === 'up') pendingPrepend.current = scrollRef.current?.scrollHeight ?? null
+      if (direction === 'up') pendingPrepend.current = visibleRef.current
 
       setMonths(prev => {
         const known = new Set(prev.map(m => m.ym))
@@ -490,10 +496,10 @@ export default function ScheduleCalendar({
    * 바뀌지 않아 콜백이 다시 오지 않으므로 아래로 영영 붙지 않는다.
    * 스크롤 위치로 매번 판정하면 그 교착이 생기지 않는다.
    */
-  const EDGE = 400
   const checkEdges = useCallback(() => {
     const box = scrollRef.current
     if (!box || loading.current) return
+    const EDGE = box.clientHeight * 1.5 // 다음 달이 늘 먼저 와 있게
     if (box.scrollTop < EDGE) void extend('up')
     else if (box.scrollHeight - box.scrollTop - box.clientHeight < EDGE) void extend('down')
   }, [extend])
@@ -506,7 +512,7 @@ export default function ScheduleCalendar({
   const syncVisibleYm = useCallback(() => {
     const box = scrollRef.current
     if (!box) return
-    const line = box.scrollTop + 8 // 월 제목이 sticky 로 붙는 지점
+    const line = box.scrollTop + box.clientHeight / 2 // 반 넘게 보이는 달
     let current: string | null = null
     box.querySelectorAll<HTMLElement>('[data-ym]').forEach(el => {
       if (el.offsetTop <= line) current = el.dataset.ym ?? null
@@ -521,20 +527,38 @@ export default function ScheduleCalendar({
     // requestAnimationFrame 으로 미루면, 달이 붙어 이 이펙트가 다시 도는 순간
     // cleanup 이 예약된 프레임을 취소해 그 스크롤의 헤더 갱신이 통째로 날아간다.
     // 섹션이 몇 개뿐이라 바로 계산해도 싸다.
+    // 달 붙이기는 멈춘 뒤에 — 넘어가는 중에 위쪽에 붙이면 움직임이 끊긴다.
+    let still = 0
     const onScroll = () => {
       syncVisibleYm()
-      checkEdges()
+      window.clearTimeout(still)
+      still = window.setTimeout(checkEdges, 140)
     }
     box.addEventListener('scroll', onScroll, { passive: true })
     // 달이 붙은 직후에도 한 번 더 본다. 화면보다 내용이 짧으면 스크롤이 안 나기 때문.
     onScroll()
-    return () => box.removeEventListener('scroll', onScroll)
+    return () => {
+      window.clearTimeout(still)
+      box.removeEventListener('scroll', onScroll)
+    }
   }, [syncVisibleYm, checkEdges, months])
 
-  const jumpToToday = () => {
-    const ym = todayIso.slice(0, 7)
+  // 창 크기가 바뀌면 칸 높이를 다시 재고, 보던 달에 그대로 붙어 있게 한다
+  useEffect(() => {
+    const box = scrollRef.current
+    if (!box) return
+    const ro = new ResizeObserver(() => {
+      setBoxH(box.clientHeight)
+      const el = box.querySelector<HTMLElement>(`[data-ym="${visibleRef.current}"]`)
+      if (el) box.scrollTop = el.offsetTop
+    })
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [])
+
+  const goTo = (ym: string) => {
     const el = scrollRef.current?.querySelector<HTMLElement>(`[data-ym="${ym}"]`)
-    if (el && scrollRef.current) scrollRef.current.scrollTo({ top: el.offsetTop - 8, behavior: 'smooth' })
+    if (el && scrollRef.current) scrollRef.current.scrollTo({ top: el.offsetTop, behavior: 'smooth' })
     else router.push(`/admin/schedule?ym=${ym}`)
   }
 
@@ -546,8 +570,8 @@ export default function ScheduleCalendar({
   }
 
   return (
-    // 아래 3rem 은 산 장식(AutumnMountain) 자리
-    <div className="admin-schedule-frame flex h-[calc(100dvh-11rem)] gap-2 lg:h-[calc(100dvh-6.5rem)]">
+    // 아래는 산 장식(AutumnMountain) 자리 — 마지막 주가 산에 가리지 않게
+    <div className="admin-schedule-frame flex h-[calc(100dvh-11rem)] gap-2 lg:h-[calc(100dvh-9.5rem)]">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -555,12 +579,25 @@ export default function ScheduleCalendar({
               {year}년 {Number(mon)}월
             </h1>
             <button
-              onClick={jumpToToday}
+              onClick={() => goTo(todayIso.slice(0, 7))}
               className="rounded-md border border-line px-2 py-1 text-xs text-ink-soft transition hover:bg-hover"
             >
               오늘
             </button>
-            <span className="hidden text-xs text-ink-muted xl:inline">스크롤하면 이전·다음 달이 이어집니다</span>
+            <div className="flex">
+              {([['지난달', -1, 'rotate-180'], ['다음 달', 1, '']] as const).map(([label, n, turn]) => (
+                <button
+                  key={label}
+                  onClick={() => goTo(shiftYm(visibleYm, n))}
+                  aria-label={label}
+                  className="flex size-7 items-center justify-center rounded-md text-ink-muted transition hover:bg-hover hover:text-ink"
+                >
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={`size-4 ${turn}`} aria-hidden>
+                    <path d="m4 6 4 4 4-4" />
+                  </svg>
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -608,11 +645,12 @@ export default function ScheduleCalendar({
         </div>
 
         {/* offsetTop 이 이 박스 기준이 되도록 relative 를 준다 (스크롤 위치 계산에 쓰인다) */}
-        <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="relative min-h-0 flex-1 snap-y snap-mandatory [scrollbar-width:none] overflow-y-auto overscroll-contain [&::-webkit-scrollbar]:hidden">
           {months.map(m => (
             <MonthGrid
               key={m.ym}
               month={m}
+              boxH={boxH}
               onCreate={date => setDialog({ mode: 'create', date })}
               onEdit={e => setDialog({ mode: 'edit', event: e })}
               onDay={cell => setDialog({ mode: 'day', cell })}
