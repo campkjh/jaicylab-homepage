@@ -150,7 +150,7 @@ namespace JaicyDesk
                 {
                     var now = Quick(host).FirstOrDefault(b => AutomationProperties.GetName(b) == o.name); if (now == null) continue;
                     if (now.Text.Length == 0 && o.text.Length > 0) { now.Text = o.text; now.CaretIndex = o.text.Length; }
-                    if (o.on && !(Keyboard.FocusedElement is TextBoxBase)) now.Focus();
+                    if (o.on && !(Keyboard.FocusedElement is TextBoxBase f && PresentationSource.FromVisual(f) != null)) now.Focus(); // 떼어 낸 옛 칸은 잠시 더 커서가 있는 것으로 나온다
                 }
             }), System.Windows.Threading.DispatcherPriority.Loaded);
         }

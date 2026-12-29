@@ -14,7 +14,7 @@ key enter
 has 이어서 쓰기
 click 칸:메모@2
 type 쓰다 만 글
-click 완료@1
+click 완료@3
 has 완료 취소
 has 쓰다 만 글
 shot 15-프로젝트-할-일
