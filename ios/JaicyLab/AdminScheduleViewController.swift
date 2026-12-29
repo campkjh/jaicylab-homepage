@@ -16,8 +16,10 @@ struct AdmEvent {
     var time: String?
     var categoryId: Int?
     var categoryName: String?
-    /// 휴가 쓰는 사람
+    /// 휴가 칸에 저장된 값 — nil = 서버가 제목·카테고리를 보고 저절로 · "이름,이름" = 직접 고름 · "none" = 휴가 아님
     var leaveOf: String?
+    /// 휴가 쓰는 사람들(서버가 정한 답)
+    var leaveWho: [String]
     var color: String
     var bodyHTML: String?
     var updatedBy: String?
@@ -32,6 +34,7 @@ struct AdmEvent {
         categoryId = j["category_id"].int
         categoryName = j["category_name"].text
         leaveOf = j["leave_of"].text
+        leaveWho = j["leave_who"].array.compactMap { $0.text }
         color = j["color"].text ?? "gray"
         bodyHTML = j["body_html"].string
         updatedBy = j["updated_by"].text

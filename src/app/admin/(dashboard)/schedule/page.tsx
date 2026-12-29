@@ -1,5 +1,5 @@
 import { ensureSchema, sql, type EventCategory, type Timeline, type TimelineStatusDef } from '@/lib/db'
-import { adminNames } from '@/lib/auth'
+import { staffNames } from '@/lib/auth'
 import { buildMonth, parseYm, shiftMonth, todayIso } from '@/lib/calendar'
 import ScheduleCalendar from '@/components/admin/ScheduleCalendar'
 
@@ -41,7 +41,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       categories={categoryRows as EventCategory[]}
       todayIso={todayIso()}
       initialTimelines={timelineRows as Timeline[]}
-      admins={adminNames()}
+      admins={staffNames()}
       timelineStatuses={statusRows as TimelineStatusDef[]}
     />
   )

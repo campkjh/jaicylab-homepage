@@ -11,6 +11,7 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
     static func present(eventId: Int?, date: String?, leaveOf: String? = nil, from presenter: UIViewController, onChange: (() -> Void)?) {
         let composer = AdminEventComposer(eventId: eventId, date: date ?? AdmTheme.dayFormatter.string(from: Date()))
         composer.leaveOf = leaveOf
+        composer.leaveWho = leaveOf.map { [$0] } ?? []
         composer.onChange = onChange
         let nav = UINavigationController(rootViewController: composer)
         nav.modalPresentationStyle = .fullScreen
@@ -33,6 +34,7 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
     private var categoryName: String?
     /// 휴가 쓰는 사람(이름) — 그 사람 남은 휴가에서 날수만큼 빠진다
     private var leaveOf: String?
+    private var leaveWho: [String] = []
     private var updatedBy: String?
     private var updatedAt: String?
     private var loaded: Bool
@@ -347,6 +349,7 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
                 categoryId = event.categoryId
                 categoryName = event.categoryName
                 leaveOf = event.leaveOf
+                leaveWho = event.leaveWho
                 updatedBy = event.updatedBy
                 updatedAt = event.updatedAt
                 applyBody(event.bodyHTML)
@@ -416,8 +419,8 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
         timeButton.configuration?.title = timeText
         timeButton.configuration?.baseForegroundColor = time == nil ? AdmTheme.inkMuted : AdmTheme.inkSoft
         timeClear.isHidden = time == nil
-        leaveButton.configuration?.title = leaveOf.map { "\($0) 휴가" } ?? "휴가"
-        leaveButton.configuration?.baseForegroundColor = leaveOf == nil ? AdmTheme.inkMuted : AdmTheme.inkSoft
+        leaveButton.configuration?.title = leaveWho.isEmpty ? "휴가" : leaveText
+        leaveButton.configuration?.baseForegroundColor = leaveWho.isEmpty ? AdmTheme.inkMuted : AdmTheme.inkSoft
 
         if eventId != nil, let updatedBy {
             note.text = "마지막 수정 · " + ([updatedBy, Self.prettyTime(updatedAt)].compactMap { $0 }.joined(separator: " · "))
@@ -430,7 +433,7 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
     }
 
     private func refreshDone() {
-        let hasContent = !(titleField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || textView.textStorage.length > 0 || leaveOf != nil
+        let hasContent = !(titleField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || textView.textStorage.length > 0 || !leaveWho.isEmpty
         doneItem.isEnabled = loaded && !saving && (eventId != nil || hasContent)
         saveButton.isEnabled = loaded && !saving
     }
@@ -608,16 +611,22 @@ final class AdminEventComposer: UIViewController, UITextViewDelegate, UITextFiel
 
     /// 휴가 쓰는 사람 고르기 — 옆에 남은 수
     private func leaveMenu() -> [UIMenuElement] {
-        func pick(_ name: String?) {
-            leaveOf = name
-            if let name, (titleField.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty { titleField.text = "\(name) 휴가" }
+        func pick(_ who: [String]) {
+            leaveWho = who
+            leaveOf = who.isEmpty ? "none" : who.joined(separator: ",")
+            if !who.isEmpty, (titleField.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty { titleField.text = leaveText }
             metaDirty = true
             refreshMeta()
         }
-        return AdmScheduleMeta.leave.map { p in
-            UIAction(title: p.name, subtitle: "\(p.left)개 남음", state: p.name == leaveOf ? .on : .off) { _ in pick(p.name) }
-        } + [UIAction(title: "휴가 아님", state: leaveOf == nil ? .on : .off) { _ in pick(nil) }]
+        let people = AdmScheduleMeta.leave
+        let all = people.map(\.name)
+        return people.map { p in
+            UIAction(title: p.name, subtitle: "\(p.left)개 남음", state: leaveWho == [p.name] ? .on : .off) { _ in pick([p.name]) }
+        } + (all.count > 1 ? [UIAction(title: "모두", state: leaveWho == all ? .on : .off) { _ in pick(all) }] : [])
+          + [UIAction(title: "휴가 아님", state: leaveWho.isEmpty ? .on : .off) { _ in pick([]) }]
     }
+
+    private var leaveText: String { leaveWho.joined(separator: " · ") + " 휴가" }
 
     private static func dot(_ color: UIColor) -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 12, height: 12)).image { _ in

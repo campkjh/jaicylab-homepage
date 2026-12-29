@@ -2,7 +2,7 @@ import 'server-only'
 import crypto from 'node:crypto'
 import http2 from 'node:http2'
 import { sql } from './db'
-import { adminNames } from './auth'
+import { staffNames } from './auth'
 
 // 팀 어드민 iOS 푸시(APNs 직접). 앱이 로그인 뒤 기기 토큰을 /api/admin/push/register 로 올리고,
 // 새 식단·새 견적서·팀원 가입 신청 때 여기서 보낸다.
@@ -147,8 +147,7 @@ export async function notifyTeam(input: { title: string; body: string; path?: st
 
 /** 팀원 가입 승인 권한자(ADMIN_USERS 내부 계정, 제한 계정 제외)에게 */
 export async function notifyApprovers(input: { title: string; body: string; path?: string }): Promise<void> {
-  const restricted = new Set(['메디니티'])
-  await notifyTeam({ ...input, names: adminNames().filter(n => !restricted.has(n)) })
+  await notifyTeam({ ...input, names: staffNames() })
 }
 
 const MEAL_SLOT: Record<string, string> = { breakfast: '아침', lunch: '점심', dinner: '저녁', snack: '간식' }

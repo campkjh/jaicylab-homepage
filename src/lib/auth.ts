@@ -97,7 +97,13 @@ export async function authenticate(input: string): Promise<string | null> {
   return matched
 }
 
-/** 태그로 고를 수 있는 관리자 이름 목록. */
+/** 로그인은 하지만 우리 직원이 아닌 계정(거래처) */
+export const OUTSIDE_ADMINS = new Set(['메디니티'])
+
+/** 직원 — 휴가·담당자처럼 사람을 고르는 곳은 모두 이것을 쓴다 */
+export const staffNames = (): string[] => adminNames().filter(n => !OUTSIDE_ADMINS.has(n))
+
+/** 로그인할 수 있는 계정 이름 전부 */
 export function adminNames(): string[] {
   return adminUsers().map(u => u.name)
 }

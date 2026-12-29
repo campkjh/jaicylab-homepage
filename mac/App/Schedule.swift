@@ -13,11 +13,13 @@ struct Event: Identifiable, Equatable {
     var body: String
     var by: String?
     var stamp: String
-    /// 누구의 휴가인가(이름)
+    /// 휴가 칸에 저장된 값 — nil = 서버가 제목·카테고리를 보고 저절로 · "이름,이름" = 직접 고름 · "none" = 휴가 아님
     var leave: String?
+    /// 휴가 쓰는 사람들(서버가 정한 답)
+    var who: [String]
     init(_ j: AdmJSON) {
         id = j["id"].int ?? 0; title = j["title"].str; start = j["event_date"].str; end = j["end_date"].text; time = j["event_time"].text
-        category = j["category_id"].int; color = j["color"].text ?? "gray"; body = j["body_html"].str; by = j["updated_by"].text; stamp = j["updated_at"].str; leave = j["leave_of"].text
+        category = j["category_id"].int; color = j["color"].text ?? "gray"; body = j["body_html"].str; by = j["updated_by"].text; stamp = j["updated_at"].str; leave = j["leave_of"].text; who = j["leave_who"].array.map(\.str)
     }
 }
 
@@ -736,7 +738,7 @@ private struct EventPane: View {
                         prop("AdmUserCheck", "휴가") {
                             Cluster(spacing: 4) {
                                 HStack(spacing: 6) {
-                                    ForEach(people) { p in RailRow(label: p.name, on: e.leave == p.name) { leave(p, e) }.fixedSize() }
+                                    ForEach(people) { p in RailRow(label: p.name, on: e.who.contains(p.name)) { leave(p, e) }.fixedSize() }
                                 }
                             }
                             Spacer(minLength: 0)
@@ -759,16 +761,18 @@ private struct EventPane: View {
 
     private var people: [Leave.Person] { (Months.shared.leaves[Int(m.e?.start.prefix(4) ?? "") ?? 0] ?? Months.shared.leave)?.people ?? [] }
 
-    /// 휴가로 쓰기 · 다시 누르면 해제. 제목을 아직 안 고쳤으면 '이름 휴가'로 맞춘다
+    /// 휴가로 쓰기 · 다시 누르면 해제(여러 명 됨). 제목을 아직 안 고쳤으면 '이름 휴가'로 맞춘다
     private func leave(_ p: Leave.Person, _ e: Event) {
-        let on = e.leave != p.name
-        let mine = e.title.isEmpty || e.title == "새 일정" || people.contains { e.title == "\($0.name) 휴가" }
+        func name(_ who: [String]) -> String { who.joined(separator: " · ") + " 휴가" }
+        let picked = people.filter { ($0.name == p.name) != e.who.contains($0.name) }, who = picked.map(\.name)
+        let mine = !who.isEmpty && (e.title.isEmpty || e.title == "새 일정" || e.title == name(e.who))
         m.set { x in
-            x.leave = on ? p.name : nil
-            x.color = on ? p.color : categories.first { $0.id == x.category }?.color ?? "gray"
-            if on, mine { x.title = "\(p.name) 휴가" }
+            x.who = who
+            x.leave = who.isEmpty ? "none" : who.joined(separator: ",")
+            x.color = picked.count == 1 ? picked[0].color : categories.first { $0.id == x.category }?.color ?? "gray"
+            if mine { x.title = name(who) }
         }
-        if on, mine { title = "\(p.name) 휴가" }
+        if mine { title = name(who) }
     }
 
     private func prop<V: View>(_ icon: String, _ label: String, @ViewBuilder _ v: () -> V) -> some View {

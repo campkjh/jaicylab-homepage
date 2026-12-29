@@ -144,8 +144,10 @@ export type ScheduleEvent = {
   /** 카테고리에서 내려온 색. 미지정이면 gray. */
   color: EventColor
   category_name: string | null
-  /** 휴가면 쓰는 사람. 보통 일정은 null. */
+  /** 휴가 칸에 저장된 값 — null = 글을 보고 저절로(src/lib/leave-who.ts) */
   leave_of: string | null
+  /** 휴가 쓰는 사람들. 보통 일정은 빈 목록. */
+  leave_who: string[]
 }
 
 /**

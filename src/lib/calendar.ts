@@ -99,7 +99,7 @@ export async function buildMonth(year: number, month: number): Promise<MonthData
     leaveYear(year),
   ])
 
-  const events = (eventRows as ScheduleEvent[]).map(paintLeave)
+  const events = (eventRows as Omit<ScheduleEvent, 'leave_who'>[]).map(paintLeave)
   const tasks = taskRows as (DayTask & { due_date: string })[]
   const meals = mealRows as MealEntry[]
 

@@ -2,12 +2,13 @@ import 'server-only'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { sql, ensureSchema } from './db'
-import { adminNames } from './auth'
+import { staffNames } from './auth'
 import { isOwnerAdmin, isRestrictedAdmin } from './session'
 import { encrypt, decrypt } from './crypto'
 import { sanitizeHtml } from './sanitize'
 import { buildMonth, parseYm, todayIso } from './calendar'
 import { leaveOf, leaveReport, leaveYear, paintLeave } from './leave'
+import { NOT_LEAVE, leaveTitle } from './leave-who'
 import { aiReady, sortAccounts, type SortFolder, type SortImage } from './account-sort'
 import { CONTRACT_CHAPTERS, FEE_GUIDE, STATEMENT_PARAGRAPHS, pledge } from './contract-content'
 import {
@@ -143,7 +144,7 @@ async function validStatusKey(key: string | null): Promise<string | null> {
 }
 
 function assigneeOf(v: string | null): { who: string | null; color: EventColor } {
-  const names = adminNames()
+  const names = staffNames()
   const who = v && names.includes(v) ? v : null
   return { who, color: who ? TIMELINE_COLORS[names.indexOf(who) % TIMELINE_COLORS.length] : 'gray' }
 }
@@ -229,7 +230,7 @@ async function scheduleMeta(admin: string) {
     categories: categories as EventCategory[],
     statuses: statuses as TimelineStatusDef[],
     timelines: list,
-    admins: adminNames(),
+    admins: staffNames(),
     leave: await leaveYear(Number(todayIso().slice(0, 4))),
     me: admin,
     today: todayIso(),
@@ -242,7 +243,7 @@ async function events({ admin, method, body, pushToken }: Ctx, a?: string, b?: s
     if (!isDate(date)) throw new ApiError(400, '날짜를 골라 주세요.')
     const tail = SILLY_TAILS[Math.floor(Math.random() * SILLY_TAILS.length)]
     const leave = leaveOf(s(body, 'leave_of'))
-    const title = s(body, 'title') || (leave ? `${leave} 휴가` : `${admin}${tail}`)
+    const title = s(body, 'title') || (leave && leave !== NOT_LEAVE ? leaveTitle(leave.split(',')) : `${admin}${tail}`)
     const time = s(body, 'event_time')
     const end = endDateOf(date, s(body, 'end_date'))
     const categoryId = n(body, 'category_id', 0)

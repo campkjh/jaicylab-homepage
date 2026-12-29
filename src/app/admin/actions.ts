@@ -1,6 +1,7 @@
 'use server'
 
 import { leaveOf, leaveReport, paintLeave, type LeaveReport } from '@/lib/leave'
+import { leaveTitle } from '@/lib/leave-who'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { notifyNewMeal } from '@/lib/push'
@@ -8,7 +9,7 @@ import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { sql, ensureSchema } from '@/lib/db'
 import { requireAdmin } from '@/lib/session'
-import { SESSION_COOKIE, createSession, authenticate, adminNames } from '@/lib/auth'
+import { SESSION_COOKIE, createSession, authenticate, staffNames } from '@/lib/auth'
 import { encrypt, decrypt, last4 } from '@/lib/crypto'
 import { sanitizeHtml } from '@/lib/sanitize'
 import { CATEGORY_LABEL } from '@/lib/types'
@@ -178,13 +179,13 @@ export async function createEventDraft(date: string, leave?: string): Promise<Sc
   const who = leaveOf(leave)
   const rows = (await sql`
     INSERT INTO schedule_events (title, event_date, leave_of, updated_by)
-    VALUES (${who ? `${who} 휴가` : `${admin}${tail}`}, ${date}, ${who}, ${admin})
+    VALUES (${who ? leaveTitle(who.split(',')) : `${admin}${tail}`}, ${date}, ${who}, ${admin})
     RETURNING id, category_id, title, memo, body_html, updated_by, leave_of,
               to_char(event_date, 'YYYY-MM-DD') AS event_date,
               to_char(end_date, 'YYYY-MM-DD')   AS end_date,
               to_char(event_time, 'HH24:MI')    AS event_time,
               to_char(updated_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS updated_at
-  `) as (Omit<ScheduleEvent, 'color' | 'category_name'>)[]
+  `) as (Omit<ScheduleEvent, 'color' | 'category_name' | 'leave_who'>)[]
   revalidatePath('/admin/schedule')
   return paintLeave({ ...rows[0], color: 'gray', category_name: null })
 }
@@ -347,7 +348,7 @@ export async function createTimeline(
   await ensureSchema()
   const clean = title.trim()
   if (!clean) return timelineList()
-  const names = adminNames()
+  const names = staffNames()
   const who = assignee && names.includes(assignee) ? assignee : null
   const color = who ? TIMELINE_COLORS[names.indexOf(who) % TIMELINE_COLORS.length] : 'gray'
   const st = await validStatusKey(status)
@@ -394,7 +395,7 @@ export async function setTimelineStatus(id: number, status: string | null): Prom
 export async function setTimelineAssignee(id: number, assignee: string | null): Promise<Timeline[]> {
   await requireAdmin()
   await ensureSchema()
-  const names = adminNames()
+  const names = staffNames()
   const who = assignee && names.includes(assignee) ? assignee : null
   const color = who ? TIMELINE_COLORS[names.indexOf(who) % TIMELINE_COLORS.length] : 'gray'
   await sql`UPDATE schedule_timelines SET assignee = ${who}, color = ${color} WHERE id = ${id}`

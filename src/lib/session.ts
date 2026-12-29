@@ -2,7 +2,7 @@ import 'server-only'
 import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { SESSION_COOKIE, adminNames, verifySession } from './auth'
+import { OUTSIDE_ADMINS, SESSION_COOKIE, adminNames, verifySession } from './auth'
 import { isApprovedMemberName } from './team-members'
 
 /** 세션 이름이 지금도 들어올 수 있나 — ADMIN_USERS 이름이거나, 설정 › 팀원 승인에서 승인된 팀원(거두면 바로 막힘). 요청마다 한 번만 본다. */
@@ -30,8 +30,6 @@ export async function requireAdmin(): Promise<string> {
  * 제한 계정(메디니티 등) — 메디니티 도구는 쓰되 생성된 홈페이지 미리보기는 못 본다.
  * 이름 기준(ADMIN_USERS의 이름). 제이씨랩 내부 어드민(채은공듀·정훈)은 전체 열람.
  */
-const RESTRICTED_ADMINS = new Set(['메디니티'])
-
 /** 대표 — 직원 접속 로그처럼 다른 사람 기록까지 보는 메뉴는 여기만 열린다. */
 const OWNER_ADMINS = new Set(['정훈'])
 
@@ -61,7 +59,7 @@ export function canViewScreenOf(viewer: string | null, target: string): boolean 
 }
 
 export function isRestrictedAdmin(name: string | null): boolean {
-  return !!name && RESTRICTED_ADMINS.has(name)
+  return !!name && OUTSIDE_ADMINS.has(name)
 }
 
 /** 홈페이지 미리보기 등 내부 전용 화면. 제한 계정은 메디니티 도구로 돌려보낸다. */

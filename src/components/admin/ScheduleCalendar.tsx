@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation'
 import { EVENT_COLOR, MEAL_SLOT, type EventCategory, type MealEntry, type ScheduleEvent, type Timeline, type TimelineStatusDef } from '@/lib/types'
 import type { DayCell, DayTask, MonthData } from '@/lib/calendar'
 import { addDays, diffDays, endDateOf, spanDates, weekLanes, type BandRun } from '@/lib/event-span'
+import { NOT_LEAVE, leaveTitle, leaveWho, toggleLeave } from '@/lib/leave-who'
 import {
   autosaveEventBody,
   autosaveEventMeta,
@@ -942,9 +943,10 @@ function EventForm({
   const [endDate, setEndDate] = useState(event.end_date ?? '')
   const [eventTime, setEventTime] = useState(event.event_time ?? '')
   const [categoryId, setCategoryId] = useState<string>(event.category_id ? String(event.category_id) : '')
-  const [leaveOf, setLeaveOf] = useState(event.leave_of)
+  const [leaveOf, setLeaveOf] = useState(event.leave_of) // null = 제목·카테고리를 보고 저절로
   const [metaSaved, setMetaSaved] = useState(false)
   const active = categories.find(c => String(c.id) === categoryId)
+  const who = leaveWho({ title, category: active?.name ?? null, leaveOf }, people)
 
   // 디바운스 타이머가 항상 최신 값을 저장하도록 ref 로도 들고 있는다.
   const metaRef = useRef({ title, eventDate, endDate, eventTime, categoryId, leaveOf })
@@ -1111,11 +1113,11 @@ function EventForm({
                 <button
                   key={name}
                   type="button"
-                  aria-pressed={leaveOf === name}
+                  aria-pressed={who.includes(name)}
                   onClick={() => {
-                    const next = leaveOf === name ? null : name
+                    const next = toggleLeave(who, name, people)
                     // 제목을 아직 안 고쳤으면 '정훈 휴가'로 맞춘다
-                    if (next && ((isNew && title === event.title) || people.some(p => title === `${p} 휴가`))) setTitle(`${next} 휴가`)
+                    if (next !== NOT_LEAVE && ((isNew && title === event.title) || title === leaveTitle(who))) setTitle(leaveTitle(next.split(',')))
                     setLeaveOf(next)
                     scheduleSave()
                   }}
