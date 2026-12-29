@@ -1,0 +1,25 @@
+size 1440 900
+has 로그인
+shot 01-로그인
+click 칸:아이디
+type nobody
+click 칸:비밀번호
+type wrong
+key enter
+said 맞지 않아요
+shot 02-로그인-틀림
+click 가입 신청
+shot 03-가입-신청
+click 로그인으로
+double 칸:아이디
+type staff
+double 칸:비밀번호
+type sample
+key enter
+has 스케줄
+click 대시보드
+wait 1200
+shot 04-대시보드
+key ctrl+2
+has 새 일정
+shot 05-스케줄

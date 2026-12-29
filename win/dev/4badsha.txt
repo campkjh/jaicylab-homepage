@@ -1,0 +1,7 @@
+size 1440 900
+has ~새 버전 9.9.8
+click 새 버전 9.9.8
+has 업데이트
+shot 80-새-버전
+click 업데이트
+said 온전하지 않아

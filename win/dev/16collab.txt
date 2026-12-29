@@ -1,0 +1,62 @@
+size 1440 900
+click 협업
+has 최동글
+shot 31-협업-전달한-계정
+click 최동글
+wait 900
+shot 32-전달한-계정-상세
+key esc
+click 계정 만들기
+wait 900
+click 칸:이름
+type 한별
+click 칸:아이디
+type hanbyeol
+click 가나다 스튜디오
+shot 33-계정-만들기
+click 만들기
+has 아이디·비밀번호 복사
+shot 34-만든-직후
+click 아이디·비밀번호 복사
+clip /partner\n아이디: hanbyeol\n비밀번호: sample-pass-01
+key esc
+click 캘린더
+has 중간 점검
+shot 35-협업-캘린더
+click 중간 점검
+wait 900
+shot 36-협업-일정-상세
+key esc
+click 일정 추가
+wait 900
+click 칸:제목
+type 같이 볼 일정
+click 저장
+has 같이 볼 일정
+click 진행 보고
+has 답 옴
+shot 37-협업-진행-보고
+click 보고 요청
+wait 900
+shot 38-보고-요청
+click 요청하기
+said 요청했어요
+click ~55%
+wait 900
+shot 39-보고-상세
+key esc
+click 인수인계
+has ~켜는 차례
+shot 40-협업-인수인계
+fake {OUT}\sample
+click 파일 받기
+said 저장했어요
+file {OUT}\sample-가나다 스튜디오 인수인계.md
+fake
+click 고치기
+wait 900
+shot 41-인수인계-고치기
+key ctrl+End
+type |덧붙인 줄
+click 저장
+has ~덧붙인 줄
