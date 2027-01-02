@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { sql, ensureSchema } from '@/lib/db'
-import { currentAdmin, isOwnerAdmin } from '@/lib/session'
+import { currentAdmin, isOwnerAdmin, isRestrictedAdmin } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,5 +18,6 @@ export async function GET() {
     position: rows[0]?.position ?? null,
     avatarUrl: rows[0]?.avatar_url ?? null,
     owner: isOwnerAdmin(name),
+    restricted: isRestrictedAdmin(name),
   })
 }

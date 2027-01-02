@@ -11,6 +11,7 @@ export const LIVE_TABLES = [
   'clients', 'client_accounts', 'client_contacts', 'account_categories', 'client_cards', 'contracts', 'contract_folders',
   'quick_phrases', 'talk_notes', 'medinity_quotes', 'inquiries',
   'admin_members', 'admin_profiles',
+  'partners', 'collab_events', 'collab_reports', 'collab_handover',
 ] as const
 
 let ready: Promise<void> | null = null

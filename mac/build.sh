@@ -11,7 +11,7 @@ OUT=${2:-${TMPDIR:-/tmp}/jaicylab-mac}
 VER=$(tr -d '[:space:]' < version.txt)
 MIN=14.0; NAME="제이씨랩"; EXE=JaicyLabMac; ID=com.jaicylab.mac
 IOS="${PWD:h}/ios/JaicyLab"
-SHARED=(AdminJSON.swift AdminContractPDF.swift AdminBodyCodec.swift)
+SHARED=(AdminJSON.swift AdminContractPDF.swift AdminBodyCodec.swift AdminCollabShared.swift)
 if [[ -z ${DEVELOPER_DIR:-} && -d /Applications/Xcode.app/Contents/Developer ]]; then export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; fi
 [[ $VER == <->.<->.<-> ]] || { echo "version.txt 가 이상해요: $VER"; exit 1; }
 SDK=$(xcrun --sdk macosx --show-sdk-path)

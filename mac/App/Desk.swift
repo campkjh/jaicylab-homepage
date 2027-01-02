@@ -4,13 +4,14 @@ import UserNotifications
 
 /// 화면 메뉴 — 웹 어드민 왼쪽 메뉴와 같은 차례
 enum Page: String, CaseIterable, Identifiable {
-    case home, schedule, projects, accounts, quotes, contracts, phrases, settings
+    case home, schedule, projects, collab, accounts, quotes, contracts, phrases, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .home: "대시보드"
         case .schedule: "스케줄"
         case .projects: "프로젝트"
+        case .collab: "협업"
         case .accounts: "계정"
         case .quotes: "견적함"
         case .contracts: "계약서"
@@ -24,6 +25,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .home: 0xE8F1FF
         case .schedule: 0xE3F2FF
         case .projects: 0xFFF4D9
+        case .collab: 0xE6F7EC
         case .accounts: 0xFFF0DC
         case .quotes: 0xE1F6F5
         case .contracts: 0xF0EBFF
@@ -44,7 +46,9 @@ final class Desk {
     var me = ""
     var position: String?
     var avatar: String?
+    /// 거래처 계정(메디니티) — 협업은 안 보인다
     var restricted = false
+    var pages: [Page] { Page.allCases.filter { $0 != .collab || !restricted } }
 
     var page: Page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .schedule {
         didSet { UserDefaults.standard.set(page.rawValue, forKey: "page") }
@@ -185,6 +189,8 @@ final class Desk {
             me = m["name"].str
             position = m["position"].text
             avatar = m["avatarUrl"].text
+            restricted = m["restricted"].bool
+            if !pages.contains(page) { page = .schedule }
             phase = .ready
             startLive()
         } catch let error as APIError where error.status == 401 {
@@ -245,7 +251,7 @@ final class Desk {
             let first = rev.isEmpty
             let changed = now.filter { rev[$0.key] != $0.value }.map(\.key)
             rev = now
-            if first { if lost { lost = false; returns += 1 }; await news.check(["schedule_events", "meal_entries", "medinity_quotes"]); return }
+            if first { if lost { lost = false; returns += 1 }; await news.check(["schedule_events", "meal_entries", "medinity_quotes", "collab_reports"]); return }
             if lost { lost = false; returns += 1 } else { for t in changed { stamps[t, default: 0] += 1 } }
             await news.check(changed)
         } catch { handle(error, quiet: true) }
@@ -257,10 +263,13 @@ final class Desk {
 final class News {
     private var me = ""
     private var top: [String: Int] = [:]
+    /// 이미 본 진행 보고(처음 받기 전이면 nil)
+    private var reports: Set<Int>?
 
     func reset(me: String) {
         self.me = me
         top = [:]
+        reports = nil
         #if !DEBUG   // 시험판은 맥에 알림 허락을 묻지 않는다
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         #endif
@@ -280,11 +289,33 @@ final class News {
             tell("event", events, by: "updated_by") { ("새 일정", "\(Day.short($0["event_date"].str)) \($0["title"].str)") }
             tell("meal", meals, by: "created_by") { ("새 식단", "\(Day.short($0["meal_date"].str)) \($0["title"].str)") }
         }
+        if tables.contains("collab_reports") { await checkReports() }
         if tables.contains("medinity_quotes"), let list = try? await API.call("GET", "quotes")["quotes"].array {
             tell("quote", Dictionary(list.map { ($0["id"].int ?? 0, $0) }) { a, _ in a }, by: nil) {
                 ("새 견적 요청", [$0["title"].text ?? $0["clinic_name"].text ?? $0["contact_name"].text, AdmTheme.won($0["total"].int)].compactMap { $0 }.joined(separator: " · "))
             }
         }
+    }
+
+    /// 전달받은 사람이 보낸 진행 보고
+    private func checkReports() async {
+        guard !Desk.shared.restricted, let home = try? await API.call("GET", "/api/admin/collab/home") else { return }
+        var sent: [Int: AdmJSON] = [:]
+        for id in Set(home["partners"].array.flatMap(CollabInfo.folders)) {
+            guard let list = try? await API.call("GET", "/api/admin/collab/reports?client=\(id)")["reports"].array else { return }
+            for r in list where r["status"].str == "submitted" { sent[r.id] = r }
+        }
+        if let old = reports {
+            for (id, r) in sent where !old.contains(id) {
+                let c = UNMutableNotificationContent()
+                c.title = "진행 보고가 왔어요"
+                c.body = [r["partnerName"].text, r["title"].text, r["progress"].int.map { "\($0)%" }].compactMap { $0 }.joined(separator: " · ")
+                c.sound = .default
+                c.userInfo = ["page": Page.collab.rawValue]
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "report-\(id)", content: c, trigger: nil))
+            }
+        }
+        reports = (reports ?? []).union(sent.keys)
     }
 
     private func tell(_ kind: String, _ rows: [Int: AdmJSON], by: String?, _ text: (AdmJSON) -> (String, String)) {

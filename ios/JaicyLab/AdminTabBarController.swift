@@ -174,6 +174,7 @@ final class AdminTabBarController: GlassTabBarController {
             if let third, let id = Int(third) { select(.my, push: AdminProjectDetailViewController(projectId: id)) } else { select(.my, push: AdminProjectsViewController()) }
         case "contracts":
             if let third, let id = Int(third) { select(.work, push: AdminContractViewController(contractId: id)) } else { select(.work, push: AdminContractListViewController(scope: .all)) }
+        case "collab": select(.my, push: AdminCollabViewController())
         case "settings": select(.my, push: AdminSettingsViewController())
         default: break   // 앱에 없는 주소면 보던 화면 그대로
         }
@@ -229,6 +230,9 @@ final class AdminMyViewController: AdmTableController {
             ("어드민", nil, [
                 .link("대시보드", "AdmDashboard", nil, { [weak self] in self?.push(AdminDashboardViewController()) }),
                 .link("프로젝트", "AdmProject", nil, { [weak self] in self?.push(AdminProjectsViewController()) }),
+            ] + (me?.restricted == false ? [
+                .link("협업", "AdmUserPlus", nil, { [weak self] in self?.push(AdminCollabViewController()) }),
+            ] : []) + [
                 .link("설정", "AdmSetting", pendingMembers > 0 ? "승인 대기 \(pendingMembers)" : nil, { [weak self] in self?.push(AdminSettingsViewController()) }),
             ]),
             ("화면", nil, [

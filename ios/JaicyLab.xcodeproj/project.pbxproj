@@ -47,6 +47,8 @@
 		A10000000000000000000124 /* AdminBodyCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000124 /* AdminBodyCodec.swift */; };
 		A10000000000000000000125 /* AdminGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000125 /* AdminGlass.swift */; };
 		A10000000000000000000126 /* AdminLeaveViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000126 /* AdminLeaveViewController.swift */; };
+		A10000000000000000000130 /* AdminCollabViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000130 /* AdminCollabViewController.swift */; };
+		A10000000000000000000129 /* AdminCollabShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000129 /* AdminCollabShared.swift */; };
 		A10000000000000000000127 /* AdminAccountSorter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000127 /* AdminAccountSorter.swift */; };
 		A10000000000000000000128 /* AdminCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000128 /* AdminCards.swift */; };
 		A10000000000000000000123 /* AdminContractPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000123 /* AdminContractPDF.swift */; };
@@ -95,6 +97,8 @@
 		A20000000000000000000124 /* AdminBodyCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminBodyCodec.swift; sourceTree = "<group>"; };
 		A20000000000000000000125 /* AdminGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminGlass.swift; sourceTree = "<group>"; };
 		A20000000000000000000126 /* AdminLeaveViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminLeaveViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000130 /* AdminCollabViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminCollabViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000129 /* AdminCollabShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminCollabShared.swift; sourceTree = "<group>"; };
 		A20000000000000000000127 /* AdminAccountSorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminAccountSorter.swift; sourceTree = "<group>"; };
 		A20000000000000000000128 /* AdminCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminCards.swift; sourceTree = "<group>"; };
 		A20000000000000000000123 /* AdminContractPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminContractPDF.swift; sourceTree = "<group>"; };
@@ -163,6 +167,8 @@
 				A20000000000000000000124 /* AdminBodyCodec.swift */,
 				A20000000000000000000125 /* AdminGlass.swift */,
 				A20000000000000000000126 /* AdminLeaveViewController.swift */,
+				A20000000000000000000130 /* AdminCollabViewController.swift */,
+				A20000000000000000000129 /* AdminCollabShared.swift */,
 				A20000000000000000000127 /* AdminAccountSorter.swift */,
 				A20000000000000000000128 /* AdminCards.swift */,
 				A20000000000000000000123 /* AdminContractPDF.swift */,
@@ -297,6 +303,8 @@
 				A10000000000000000000124 /* AdminBodyCodec.swift in Sources */,
 				A10000000000000000000125 /* AdminGlass.swift in Sources */,
 				A10000000000000000000126 /* AdminLeaveViewController.swift in Sources */,
+				A10000000000000000000130 /* AdminCollabViewController.swift in Sources */,
+				A10000000000000000000129 /* AdminCollabShared.swift in Sources */,
 				A10000000000000000000127 /* AdminAccountSorter.swift in Sources */,
 				A10000000000000000000128 /* AdminCards.swift in Sources */,
 				A10000000000000000000123 /* AdminContractPDF.swift in Sources */,

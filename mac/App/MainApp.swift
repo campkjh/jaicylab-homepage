@@ -23,7 +23,7 @@ struct JaicyMacApp: App {
                 Button("찾기") { desk.find() }.keyboardShortcut("f")
             }
             CommandMenu("이동") {
-                ForEach(Array(Page.allCases.enumerated()), id: \.element) { i, p in
+                ForEach(Array(desk.pages.enumerated()), id: \.element) { i, p in
                     Button(p.title) { desk.closeSheet(); desk.page = p }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
                 }
                 Divider()
@@ -98,13 +98,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let page = r.notification.request.content.userInfo["page"] as? String
         await MainActor.run {
             show()
-            if let page = page.flatMap(Page.init) { Desk.shared.closeSheet(); Desk.shared.page = page }
+            if let page = page.flatMap(Page.init), Desk.shared.pages.contains(page) { Desk.shared.closeSheet(); Desk.shared.page = page }
         }
     }
 }
 
 extension Desk {
-    static let allTables = ["schedule_events", "meal_entries", "schedule_timelines", "event_categories", "timeline_statuses", "projects", "project_tasks", "project_notes", "clients", "client_accounts", "client_contacts", "account_categories", "contracts", "contract_folders", "quick_phrases", "talk_notes", "medinity_quotes", "admin_members", "admin_profiles"]
+    static let allTables = ["partners", "collab_events", "collab_reports", "collab_handover", "schedule_events", "meal_entries", "schedule_timelines", "event_categories", "timeline_statuses", "projects", "project_tasks", "project_notes", "clients", "client_accounts", "client_contacts", "account_categories", "contracts", "contract_folders", "quick_phrases", "talk_notes", "medinity_quotes", "admin_members", "admin_profiles"]
     func touch(_ tables: [String]) { for t in tables { touch(t) } }
 }
 
@@ -143,6 +143,7 @@ private struct Frame: View {
                         case .home: HomePage()
                         case .schedule: SchedulePage()
                         case .projects: ProjectsPage()
+                        case .collab: CollabPage()
                         case .accounts: AccountsPage()
                         case .quotes: QuotesPage()
                         case .contracts: ContractsPage()
@@ -163,7 +164,7 @@ private struct Sidebar: View {
     let low: Bool
     @Environment(Desk.self) private var desk
     @Namespace private var space
-    private let groups: [(String?, [Page])] = [(nil, [.home]), ("일정 · 작업", [.schedule, .projects]), ("고객 · 계약", [.accounts, .quotes, .contracts]), ("도구", [.phrases, .settings])]
+    private let groups: [(String?, [Page])] = [(nil, [.home]), ("일정 · 작업", [.schedule, .projects, .collab]), ("고객 · 계약", [.accounts, .quotes, .contracts]), ("도구", [.phrases, .settings])]
 
     var body: some View {
         let t = Themes.shared.now, box: CGFloat = low ? 26 : 28
@@ -175,7 +176,7 @@ private struct Sidebar: View {
                     ForEach(groups.indices, id: \.self) { n in
                         VStack(alignment: .leading, spacing: 2) {
                             if let name = groups[n].0 { Text(name).font(.system(size: 12, weight: .medium)).foregroundStyle(C.muted).padding(.leading, 8).padding(.bottom, 4) }
-                            ForEach(groups[n].1) { p in row(p, box) }
+                            ForEach(groups[n].1.filter(desk.pages.contains)) { p in row(p, box) }
                         }
                     }
                 }

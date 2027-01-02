@@ -80,6 +80,8 @@ enum AdminSession {
         let name: String
         let position: String?
         let avatarUrl: String?
+        /// 거래처 계정(메디니티) — 협업은 안 보인다
+        let restricted: Bool?
     }
 
     /// 로그인한 팀원 정보. 로그인 표가 없거나 풀렸으면 401.
